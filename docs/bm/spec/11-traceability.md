@@ -50,6 +50,7 @@
 | [REQ-40](00-overview.md) | | 13 §5–§9 | SCR-02, SCR-03 | HIS-02 | MSG-07, MSG-08 | — | Pilot |
 | [REQ-41](00-overview.md) | | 13 §6; 02 §8 | SCR-02, SCR-03 | API-D02 | — | — | Pilot |
 | [REQ-42](00-overview.md) | | 13 §4; 10 EC-26..31 | SCR-11 | — | — | — | Pilot |
+| [REQ-43](00-overview.md) | | 02 §10; 01 §2 | SCR-11, SCR-21 | API-S22, API-A20 | EV-14 | WalkingSkeletonIT 7, ArrivalCodeTest, e2e | Pilot (built 10 Dec 2026) |
 
 ## 2. Keperluan bukan fungsian dan migrasi
 

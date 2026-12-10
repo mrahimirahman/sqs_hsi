@@ -19,12 +19,14 @@ public final class QueueViews {
     public record ServicePointRef(String id, String label) {
     }
 
-    public record StepView(int seq, StationRef station, String status, String hint, Instant appointmentAt, Instant startedAt, Instant endedAt) {
+    public record StepView(int seq, StationRef station, String status, String hint, Instant appointmentAt, Instant startedAt, Instant endedAt,
+                           Instant arrivedAt) {
     }
 
     public record EntryView(UUID entryId, String ticket, String series, String status, boolean eligible, String reason, String category, boolean urgent,
                             int callCount, Integer waitingMin, Instant joinedAt, Instant appointmentAt, String pharmacyStage, String presence,
-                            PatientRef patient, ServicePointRef servicePoint, List<StepView> journey, Instant calledAt, UUID visitId) {
+                            PatientRef patient, ServicePointRef servicePoint, List<StepView> journey, Instant calledAt, UUID visitId,
+                            Instant arrivedAt) {
     }
 
     public record Counts(int waiting, int called, int done, int noShow, int priority) {

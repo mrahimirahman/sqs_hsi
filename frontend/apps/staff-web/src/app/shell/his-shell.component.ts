@@ -21,6 +21,15 @@ import { StaffContext } from '../auth/staff-context.service';
           </svg>
           <span>{{ t('staff.nav.call') }}</span>
         </a>
+        <a class="his-rail__item" routerLink="/arrive" routerLinkActive="is-active" [title]="t('staff.nav.arrive')">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 21v-3M21 14h-3" />
+          </svg>
+          <span>{{ t('staff.nav.arrive') }}</span>
+        </a>
         @if (context.hasPharmacy()) {
           <a class="his-rail__item" routerLink="/pharmacy" routerLinkActive="is-active" [title]="t('staff.nav.pharmacy')">
             <svg viewBox="0 0 24 24" aria-hidden="true">

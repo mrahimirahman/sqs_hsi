@@ -16,6 +16,8 @@ import my.gov.moh.hqs.core.shared.outbox.OutboxPublisher;
 import my.gov.moh.hqs.core.shared.security.Actor;
 import my.gov.moh.hqs.core.shared.web.ApiException;
 import my.gov.moh.hqs.core.visit.JourneyStep;
+import my.gov.moh.hqs.core.visit.PatientToken;
+import my.gov.moh.hqs.core.visit.TokenService;
 import my.gov.moh.hqs.core.visit.Visit;
 import my.gov.moh.hqs.core.visit.VisitEvents;
 import my.gov.moh.hqs.core.visit.VisitRepositories;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Entry creation and the staff commands (docs/spec/02 §6). Every command audits and publishes outbox events. */
 @Service
@@ -50,10 +53,11 @@ public class QueueService {
     private final AuditService audit;
     private final HqsProperties props;
     private final Clock clock;
+    private final TokenService tokens;
 
     public QueueService(QueueRepositories.Entries entries, QueueRepositories.CallEvents callEvents, QueueQueries queries, TicketAllocator tickets,
                         VisitService visitService, VisitRepositories.JourneySteps steps, StationService stations, NumberingService numbering, OutboxPublisher outbox,
-                        AuditService audit, HqsProperties props, Clock clock) {
+                        AuditService audit, HqsProperties props, Clock clock, TokenService tokens) {
         this.entries = entries;
         this.callEvents = callEvents;
         this.queries = queries;
@@ -66,6 +70,7 @@ public class QueueService {
         this.audit = audit;
         this.props = props;
         this.clock = clock;
+        this.tokens = tokens;
     }
 
     // ---- entry creation (journey → queue) ------------------------------------------------------------------
@@ -107,6 +112,9 @@ public class QueueService {
         QueueEntry.PharmacyStage stage = e.initialPharmacyStage() == null ? null : QueueEntry.PharmacyStage.valueOf(e.initialPharmacyStage());
         QueueEntry entry = new QueueEntry(v.getId(), e.stepId(), e.stationId(), ticket, seriesCode, category, weight,
                 QueueEntry.Presence.valueOf(v.getPresence().name()), stage, now);
+        if (station.getType() == Station.Type.REGISTRATION && v.getPresence() == Visit.Presence.PHYSICAL) {
+            entry.arrive(now); // checked in at registration: the patient is standing there
+        }
         entries.save(entry);
         publishQueueUpdated(e.stationId(), v.getId());
         publishPosition(v.getId());
@@ -328,6 +336,67 @@ public class QueueService {
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------
+
+    // ---- arrival at a station (REQ-43) ---------------------------------------------------------------------
+
+    public record Arrival(QueueEntry entry, boolean firstArrival) {
+    }
+
+    /**
+     * The ticket QR (or a typed ticket number) scanned at a station's counter: records the arrival on the station's
+     * live entry for that visit. Idempotent: a later scan keeps the first time (docs/spec/02 §9).
+     */
+    @Transactional
+    public Arrival arrive(String stationId, String rawCode, Actor actor, String language) {
+        requireOperator(actor, stationId);
+        Station station = stations.station(stationId);
+        ArrivalCode code = ArrivalCode.parse(rawCode);
+        Instant now = Instant.now(clock);
+        QueueEntry entry = switch (code.kind()) {
+            case TOKEN -> entryForToken(code.value(), station, language);
+            case TICKET -> entries.liveAtStation(stationId).stream().filter(e -> e.getTicketNo().equalsIgnoreCase(code.value())).findFirst()
+                    .orElseThrow(() -> ApiException.notFound("ticket " + code.value() + " at " + station.name(language)));
+        };
+        boolean first = entry.arrive(now);
+        if (first) {
+            entries.save(entry);
+            audit.record(actor, "queue.arrive", "entry", entry.getId().toString(), null,
+                    Map.of("ticket", entry.getTicketNo(), "station", stationId, "via", code.kind().name()));
+            Map<String, Object> payload = basePayload(entry);
+            payload.put("arrived_at", now.toString());
+            outbox.publish(DomainEvent.of(EventTypes.ENTRY_ARRIVED, "entry", entry.getId().toString(), payload).at(stationId, null, entry.getVisitId()));
+            publishQueueUpdated(stationId, entry.getVisitId());
+        }
+        return new Arrival(entry, first);
+    }
+
+    /** The visit behind a tracker token, and its live entry at this station; otherwise where the patient is expected. */
+    private QueueEntry entryForToken(String raw, Station station, String language) {
+        PatientToken token;
+        try {
+            token = tokens.resolve(raw);
+        } catch (ApiException e) {
+            if ("UNAUTHENTICATED".equals(e.getCode())) {
+                throw ApiException.notFound("queue code");
+            }
+            throw e;
+        }
+        if (token.getScope() != PatientToken.Scope.VISIT || token.getVisitId() == null) {
+            throw ApiException.conflict("NOT_CHECKED_IN", "This is an appointment code; the patient has not checked in yet");
+        }
+        List<QueueEntry> live = entries.liveForVisit(token.getVisitId());
+        Optional<QueueEntry> here = live.stream().filter(e -> e.getStationId().equals(station.getId())).findFirst();
+        if (here.isPresent()) {
+            return here.get();
+        }
+        if (live.isEmpty()) {
+            throw ApiException.conflict("VISIT_COMPLETED", "This visit has no open queue today");
+        }
+        String expected = live.stream().map(e -> stations.station(e.getStationId()).name(language)).distinct().collect(Collectors.joining(", "));
+        throw ApiException.conflict("NOT_AT_STATION", "en".equalsIgnoreCase(language)
+                ? "Expected at " + expected + ", not at " + station.name(language)
+                : "Dijangka di " + expected + ", bukan di " + station.name(language));
+    }
 
     private QueueEntry load(UUID entryId) {
         return entries.findById(entryId).orElseThrow(() -> ApiException.notFound("entry"));

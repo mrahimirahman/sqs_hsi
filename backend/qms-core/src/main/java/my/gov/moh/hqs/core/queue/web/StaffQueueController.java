@@ -64,6 +64,25 @@ public class StaffQueueController {
     public record CategoryRequest(String category, String reason) {
     }
 
+    public record ArrivalRequest(String qrPayload) {
+    }
+
+    /** API-S22 (REQ-43): the ticket QR scanned at this station's counter, or a typed ticket number. Idempotent. */
+    @PostMapping("/stations/{stationId}/arrivals")
+    public ResponseEntity<String> arrive(@PathVariable String stationId, @RequestBody ArrivalRequest req, Actor actor,
+                                         @RequestHeader(value = "Idempotency-Key", required = false) String key,
+                                         @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        return respond(key, "arrive:" + stationId + ":" + req.qrPayload(), () -> {
+            QueueService.Arrival a = queue.arrive(stationId, req.qrPayload(), actor, lang(acceptLanguage));
+            Map<String, Object> body = new java.util.HashMap<>();
+            body.put("entry", view(a.entry()));
+            body.put("first_arrival", a.firstArrival());
+            body.put("arrived_at", a.entry().getArrivedAt());
+            queries.positionOf(a.entry().getVisitId()).ifPresent(p -> body.put("position", p));
+            return body;
+        });
+    }
+
     /** API-S21 (EC-23): change the visit's priority category, e.g. to STANDARD when no card is shown. */
     @PostMapping("/visits/{visitId}/category")
     public ResponseEntity<String> category(@PathVariable UUID visitId, @RequestBody CategoryRequest req, Actor actor,

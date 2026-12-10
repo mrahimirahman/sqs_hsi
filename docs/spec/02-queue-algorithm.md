@@ -30,6 +30,7 @@ An entry at station *S* is **eligible** for call-next when all hold:
 3. `held` = false (see §4), or `presence` = PHYSICAL.
 4. The station is OPEN.
 5. If the calling service point has series assigned, the entry's series is one of them (§8.4).
+6. If the station has `arrival_required`, `arrived_at` is set (§10).
 
 Entries that are not eligible are still shown to staff (greyed, with the reason) and still count for the tracker's "ahead of you" only when they are eligible themselves.
 
@@ -183,4 +184,21 @@ Using the [canonical dataset](01-domain-model.md#7-canonical-sample-dataset), st
 - If occupancy at CLN-ORT reaches 0.90 (41 of 45 physical), new VIRTUAL entries are held; P0031, if virtual, would be ineligible until occupancy drops below 0.85 or 20 minutes pass.
 
 ---
-*Requirements covered: REQ-07 (estimate, position), REQ-08 (virtual hold, 5 left), REQ-18 (weights), REQ-19 (numbering), REQ-38 (series), REQ-20 (no-show), REQ-23 (pharmacy eligibility), REQ-05 (`CHECK_IN_WINDOW_MIN`).*
+## 10. Arrival at a station (REQ-43)
+
+A station's counter has a USB QR scanner (a keyboard wedge: it types the scanned text and sends Enter) on the counter PC, with the counter arrival screen (SCR-21) focused. The patient scans the QR on the ticket slip or on the phone tracker; staff may type the ticket number instead.
+
+| Rule | Behaviour |
+|---|---|
+| What is scanned | The slip and phone QR carry the tracker URL (`…/t/pt_…`). API-S22 accepts the URL, the bare `pt_` token, or a ticket number such as `A0003`. |
+| What is recorded | `arrived_at` on the visit's live entry **at this station**; `presence` becomes PHYSICAL. The first time is kept: a second scan answers `first_arrival: false` with the original time. Audit `queue.arrive`, event EV-14 to the station's staff stream, tracker position refreshed. |
+| Registration | An entry created by a check-in at a REGISTRATION station is arrived at creation: the patient is standing there. |
+| Implied arrival | Serve-start or done on an entry without `arrived_at` sets it: the patient evidently came. |
+| Wrong station | The visit has no live entry here: 409 `NOT_AT_STATION` naming the station(s) where it is live, in the request language (EC-32). Nothing is recorded. |
+| Not checked in | An appointment code (`pa_`, from the SMS link) rather than a visit code: 409 `NOT_CHECKED_IN` (EC-34). |
+| Unknown or expired | 404 for an unknown code or ticket; 410 for an expired token. |
+| `arrival_required` | Per station (API-A20, default off). When on, un-arrived entries are not eligible (§2 rule 6) and show the reason `NOT_ARRIVED`; when off, arrival is information for the call panel only. |
+
+The counter screen answers the patient with the ticket, the masked name, "*n* ahead · about *m* minutes" from the tracker position, and clears after a few seconds for the next scan.
+
+*Requirements covered: REQ-43 (arrival), REQ-07 (estimate, position), REQ-08 (virtual hold, 5 left), REQ-18 (weights), REQ-19 (numbering), REQ-38 (series), REQ-20 (no-show), REQ-23 (pharmacy eligibility), REQ-05 (`CHECK_IN_WINDOW_MIN`).*

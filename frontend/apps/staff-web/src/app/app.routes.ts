@@ -24,6 +24,15 @@ export const appRoutes: Route[] = [
     },
   },
   {
+    path: 'arrive/:stationId',
+    canActivate: [staffAuthGuard],
+    loadComponent: () => import('./arrival/arrival.page').then((m) => m.ArrivalPage),
+  },
+  {
+    path: 'arrive',
+    redirectTo: () => `/arrive/${encodeURIComponent(inject(StaffContext).defaultStation())}`,
+  },
+  {
     path: 'pharmacy',
     canActivate: [staffAuthGuard],
     loadComponent: () =>

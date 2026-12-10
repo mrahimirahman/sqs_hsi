@@ -216,6 +216,29 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         default: { $ref: '#/components/responses/Problem' }
 
+  /staff/stations/{stationId}/arrivals:
+    post:
+      x-api-id: API-S22
+      tags: [staff]
+      summary: Record the patient's arrival at this station from the ticket QR scanned at the counter, or a typed ticket number (REQ-43); idempotent
+      parameters:
+        - { $ref: '#/components/parameters/StationId' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [qr_payload]
+              properties:
+                qr_payload: { type: string, description: The scanned text (tracker URL or pt_ token) or a ticket number, examples: ['https://qms.hsi.gov.my/t/pt_abc', 'A0003'] }
+      responses:
+        '200': { description: "Arrival recorded, or already recorded earlier", content: { application/json: { schema: { $ref: '#/components/schemas/ArrivalResponse' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
   /staff/entries/{entryId}/recall:
     post: { x-api-id: API-S04, tags: [staff], summary: Recall, parameters: [ { $ref: '#/components/parameters/EntryId' }, { $ref: '#/components/parameters/IdempotencyKey' } ], responses: { '200': { description: Entry, content: { application/json: { schema: { $ref: '#/components/schemas/EntryResponse' } } } }, '409': { $ref: '#/components/responses/Problem' } } }
   /staff/entries/{entryId}/skip:
@@ -384,6 +407,26 @@ paths:
       summary: Stations with their service points and the series each point calls
       responses:
         '200': { description: Stations, content: { application/json: { schema: { type: array, items: { type: object } } } } }
+
+  /admin/stations/{stationId}:
+    put:
+      x-api-id: API-A20
+      tags: [admin]
+      summary: "Station switch arrival_required (REQ-43): call-next sees only patients scanned in at the counter (ADMIN)"
+      parameters:
+        - { $ref: '#/components/parameters/StationId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                arrival_required: { type: boolean }
+      responses:
+        '200': { description: Station, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
 
   /admin/stations/{stationId}/service-points/{servicePointId}:
     put:
@@ -666,6 +709,7 @@ components:
         appointment_at: { type: string, format: date-time }
         started_at: { type: string, format: date-time }
         ended_at: { type: string, format: date-time }
+        arrived_at: { type: string, format: date-time, description: Arrival recorded at the station (REQ-43) }
     VisitView:
       type: object
       required: [visit_id, ticket, status, journey]
@@ -724,6 +768,8 @@ components:
         service_point: { $ref: '#/components/schemas/ServicePointRef' }
         journey: { type: array, items: { $ref: '#/components/schemas/JourneyStepView' } }
         called_at: { type: string, format: date-time }
+        visit_id: { type: string, format: uuid }
+        arrived_at: { type: string, format: date-time, description: First seen at this station (counter scan or implied by serving), REQ-43 }
     ServicePointRef:
       type: object
       properties:
@@ -759,6 +805,21 @@ components:
       properties:
         entry: { $ref: '#/components/schemas/QueueEntryView' }
         next_step: { $ref: '#/components/schemas/JourneyStepView' }
+    ArrivalResponse:
+      type: object
+      required: [entry, first_arrival]
+      properties:
+        entry: { $ref: '#/components/schemas/QueueEntryView' }
+        first_arrival: { type: boolean, description: false when the arrival had been recorded before (the first time is kept) }
+        arrived_at: { type: string, format: date-time }
+        position:
+          type: object
+          description: Tracker position at this station, as API-P03 shows it
+          properties:
+            position: { type: integer }
+            ahead: { type: integer }
+            estimate_min: { type: integer }
+            held: { type: boolean }
     DisplaySnapshot:
       type: object
       properties:

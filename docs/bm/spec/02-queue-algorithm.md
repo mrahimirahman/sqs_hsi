@@ -32,6 +32,7 @@ Entri di stesen *S* adalah **layak** untuk call-next apabila semua syarat beriku
 3. `held` = false (lihat §4), atau `presence` = PHYSICAL.
 4. Stesen tersebut OPEN.
 5. Jika titik servis yang memanggil mempunyai siri yang ditetapkan, siri entri mestilah salah satu daripadanya (§8.4).
+6. Jika stesen menetapkan `arrival_required`, `arrived_at` mesti ada (§10).
 
 Entri yang tidak layak masih dipaparkan kepada staf (dikelabukan, berserta sebabnya) dan hanya dikira dalam "di hadapan anda" pada tracker apabila entri itu sendiri layak.
 
@@ -185,4 +186,21 @@ Menggunakan set data kanonik ([01 §7](01-domain-model.md)), stesen CLN-ORT pada
 - Jika tahap kepenuhan di CLN-ORT mencapai 0.90 (41 daripada 45 fizikal), entri VIRTUAL baharu ditahan; P0031, jika maya, akan menjadi tidak layak sehingga tahap kepenuhan turun di bawah 0.85 atau 20 minit berlalu.
 
 ---
-*Keperluan diliputi: REQ-07 (anggaran, posisi), REQ-08 (hold maya, 5 lagi), REQ-18 (pemberat), REQ-19 (penomboran), REQ-38 (siri), REQ-20 (no-show), REQ-23 (kelayakan farmasi), REQ-05 (`CHECK_IN_WINDOW_MIN`).*
+## 10. Ketibaan di stesen (REQ-43)
+
+Kaunter stesen mempunyai pengimbas QR USB (jenis *keyboard wedge*: ia menaip teks yang diimbas dan menghantar Enter) pada PC kaunter, dengan skrin ketibaan kaunter (SCR-21) dalam fokus. Pesakit mengimbas kod QR pada slip tiket atau pada tracker telefon; staf boleh menaip nombor tiket sebagai ganti.
+
+| Peraturan | Kelakuan |
+|---|---|
+| Apa yang diimbas | QR slip dan telefon membawa URL tracker (`…/t/pt_…`). API-S22 menerima URL itu, token `pt_` sahaja, atau nombor tiket seperti `A0003`. |
+| Apa yang direkod | `arrived_at` pada entri hidup lawatan **di stesen ini**; `presence` menjadi PHYSICAL. Masa pertama dikekalkan: imbasan kedua menjawab `first_arrival: false` dengan masa asal. Audit `queue.arrive`, event EV-14 ke strim staf stesen, posisi tracker disegarkan. |
+| Pendaftaran | Entri yang dicipta oleh daftar masuk di stesen REGISTRATION dikira tiba semasa dicipta: pesakit sedang berdiri di situ. |
+| Ketibaan tersirat | Serve-start atau selesai pada entri tanpa `arrived_at` menetapkannya: pesakit jelas telah datang. |
+| Stesen salah | Lawatan tiada entri hidup di sini: 409 `NOT_AT_STATION` menamakan stesen tempat ia hidup, dalam bahasa permintaan (EC-32). Tiada apa yang direkod. |
+| Belum daftar masuk | Kod temujanji (`pa_`, daripada pautan SMS) dan bukan kod lawatan: 409 `NOT_CHECKED_IN` (EC-34). |
+| Tidak dikenali atau tamat | 404 bagi kod atau tiket yang tidak dikenali; 410 bagi token yang tamat tempoh. |
+| `arrival_required` | Bagi setiap stesen (API-A20, lalai mati). Apabila hidup, entri yang belum tiba tidak layak (§2 peraturan 6) dan menunjukkan sebab `NOT_ARRIVED`; apabila mati, ketibaan hanyalah maklumat untuk panel panggilan. |
+
+Skrin kaunter menjawab pesakit dengan nombor tiket, nama bersamar, "*n* di depan · anggaran *m* minit" daripada posisi tracker, dan kosong selepas beberapa saat untuk imbasan seterusnya.
+
+*Keperluan diliputi: REQ-43 (ketibaan), REQ-07 (anggaran, posisi), REQ-08 (hold maya, 5 lagi), REQ-18 (pemberat), REQ-19 (penomboran), REQ-38 (siri), REQ-20 (no-show), REQ-23 (kelayakan farmasi), REQ-05 (`CHECK_IN_WINDOW_MIN`).*

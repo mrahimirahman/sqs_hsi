@@ -51,6 +51,9 @@ public class Station {
     private int sortOrder;
     @Column(name = "location_code")
     private String locationCode;
+    /** When true, call-next sees only patients whose arrival was recorded at this station (REQ-43). */
+    @Column(name = "arrival_required", nullable = false)
+    private boolean arrivalRequired;
 
     protected Station() {
     }
@@ -83,6 +86,8 @@ public class Station {
     public String getPosterQrSecret() { return posterQrSecret; }
     public int getSortOrder() { return sortOrder; }
     public String getLocationCode() { return locationCode; }
+    public boolean isArrivalRequired() { return arrivalRequired; }
+    public void setArrivalRequired(boolean arrivalRequired) { this.arrivalRequired = arrivalRequired; }
 
     /** Keys a series rule can match this station by: id, HIS code, department and names (docs/spec/02 §8.2). */
     public java.util.Set<String> matchKeys() {

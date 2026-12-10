@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { ApiHttp, idempotencyKey } from './http';
 import {
+  ArrivalResponse,
   DevLoginRequest,
   EntryResponse,
   PharmacyStage,
@@ -118,6 +119,15 @@ export class StaffApi {
     return this.http.post(
       `/staff/visits/${encodeURIComponent(visitId)}/category`,
       { category, reason },
+      { headers: this.command() },
+    );
+  }
+
+  /** API-S22 (REQ-43): the ticket QR scanned at a station's counter, or a typed ticket number. Idempotent. */
+  arrive(stationId: string, qrPayload: string): Promise<ArrivalResponse> {
+    return this.http.post<ArrivalResponse>(
+      `/staff/stations/${encodeURIComponent(stationId)}/arrivals`,
+      { qr_payload: qrPayload },
       { headers: this.command() },
     );
   }

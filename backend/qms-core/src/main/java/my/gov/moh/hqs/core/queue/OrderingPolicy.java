@@ -17,13 +17,14 @@ public final class OrderingPolicy {
     private OrderingPolicy() {
     }
 
-    /** Eligible for call-next: WAITING, step live, pharmacy READY, not held, station open. */
+    /** Eligible for call-next: WAITING, step live, pharmacy READY, not held, station open, arrived where the station requires it. */
     public static Predicate<QueueEntry> eligible(Station station, Map<UUID, JourneyStep.Status> stepStatus, boolean urgentVisit) {
         return e -> e.getStatus() == QueueEntry.Status.WAITING
                 && station.isOpen()
                 && stepStatus.getOrDefault(e.getStepId(), JourneyStep.Status.PLANNED) == JourneyStep.Status.ACTIVE
                 && (station.getType() != Station.Type.PHARMACY || e.getPharmacyStage() == QueueEntry.PharmacyStage.READY)
-                && (!e.isHeld() || e.getPresence() == QueueEntry.Presence.PHYSICAL);
+                && (!e.isHeld() || e.getPresence() == QueueEntry.Presence.PHYSICAL)
+                && (!station.isArrivalRequired() || e.getArrivedAt() != null);
     }
 
     public static double effectiveWait(QueueEntry e, Instant now) {

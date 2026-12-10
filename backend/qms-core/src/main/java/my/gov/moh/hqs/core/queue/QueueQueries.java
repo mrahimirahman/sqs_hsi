@@ -204,6 +204,9 @@ public class QueueQueries {
         if (stepStatus.getOrDefault(e.getStepId(), JourneyStep.Status.PLANNED) != JourneyStep.Status.ACTIVE) {
             return "WAITING_FOR_PREVIOUS_STATION";
         }
+        if (station.isArrivalRequired() && e.getArrivedAt() == null) {
+            return "NOT_ARRIVED";
+        }
         if (e.isHeld()) {
             return "VIRTUAL_HOLD";
         }
@@ -220,7 +223,7 @@ public class QueueQueries {
         int waitingMin = (int) Duration.between(e.getJoinedAt(), now).toMinutes();
         return new QueueViews.EntryView(e.getId(), e.getTicketNo(), e.getSeriesCode(), e.getStatus().name(), eligible, reason, category, urgent || e.isUrgentCategory(),
                 e.getCallCount(), waitingMin, e.getJoinedAt(), apptAt, e.getPharmacyStage() == null ? null : e.getPharmacyStage().name(),
-                e.getPresence().name(), patient, sp, journey, e.getLastCalledAt(), e.getVisitId());
+                e.getPresence().name(), patient, sp, journey, e.getLastCalledAt(), e.getVisitId(), e.getArrivedAt());
     }
 
     public List<QueueViews.StepView> journeyView(UUID visitId, String language) {
@@ -234,7 +237,7 @@ public class QueueQueries {
                 default -> null;
             };
             return new QueueViews.StepView(s.getSeq(), st == null ? new QueueViews.StationRef(s.getStationId(), s.getStationId(), null) : ref(st, language),
-                    s.getStatus().name(), hint, apptAt, s.getStartedAt(), s.getEndedAt());
+                    s.getStatus().name(), hint, apptAt, s.getStartedAt(), s.getEndedAt(), entries.findByStepId(s.getId()).map(QueueEntry::getArrivedAt).orElse(null));
         }).toList();
     }
 

@@ -105,7 +105,7 @@ public class AdminConfigController {
     }
 
     public record StationView(String id, String nameBm, String nameEn, String type, String hisCode, String department, String locationCode,
-                              String status, List<ServicePointView> servicePoints) {
+                              String status, boolean arrivalRequired, List<ServicePointView> servicePoints) {
     }
 
     public record RuleView(UUID id, String type, Map<String, Object> config, int priority, boolean active, String note) {
@@ -338,9 +338,30 @@ public class AdminConfigController {
     @GetMapping("/stations")
     @Transactional(readOnly = true)
     public List<StationView> stations(Actor actor) {
-        return stations.stations().stream().map(st -> new StationView(st.getId(), st.getNameBm(), st.getNameEn(), st.getType().name(), st.getHisCode(),
-                st.getDepartment(), st.getLocationCode(), st.getStatus().name(),
-                stations.servicePoints(st.getId()).stream().map(this::view).toList())).toList();
+        return stations.stations().stream().map(this::stationView).toList();
+    }
+
+    private StationView stationView(Station st) {
+        return new StationView(st.getId(), st.getNameBm(), st.getNameEn(), st.getType().name(), st.getHisCode(),
+                st.getDepartment(), st.getLocationCode(), st.getStatus().name(), st.isArrivalRequired(),
+                stations.servicePoints(st.getId()).stream().map(this::view).toList());
+    }
+
+    public record StationRequest(Boolean arrivalRequired) {
+    }
+
+    /** API-A20 (REQ-43): per-station switch "arrival required": call-next sees only patients scanned in at the counter. */
+    @PutMapping("/stations/{stationId}")
+    public StationView putStation(@PathVariable String stationId, @RequestBody StationRequest req, Actor actor) {
+        requireAdmin(actor);
+        Station st = stations.station(stationId);
+        Map<String, Object> before = map(stationView(st));
+        if (req.arrivalRequired() != null) {
+            st.setArrivalRequired(req.arrivalRequired());
+        }
+        stationRepo.save(st);
+        audit.record(actor, "config.station.update", "station", stationId, before, map(stationView(st)));
+        return stationView(st);
     }
 
     @PutMapping("/stations/{stationId}/service-points/{servicePointId}")

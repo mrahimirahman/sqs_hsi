@@ -37,6 +37,9 @@
 | EC-29 | Encounter already open for the appointment (registered earlier at the counter) | No new encounter and no payment; the patient gets the queue number | Default | [13 §4](13-self-payment.md) |
 | EC-30 | Exempt patient (fee zero per HIS) | No iPayment step; queue number straight away | Default | [13 §3](13-self-payment.md) |
 | EC-31 | Appointment cancelled or rescheduled after payment | Refund through the hospital's finance process in the HIS and iPayment, outside the QMS | OPEN (OQ-25) | [13 §9](13-self-payment.md) |
+| EC-32 | Patient scans the ticket QR at the wrong clinic | 409 `NOT_AT_STATION` naming where the visit is live ("Expected at Klinik Perubatan"); nothing recorded; the counter directs the patient | Default | [02 §10](02-queue-algorithm.md) |
+| EC-33 | Patient scans at the clinic before the clinic step exists (registration counter first, or a lab dependency not met) | The clinic has no live entry yet: 409 names the current station (registration, lab); staff may allow early entry or check the patient in at the counter | Default | [02 §10](02-queue-algorithm.md) |
+| EC-34 | The scanned code is the appointment link from the SMS (`pa_`), not a visit | 409 `NOT_CHECKED_IN`: the patient checks in at the kiosk or counter first | Default | [02 §10](02-queue-algorithm.md) |
 
 ## 2. Open questions
 

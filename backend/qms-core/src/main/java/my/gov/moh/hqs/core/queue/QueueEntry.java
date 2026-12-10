@@ -58,6 +58,9 @@ public class QueueEntry {
     private PharmacyStage pharmacyStage;
     @Column(nullable = false)
     private boolean held;
+    /** First seen at this station: the ticket QR scanned at the counter, or implied by serving (REQ-43). */
+    @Column(name = "arrived_at")
+    private Instant arrivedAt;
     @Column(name = "held_since")
     private Instant heldSince;
     @Column(name = "five_left_sent", nullable = false)
@@ -125,8 +128,8 @@ public class QueueEntry {
     public void noShow(Instant now) { status = Status.NO_SHOW; held = true; heldSince = now; updatedAt = now; }
     public void reinstate(Instant now) { status = Status.CALLED; held = false; updatedAt = now; }
     public void rejoin(Instant now) { status = Status.WAITING; held = false; callCount = 0; joinedAt = now; servicePointId = null; updatedAt = now; }
-    public void serveStart(Instant now) { status = Status.SERVING; if (servedStart == null) servedStart = now; updatedAt = now; }
-    public void done(Instant now) { if (servedStart == null) servedStart = lastCalledAt != null ? lastCalledAt : now; status = Status.DONE; servedEnd = now; if (pharmacyStage != null) pharmacyStage = PharmacyStage.DISPENSED; updatedAt = now; }
+    public void serveStart(Instant now) { status = Status.SERVING; if (servedStart == null) servedStart = now; if (arrivedAt == null) arrivedAt = now; updatedAt = now; }
+    public void done(Instant now) { if (servedStart == null) servedStart = lastCalledAt != null ? lastCalledAt : now; if (arrivedAt == null) arrivedAt = servedStart; status = Status.DONE; servedEnd = now; if (pharmacyStage != null) pharmacyStage = PharmacyStage.DISPENSED; updatedAt = now; }
     public void cancel(Instant now) { status = Status.CANCELLED; updatedAt = now; }
     public void transferTo(UUID newEntryId, Instant now) { status = Status.TRANSFERRED; transferredTo = newEntryId; updatedAt = now; }
     public void setPharmacyStage(PharmacyStage stage, Instant now) { this.pharmacyStage = stage; updatedAt = now; }
@@ -134,6 +137,17 @@ public class QueueEntry {
     public void release(Instant now) { held = false; heldSince = null; updatedAt = now; }
     public void markFiveLeftSent() { fiveLeftSent = true; }
     public void setPresence(Presence presence, Instant now) { this.presence = presence; updatedAt = now; }
+
+    /** Records the arrival once; a later scan keeps the first time. The patient is in person from now on. */
+    public boolean arrive(Instant now) {
+        if (arrivedAt != null) {
+            return false;
+        }
+        arrivedAt = now;
+        presence = Presence.PHYSICAL;
+        updatedAt = now;
+        return true;
+    }
 
     public boolean isLive() {
         return status == Status.WAITING || status == Status.CALLED || status == Status.SKIPPED || status == Status.NO_SHOW || status == Status.SERVING;
@@ -158,6 +172,7 @@ public class QueueEntry {
     public Instant getHeldSince() { return heldSince; }
     public boolean isFiveLeftSent() { return fiveLeftSent; }
     public Instant getServedStart() { return servedStart; }
+    public Instant getArrivedAt() { return arrivedAt; }
     public Instant getServedEnd() { return servedEnd; }
     public UUID getTransferredTo() { return transferredTo; }
 }

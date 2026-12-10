@@ -39,6 +39,9 @@
 | EC-29 | Encounter sudah dibuka bagi temujanji (didaftar lebih awal di kaunter) | Tiada encounter atau bayaran baharu; pesakit menerima nombor giliran | Default | [13 §4](13-self-payment.md) |
 | EC-30 | Pesakit dikecualikan (fi sifar mengikut HIS) | Tiada langkah iPayment; nombor giliran terus dikeluarkan | Default | [13 §3](13-self-payment.md) |
 | EC-31 | Temujanji dibatalkan atau dijadual semula selepas bayaran | Bayaran balik melalui proses kewangan hospital dalam HIS dan iPayment, di luar QMS | OPEN (OQ-25) | [13 §9](13-self-payment.md) |
+| EC-32 | Pesakit mengimbas QR tiket di klinik yang salah | 409 `NOT_AT_STATION` menamakan tempat lawatan itu hidup ("Dijangka di Klinik Perubatan"); tiada apa yang direkod; kaunter mengarahkan pesakit | Default | [02 §10](02-queue-algorithm.md) |
+| EC-33 | Pesakit mengimbas di klinik sebelum langkah klinik wujud (kaunter pendaftaran dahulu, atau kebergantungan makmal belum dipenuhi) | Klinik belum mempunyai entri hidup: 409 menamakan stesen semasa (pendaftaran, makmal); staf boleh membenarkan masuk awal atau mendaftar masuk pesakit di kaunter | Default | [02 §10](02-queue-algorithm.md) |
+| EC-34 | Kod yang diimbas ialah pautan temujanji daripada SMS (`pa_`), bukan lawatan | 409 `NOT_CHECKED_IN`: pesakit mendaftar masuk di kiosk atau kaunter dahulu | Default | [02 §10](02-queue-algorithm.md) |
 
 ## 2. Soalan terbuka
 

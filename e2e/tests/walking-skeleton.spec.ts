@@ -270,6 +270,39 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
       checks.push('POST /auth/dev-login → access_token; GET /staff/me dengan Authorization dan X-Acting-User');
     });
 
+    // 11c. Clinic counter arrival (REQ-43, HOD IT point 6): Nur scans her slip QR at the clinic counter's scanner
+    await step('clinic-arrival', { app: 'Konsol staf', ms: `Kaunter klinik: Nur Aina mengimbas QR slip tiket di pengimbas kaunter → ketibaan ${nur.ticket} direkod`, en: `Clinic counter: Nur Aina scans her slip QR at the counter scanner → arrival of ${nur.ticket} recorded`, page: staff }, async (checks) => {
+      await staff.goto(`${FRONT}/staff/arrive/CLN-ORT`);
+      const box = staff.getByTestId('scan-input');
+      await expect(box).toBeFocused();
+      // a USB wedge scanner types the QR text into the focused box and sends Enter
+      await box.fill(nur.tracker_url);
+      const [resp] = await Promise.all([
+        staff.waitForResponse((r) => r.url().includes('/stations/CLN-ORT/arrivals') && r.request().method() === 'POST'),
+        box.press('Enter'),
+      ]);
+      const body = await json(resp);
+      expect(body.first_arrival).toBe(true);
+      await expect(staff.getByTestId('arrival-result')).toContainText(nur.ticket);
+      await expect(staff.getByTestId('arrival-result')).toContainText(/Selamat datang/);
+      checks.push(`API-S22 memulangkan first_arrival=true dan arrived_at; kedudukan di klinik: ${body.position?.ahead ?? '—'} di depan`);
+      checks.push('Skrin ketibaan kaunter (SCR-21): nombor besar, nama bersamar dan kedudukan untuk pesakit; kotak imbasan kekal fokus untuk imbasan seterusnya');
+    });
+    await step('clinic-arrival-again', { app: 'Konsol staf', ms: `Imbasan kedua ${nur.ticket} (nombor tiket ditaip): masa ketibaan pertama dikekalkan`, en: `Second scan of ${nur.ticket} (ticket number typed): the first arrival time is kept`, page: staff }, async (checks) => {
+      const box = staff.getByTestId('scan-input');
+      await box.fill(nur.ticket.toLowerCase());
+      const [resp] = await Promise.all([
+        staff.waitForResponse((r) => r.url().includes('/stations/CLN-ORT/arrivals') && r.request().method() === 'POST'),
+        box.press('Enter'),
+      ]);
+      const body = await json(resp);
+      expect(body.first_arrival).toBe(false);
+      await expect(staff.getByTestId('arrival-result')).toContainText(/sudah direkod/);
+      checks.push('Idempoten: nombor tiket yang ditaip menemui entri yang sama; first_arrival=false, masa pertama kekal (audit queue.arrive sekali sahaja)');
+    });
+    await staff.goto(`${FRONT}/staff/login`);
+    await expect(staff.getByRole('link', { name: 'Buka panel panggilan' })).toBeVisible();
+
     // 12. Call panel with both patients waiting
     await step('staff-call-panel', { app: 'Konsol staf', ms: 'Panel panggilan Klinik Ortopedik · Bilik 3: dua pesakit menunggu', en: 'Call panel Orthopaedic clinic · Room 3: two patients waiting', page: staff }, async (checks) => {
       await staff.getByRole('link', { name: 'Buka panel panggilan' }).click();
@@ -277,6 +310,9 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
       await expect(staff.getByText(nur.ticket).first()).toBeVisible();
       await expect(staff.getByText(ahmad.ticket).first()).toBeVisible();
       await expect(staff.getByText(/Total Record : 2/)).toBeVisible();
+      await expect(staff.getByTestId('arrived').first()).toContainText(/Tiba/);
+      await expect(staff.getByTestId('not-arrived').first()).toContainText('Belum tiba');
+      checks.push(`Lajur Kehadiran: ${nur.ticket} "Tiba hh:mm" selepas imbasan di kaunter, ${ahmad.ticket} "Belum tiba"; arrival_required MATI untuk klinik ini, jadi kedua-duanya masih boleh dipanggil (REQ-43)`);
       checks.push(`Grid rupa HIS: ${nur.ticket} (Standard, siri A) dan ${ahmad.ticket} (Warga emas, siri C) dengan masa menunggu dan perjalanan`);
       checks.push('Kiraan: Menunggu 2; strim staf API-S02 "Langsung"');
     });

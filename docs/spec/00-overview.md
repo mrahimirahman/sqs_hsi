@@ -158,7 +158,7 @@ Identifiers are `REQ-nn` until mapped to the SRS `FR-nn`. *Status* and *Delivery
 | REQ-37 | Public displays show numbers only; logs and messages never carry the IC number or a diagnosis; names are masked where a patient could see another's; data is minimised and retained per policy. | Settled | Skeleton | 08 |
 | REQ-38 | Ticket series are configured per issuing location: letter, counters, selection by department or priority category, redirect to another location. HSI's main registration uses A (counters 1–4), B (5–7) and C (8–10, priority groups), and dental is redirected ([source](../source/hsi-registration-series-2026-12-08.md)). | Settled | Pilot | 02 |
 
-### Self-check-in with payment
+### Self-check-in, payment and arrival
 
 | Id | Requirement | Status | Delivery | Spec |
 |---|---|---|---|---|
@@ -166,6 +166,7 @@ Identifiers are `REQ-nn` until mapped to the SRS `FR-nn`. *Status* and *Delivery
 | REQ-40 | The registration fee computed by the HIS is paid through iPayment (online banking, card, e-wallet, DuitNow QR on the kiosk); the HIS records the payment and issues the official receipt. | Settled by HSI; iPayment onboarding OQ-22 | Pilot | 13 |
 | REQ-41 | The queue number is issued only when the fee is zero or the payment is confirmed; a paid patient always receives a number and skips the registration counter. | Settled | Pilot | 13, 02 |
 | REQ-42 | Patients outside the window, without an appointment, in a category not allowed for self-service, or whose payment fails go to the registration counter as today. | Settled (categories: OQ-23) | Pilot | 13, 10 |
+| REQ-43 | On reaching a clinic or any other station, the patient scans the ticket QR (slip or phone) at the counter scanner, or staff type the ticket number, and the arrival is recorded; the call panel shows who has arrived, and a station can be set to call only arrived patients. | Settled by HOD IT (10 Dec 2026, point 6, [source](../source/hod-it-direction-2026-12-10.md)) | Pilot; **built 10 Dec 2026** (API-S22, API-A20, SCR-21) | 02, 04, 06 |
 
 Transition requirements `MG-01..MG-08` are in [12-migration-iqms.md](12-migration-iqms.md); non-functional requirements in [09-nfr-operations.md](09-nfr-operations.md).
 
@@ -202,4 +203,4 @@ Transition requirements `MG-01..MG-08` are in [12-migration-iqms.md](12-migratio
 Solution index, architecture summaries (EN/BM), solution whiteboard, 20-screen prototype canvases (EN/BM) and the proposal deck of 4–6 December 2026; scope confirmations from the project lead on 6 December 2026. Upstream SRS, technical architecture document and man-day sheet: see [source/README.md](../source/README.md).
 
 ---
-*Requirements covered by this file: register of all REQ-01..REQ-42 (definitions).*
+*Requirements covered by this file: register of all REQ-01..REQ-43 (definitions).*

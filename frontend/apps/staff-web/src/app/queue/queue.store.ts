@@ -20,6 +20,7 @@ export const STAFF_EVENTS = [
   'entry.done',
   'entry.no_show',
   'entry.skipped',
+  'entry.arrived',
   'station.status',
   'pharmacy.stage_changed',
   'heartbeat',
@@ -141,6 +142,20 @@ export class StationQueueStore {
         return this.patchEntry(event.data as EntryEvent, 'SKIPPED');
       case 'entry.no_show':
         return this.patchEntry(event.data as EntryEvent, 'NO_SHOW');
+      case 'entry.arrived': {
+        const data = event.data as EntryEvent & { arrived_at?: string; at?: string };
+        const view = this.view();
+        if (!view) return 'refresh';
+        if (!view.entries.some((e) => e.entry_id === data.entry_id)) return 'refresh';
+        this.setEntries(
+          view.entries.map((e) =>
+            e.entry_id === data.entry_id
+              ? { ...e, arrived_at: data.arrived_at ?? data.at ?? e.arrived_at, presence: 'PHYSICAL' as const }
+              : e,
+          ),
+        );
+        return undefined;
+      }
       case 'entry.done':
         return this.applyDone(event.data as EntryEvent);
       case 'pharmacy.stage_changed': {

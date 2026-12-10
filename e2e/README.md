@@ -21,6 +21,15 @@ npm ci && npx playwright install chromium
 QMS_FRONTEND_URL=http://localhost:4200 QMS_CORE_URL=http://localhost:8080 QMS_ADAPTER_URL=http://localhost:8081 npm run e2e
 ```
 
+When other local services hold 4200, 8080 or 8081 (often only on the IPv6 loopback, so `localhost` reaches them while
+`127.0.0.1` reaches Docker), start the stack on other host ports and point the run at `127.0.0.1`:
+
+```bash
+export FRONTEND_PORT=4700 QMS_CORE_PORT=8700 HIS_ADAPTER_PORT=8701 NOTIFICATION_PORT=8702 GRAFANA_PORT=3700 QMS_PUBLIC_BASE_URL=http://127.0.0.1:4700
+docker compose -f ../infra/docker-compose.yml --profile apps up -d --wait
+QMS_FRONTEND_URL=http://127.0.0.1:4700 QMS_CORE_URL=http://127.0.0.1:8700 QMS_ADAPTER_URL=http://127.0.0.1:8701 QMS_GRAFANA_URL=http://127.0.0.1:3700 npm run e2e
+```
+
 Outputs (git-ignored): `report/index.html`, `report/shots/*.png`, `report/laporan-ujian-walking-skeleton.pdf`,
 `report/results.json`; Playwright's own HTML report and traces under `test-results/`. Kept copies of each run
 live under `docs/test-reports/`.
@@ -36,4 +45,8 @@ notification log (no PII), the KPI summary and the provisioned Grafana dashboard
 Since 9 Dec 2026 it also covers configurable ticket series (REQ-38, ADR-0018): the ADMIN settings tabs, the preview, the
 "registration counter first" rule switched on and back off, a series B and a series C check-in, counter 8 calling only
 series C, the registration TV (tv-3) and the EC-23 category change. Appointments are booked 20 minutes from the run time,
-so the 60-minute check-in window is open at any hour. Kept copy: docs/test-reports/2026-12-09-walking-skeleton-ticket-series/.
+so the 60-minute check-in window is open at any hour.
+
+Since 10 Dec 2026 it also covers the clinic counter arrival (REQ-43, SCR-21): Nur scans her slip QR at the clinic
+counter scanner (the test types the tracker URL and presses Enter, as a wedge scanner does), the second scan keeps the
+first time, and the call panel shows "Tiba hh:mm" against "Belum tiba". Kept copy: docs/test-reports/2026-12-09-walking-skeleton-ticket-series/.

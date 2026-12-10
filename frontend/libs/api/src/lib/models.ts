@@ -42,6 +42,8 @@ export interface JourneyStepView {
   appointment_at?: string | null;
   started_at?: string | null;
   ended_at?: string | null;
+  /** Arrival recorded at the station from the counter scan (REQ-43). */
+  arrived_at?: string | null;
 }
 
 export type VisitStatus =
@@ -266,6 +268,8 @@ export interface QueueEntryView {
   journey?: JourneyStepView[];
   called_at?: string | null;
   visit_id?: string;
+  /** First seen at this station: counter scan, or implied by serving (REQ-43). */
+  arrived_at?: string | null;
 }
 
 export interface StationQueueView {
@@ -292,6 +296,14 @@ export interface StationQueueView {
 export interface EntryResponse {
   entry: QueueEntryView;
   next_step?: JourneyStepView | null;
+}
+
+/** API-S22: the arrival recorded from a counter scan; `first_arrival` is false when it had been recorded before. */
+export interface ArrivalResponse {
+  entry: QueueEntryView;
+  first_arrival: boolean;
+  arrived_at?: string | null;
+  position?: { position?: number | null; ahead?: number | null; estimate_min?: number | null; held?: boolean } | null;
 }
 
 // Admin

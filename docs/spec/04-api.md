@@ -76,7 +76,7 @@ Display payloads obey INV-9: ticket number, station, service point, language cod
 | Id | Method & path | Purpose | Request → response | Skeleton |
 |---|---|---|---|---|
 | API-S01 | `GET /staff/stations/{stationId}/queue` | Ordered queue with eligibility, labels, journey (REQ-21) | → `{station, counts{waiting, called, done, no_show, priority}, entries[{entry_id, ticket, patient{masked_name \| name, age, sex, mrn}, category, status, eligible, reason?, appointment_at, waiting_min, journey[], pharmacy_stage?}]}` | ★ |
-| API-S02 | `GET /staff/stations/{stationId}/stream` | Live queue (Vaadin @Push or staff-web) | SSE: EV-01..EV-07, EV-12, EV-13 | ★ |
+| API-S02 | `GET /staff/stations/{stationId}/stream` | Live queue (Vaadin @Push or staff-web) | SSE: EV-01..EV-07, EV-12, EV-13, EV-14 | ★ |
 | API-S03 | `POST /staff/service-points/{spId}/call-next` | Call the first eligible entry ([02 §6](02-queue-algorithm.md)) | → `200 {entry}`; 204 none eligible; 409 service point busy | ★ |
 | API-S04 | `POST /staff/entries/{entryId}/recall` | Recall | → `{entry}`; 409 `MAX_CALLS` reached unless `override: true` (role) | ★ |
 | API-S05 | `POST /staff/entries/{entryId}/skip` | Skip | → `{entry}` | ★ |
@@ -86,6 +86,7 @@ Display payloads obey INV-9: ticket number, station, service point, language cod
 | API-S09 | `POST /staff/entries/{entryId}/transfer` | Transfer to another station | `{target_station_id, keep_position: bool}` → `{new_entry}` | Pilot |
 | API-S10 | `POST /staff/visits/{visitId}/mark-urgent` | Doctor's order: U ordering (REQ-18) | `{reason}` → 200; role CLINIC | Pilot |
 | API-S21 | `POST /staff/visits/{visitId}/category` | Change the visit's priority category, e.g. to STANDARD when no card is shown (EC-23); number and series stay, WAITING entries take the new weight | `{category, reason}` → `{visit_id, ticket, series, category}`; operator of a live entry's station or ADMIN | ★ (built 9 Dec) |
+| API-S22 | `POST /staff/stations/{stationId}/arrivals` | Record the arrival from the ticket QR scanned at the counter, or a typed ticket number (REQ-43, [02 §10](02-queue-algorithm.md)); idempotent | `{qr_payload}` → `200 {entry, first_arrival, arrived_at, position{ahead, estimate_min}}`; 404 unknown; 409 `NOT_AT_STATION` / `NOT_CHECKED_IN` / `VISIT_COMPLETED`; 410 expired | ★ |
 | API-S17 | `POST /staff/pharmacy/entries/{entryId}/stage` | Screening → Preparation → Ready (REQ-23) | `{stage}` → `{entry}`; READY makes the entry eligible | ★ |
 
 Pharmacy counters call API-S03 on their own service point; only READY entries are eligible.
@@ -124,6 +125,7 @@ Pharmacy counters call API-S03 on their own service point; only READY entries ar
 | API-A17 | `GET /admin/ticket-series`, `PUT /admin/ticket-series/{code}` | Ticket series: names, counters text, digits, FIFO or weighted (REQ-38) | ★ (built 8 Dec) |
 | API-A18 | `GET/POST /admin/ticket-series-rules`, `PUT/DELETE /admin/ticket-series-rules/{id}` | Series rules: CATEGORY, DEPARTMENT, REDIRECT, DEFAULT ([02 §8.2](02-queue-algorithm.md)) | ★ (built 8 Dec) |
 | API-A19 | `POST /admin/ticket-series/preview` | Which series a patient (MRN) or a category and department would get | ★ (built 8 Dec) |
+| API-A20 | `PUT /admin/stations/{stationId}` | Station switch `arrival_required` (REQ-43); ADMIN, audited | `{arrival_required}` → station | ★ |
 
 ### 5.5 Integration
 
@@ -152,6 +154,7 @@ All streams: `Content-Type: text/event-stream`; each event has `id` = OutboxEven
 | EV-11 | `tracker.done` | patient | `{summary[{station, start, end}], total_min, next_appointment?, feedback_url}` |
 | EV-12 | `station.status` | staff, TV | `{station_id, status, occupancy, virtual_hold: bool}` |
 | EV-13 | `heartbeat` | all | `{at}` |
+| EV-14 | `entry.arrived` | staff | `{entry_id, ticket, station_id, arrived_at, at}` (REQ-43) |
 
 ## 7. Error codes
 

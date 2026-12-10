@@ -4,7 +4,7 @@ import { I18nService } from '@hqs/i18n';
 import { JourneyTicksComponent } from '../queue/journey-ticks.component';
 import { categoryTone, entryCategoryLabel, isMissed, patientName, seriesCode, servicePointLabel } from '../queue/labels';
 
-/** Entry rows as the backend sends them; `presence` is not in the view yet, shown when it arrives. */
+/** Entry rows as the backend sends them; the presence column shows the counter-scan arrival (REQ-43) and the virtual flag. */
 type GridEntry = QueueEntryView & { presence?: 'PHYSICAL' | 'VIRTUAL' | string };
 
 /**
@@ -61,7 +61,16 @@ type GridEntry = QueueEntryView & { presence?: 'PHYSICAL' | 'VIRTUAL' | string }
                   <span class="reason">{{ reasonLabel(e.reason) }}</span>
                 }
               </td>
-              <td>{{ e.presence ? t('staff.presence.' + e.presence) : '—' }}</td>
+              <td>
+                @if (e.arrived_at) {
+                  <span class="hqs-chip hqs-chip--neutral" data-testid="arrived">{{ t('staff.presence.ARRIVED', { time: i18n.formatTime(e.arrived_at) }) }}</span>
+                } @else {
+                  <span class="reason" data-testid="not-arrived">{{ t('staff.presence.NOT_ARRIVED') }}</span>
+                }
+                @if (e.presence === 'VIRTUAL') {
+                  <span class="reason">{{ t('staff.presence.VIRTUAL') }}</span>
+                }
+              </td>
               <td>
                 <div class="patient">
                   <span class="patient__name">{{ name(e) || '—' }}</span>

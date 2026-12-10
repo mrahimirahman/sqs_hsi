@@ -78,7 +78,7 @@ Payload paparan mematuhi INV-9: nombor giliran, stesen, titik servis, kod bahasa
 | Id | Kaedah & laluan | Tujuan | Permintaan → respons | Skeleton |
 |---|---|---|---|---|
 | API-S01 | `GET /staff/stations/{stationId}/queue` | Giliran tersusun dengan kelayakan, label, perjalanan (REQ-21) | → `{station, counts{waiting, called, done, no_show, priority}, entries[{entry_id, ticket, patient{masked_name \| name, age, sex, mrn}, category, status, eligible, reason?, appointment_at, waiting_min, journey[], pharmacy_stage?}]}` | ★ |
-| API-S02 | `GET /staff/stations/{stationId}/stream` | Giliran langsung (Vaadin @Push atau staff-web) | SSE: EV-01..EV-07, EV-12, EV-13 | ★ |
+| API-S02 | `GET /staff/stations/{stationId}/stream` | Giliran langsung (Vaadin @Push atau staff-web) | SSE: EV-01..EV-07, EV-12, EV-13, EV-14 | ★ |
 | API-S03 | `POST /staff/service-points/{spId}/call-next` | Panggil entri layak yang pertama ([02 §6](02-queue-algorithm.md)) | → `200 {entry}`; 204 tiada yang layak; 409 titik servis sibuk | ★ |
 | API-S04 | `POST /staff/entries/{entryId}/recall` | Recall | → `{entry}`; 409 `MAX_CALLS` dicapai melainkan `override: true` (peranan) | ★ |
 | API-S05 | `POST /staff/entries/{entryId}/skip` | Skip | → `{entry}` | ★ |
@@ -88,6 +88,7 @@ Payload paparan mematuhi INV-9: nombor giliran, stesen, titik servis, kod bahasa
 | API-S09 | `POST /staff/entries/{entryId}/transfer` | Pindah ke stesen lain | `{target_station_id, keep_position: bool}` → `{new_entry}` | Pilot |
 | API-S10 | `POST /staff/visits/{visitId}/mark-urgent` | Arahan doktor: susunan U (REQ-18) | `{reason}` → 200; peranan CLINIC | Pilot |
 | API-S21 | `POST /staff/visits/{visitId}/category` | Tukar kategori keutamaan lawatan, cth. kepada STANDARD apabila tiada kad ditunjukkan (EC-23); nombor dan siri kekal, entri WAITING menerima pemberat baharu | `{category, reason}` → `{visit_id, ticket, series, category}`; operator stesen entri aktif atau ADMIN | ★ (dibina 9 Dis) |
+| API-S22 | `POST /staff/stations/{stationId}/arrivals` | Merekod ketibaan daripada QR tiket yang diimbas di kaunter, atau nombor tiket yang ditaip (REQ-43, [02 §10](02-queue-algorithm.md)); idempoten | `{qr_payload}` → `200 {entry, first_arrival, arrived_at, position{ahead, estimate_min}}`; 404 tidak dikenali; 409 `NOT_AT_STATION` / `NOT_CHECKED_IN` / `VISIT_COMPLETED`; 410 tamat tempoh | ★ |
 | API-S17 | `POST /staff/pharmacy/entries/{entryId}/stage` | Saringan → Penyediaan → Sedia (REQ-23) | `{stage}` → `{entry}`; READY menjadikan entri layak | ★ |
 
 Kaunter farmasi memanggil API-S03 pada titik servis masing-masing; hanya entri READY yang layak.
@@ -126,6 +127,7 @@ Kaunter farmasi memanggil API-S03 pada titik servis masing-masing; hanya entri R
 | API-A17 | `GET /admin/ticket-series`, `PUT /admin/ticket-series/{code}` | Siri tiket: nama, teks kaunter, digit, FIFO atau berpemberat (REQ-38) | ★ (dibina 8 Dis) |
 | API-A18 | `GET/POST /admin/ticket-series-rules`, `PUT/DELETE /admin/ticket-series-rules/{id}` | Peraturan siri: CATEGORY, DEPARTMENT, REDIRECT, DEFAULT ([02 §8.2](02-queue-algorithm.md)) | ★ (dibina 8 Dis) |
 | API-A19 | `POST /admin/ticket-series/preview` | Siri manakah yang akan diterima pesakit (MRN) atau kategori dan jabatan | ★ (dibina 8 Dis) |
+| API-A20 | `PUT /admin/stations/{stationId}` | Suis stesen `arrival_required` (REQ-43); ADMIN, diaudit | `{arrival_required}` → stesen | ★ |
 
 ### 5.5 Integrasi
 
@@ -154,6 +156,7 @@ Semua strim: `Content-Type: text/event-stream`; setiap event mempunyai `id` = `s
 | EV-11 | `tracker.done` | pesakit | `{summary[{station, start, end}], total_min, next_appointment?, feedback_url}` |
 | EV-12 | `station.status` | staf, TV | `{station_id, status, occupancy, virtual_hold: bool}` |
 | EV-13 | `heartbeat` | semua | `{at}` |
+| EV-14 | `entry.arrived` | staf | `{entry_id, ticket, station_id, arrived_at, at}` (REQ-43) |
 
 ## 7. Kod ralat
 

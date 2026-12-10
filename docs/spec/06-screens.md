@@ -11,7 +11,7 @@ Source: the prototype canvases (English and Bahasa Melayu, 20 artboards each, 6 
 | Kiosk | Angular, 768×1024 touch, `frontend/apps/kiosk` | SCR-01, SCR-02 | Patients at the entrance | Device key |
 | Patient PWA | Angular + `@angular/pwa`, phone first, `frontend/apps/patient` | SCR-03 to SCR-10 | Patients on their own phone | Patient token |
 | Displays | Angular, `frontend/apps/tv-display`, `door-display` | SCR-14, SCR-15 | Waiting areas, consultation rooms | Device key |
-| Staff (HIS) | Vaadin 7 inside HIS via `qms-client`; temporary `frontend/apps/staff-web` in the skeleton | SCR-11 to SCR-13 | Counter, clinic, pharmacy staff | CAS → JWT |
+| Staff (HIS) | Vaadin 7 inside HIS via `qms-client`; temporary `frontend/apps/staff-web` in the skeleton | SCR-11 to SCR-13, SCR-21 | Counter, clinic, pharmacy staff | CAS → JWT |
 | Admin (HIS) | Vaadin 7 inside HIS | SCR-16 to SCR-20 | IT unit, management | CAS → JWT, roles ADMIN / MANAGEMENT |
 
 ## 2. Patient screens
@@ -36,6 +36,7 @@ Source: the prototype canvases (English and Bahasa Melayu, 20 artboards each, 6 
 | SCR-11 | Call panel inside HIS (`StaffCall`) | Call the next patient from the patient-record screen | Panel: station and room, now serving ticket + status, counts (waiting, called, done, no-show, priority); grid: Visit ID, status/category label, patient (name, age, sex, MRN, masked IC), appointment time, waiting, journey with ticks | Call next → API-S03; Recall → API-S04; Skip → API-S05; Transfer → API-S09; Done → API-S08 (implicit serve-start per station config); row Call (urgent/out of order, role) → API-S03 with `entry_id` | API-S02: EV-01..EV-07, EV-12 | REQ-21, REQ-20 | Skeleton (staff-web), Pilot (Vaadin) |
 | SCR-12 | Registration counter console (`Counter`) | Manual check-in, walk-ins, oversight of patients in hospital | Form: MyKad/MRN, priority, first station; patient banner with today's HIS appointments; last ticket; grid: Visit ID, patient, current station, next, waiting, flags (Not yet active) | Create Visit ID / Walk-in → API-S11; Print → API-S16; Send SMS → API-S15; Allow early entry → API-S14; Transfer → API-S09; Add station → API-S13; search → API-S12 | API-S02 per station (optional) | REQ-04, REQ-22 | Pilot |
 | SCR-13 | Pharmacy console (`Pharmacy`) | Move prescriptions through stages and call to counters | Summary: counts per stage, counters C1–C4 with current ticket, TAT median/P90/target; now-serving panel; grid: Visit ID, patient, clinic, items, stage, minutes | Start preparing / Mark ready → API-S17; Call next to counter N → API-S03; Recall → API-S04; No-show → API-S06 (3-call rule applies, same as clinics) | API-S02 | REQ-23, REQ-16 | Skeleton (stages, call), Pilot (full) |
+| SCR-21 | Counter arrival screen (`Arrival`) | The clinic counter's QR scanner: the patient scans the slip or phone QR on arrival (REQ-43) | Scan box kept focused for the wedge scanner; waiting count; result card: large ticket, masked name, "*n* ahead · about *m* min", or "already recorded at hh:mm", or the reason (not at this station, not checked in, expired, unknown); clears after a few seconds | Scan or typed number → API-S22 | API-S02 (EV-14 updates the call panel's presence column) | REQ-43 | **Built 10 Dec 2026** (`staff-web` `/arrive/:stationId`) |
 
 ## 4. Public displays
 

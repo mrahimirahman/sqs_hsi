@@ -107,7 +107,7 @@ public class SseHub {
     /** Which event types each audience receives (docs/spec/04 §6). Public displays never get patient fields. */
     static boolean allowed(Audience audience, String type) {
         return switch (audience) {
-            case STAFF -> Set.of(EventTypes.QUEUE_SNAPSHOT, EventTypes.QUEUE_UPDATED, EventTypes.ENTRY_CALLED, EventTypes.ENTRY_RECALLED,
+            case STAFF -> Set.of(EventTypes.QUEUE_SNAPSHOT, EventTypes.QUEUE_UPDATED, EventTypes.ENTRY_CALLED, EventTypes.ENTRY_RECALLED, EventTypes.ENTRY_ARRIVED,
                     EventTypes.ENTRY_SERVING, EventTypes.ENTRY_DONE, EventTypes.ENTRY_NO_SHOW, EventTypes.ENTRY_SKIPPED,
                     EventTypes.STATION_STATUS, EventTypes.PHARMACY_STAGE).contains(type);
             case TV -> Set.of(EventTypes.QUEUE_UPDATED, EventTypes.ENTRY_CALLED, EventTypes.ENTRY_RECALLED, EventTypes.ENTRY_NO_SHOW,

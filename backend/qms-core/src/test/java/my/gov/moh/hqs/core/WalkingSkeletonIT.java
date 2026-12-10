@@ -302,6 +302,66 @@ class WalkingSkeletonIT {
         }
     }
 
+    @Test
+    @Order(7)
+    void clinicScanRecordsArrivalAndArrivalRequiredGatesCalling() {
+        // REQ-43 (HOD IT, 10 Dec 2026): the patient scans the slip QR at the clinic counter; the clinic sees who has arrived.
+        RestClient client = RestClient.builder().baseUrl("http://localhost:" + port + "/api/v1").build();
+        String clinic = jwt(client, "drsiti", List.of("CLINIC", "ADMIN"), List.of("CLN-ORT"));
+        hisData.upsertPatient(new HisDataService.PatientData("HSI10281", "970808015555", "MOHD HAFIZ BIN ISMAIL", LocalDate.of(1997, 8, 8), "M", "0151234567", Set.of()), "m81", Instant.now());
+        hisData.upsertAppointment("APPT-81", "HSI10281", "ORT-OPD", today(10, 15), "SCHEDULED", "m82", Instant.now());
+        VisitService.CheckInResult hafiz = visits.checkIn(new VisitService.CheckInCommand(visits.identify("HSI10281", null).patientId(), Visit.Channel.COUNTER,
+                Visit.Presence.PHYSICAL, "ms", true, null, null, COUNTER));
+        assertThat(queries.entry(queries.liveForVisit(hafiz.visit().getId()).get(0).getId()).orElseThrow().getArrivedAt()).as("not at the clinic yet").isNull();
+
+        // the slip QR carries the tracker URL; the counter's USB scanner types it and sends Enter
+        Map<?, ?> first = arrive(client, clinic, "CLN-ORT", hafiz.trackerUrl());
+        assertThat(first.get("first_arrival")).isEqualTo(true);
+        assertThat(((Map<?, ?>) first.get("entry")).get("arrived_at")).isNotNull();
+        assertThat(((Map<?, ?>) first.get("position")).get("ahead")).isNotNull();
+        // a second scan, or the typed ticket number, keeps the first time
+        assertThat(arrive(client, clinic, "CLN-ORT", hafiz.trackerUrl()).get("first_arrival")).isEqualTo(false);
+        assertThat(arrive(client, clinic, "CLN-ORT", hafiz.visit().getTicketNo().toLowerCase()).get("first_arrival")).isEqualTo(false);
+        // the journey shows the arrival to the patient (API-P03)
+        Map<?, ?> tracker = client.get().uri("/public/visits/" + hafiz.trackerToken()).retrieve().body(Map.class);
+        assertThat(((Map<?, ?>) ((List<?>) tracker.get("journey")).get(0)).get("arrived_at")).isNotNull();
+
+        // wrong station (EC-32): 409 naming where the patient is expected; unknown code: 404
+        ResponseEntity<String> wrong = client.post().uri("/staff/stations/CLN-MED/arrivals").header(HttpHeaders.AUTHORIZATION, "Bearer " + clinic)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("qr_payload", hafiz.trackerUrl())).retrieve().onStatus(s -> true, (q, s) -> { }).toEntity(String.class);
+        assertThat(wrong.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(wrong.getBody()).contains("NOT_AT_STATION").contains("Klinik Ortopedik");
+        ResponseEntity<String> unknown = client.post().uri("/staff/stations/CLN-ORT/arrivals").header(HttpHeaders.AUTHORIZATION, "Bearer " + clinic)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("qr_payload", "http://localhost/t/pt_nobody")).retrieve().onStatus(s -> true, (q, s) -> { }).toEntity(String.class);
+        assertThat(unknown.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+        // "arrival required" (API-A20): an un-scanned patient is not callable until the scan
+        put(client, clinic, "/admin/stations/CLN-ORT", Map.of("arrival_required", true));
+        try {
+            hisData.upsertPatient(new HisDataService.PatientData("HSI10301", "540101015566", "HASNAH BINTI ALI", LocalDate.of(1954, 1, 1), "F", "0191234567", Set.of()), "m301", Instant.now());
+            hisData.upsertAppointment("APPT-301", "HSI10301", "ORT-OPD", today(11, 30), "SCHEDULED", "m302", Instant.now());
+            VisitService.CheckInResult hasnah = visits.checkIn(new VisitService.CheckInCommand(visits.identify("HSI10301", null).patientId(), Visit.Channel.COUNTER,
+                    Visit.Presence.PHYSICAL, "ms", true, null, null, COUNTER));
+            List<String> eligible = queries.orderedEligible("CLN-ORT").stream().map(QueueEntry::getTicketNo).toList();
+            assertThat(eligible).contains(hafiz.visit().getTicketNo()).doesNotContain(hasnah.visit().getTicketNo());
+            Map<?, ?> grid = client.get().uri("/staff/stations/CLN-ORT/queue").header(HttpHeaders.AUTHORIZATION, "Bearer " + clinic).retrieve().body(Map.class);
+            Map<?, ?> hasnahRow = ((List<?>) grid.get("entries")).stream().map(x -> (Map<?, ?>) x)
+                    .filter(r -> hasnah.visit().getTicketNo().equals(r.get("ticket"))).findFirst().orElseThrow();
+            assertThat(hasnahRow.get("eligible")).isEqualTo(false);
+            assertThat(hasnahRow.get("reason")).isEqualTo("NOT_ARRIVED");
+
+            arrive(client, clinic, "CLN-ORT", hasnah.visit().getTicketNo());
+            assertThat(queries.orderedEligible("CLN-ORT").stream().map(QueueEntry::getTicketNo)).contains(hasnah.visit().getTicketNo());
+        } finally {
+            put(client, clinic, "/admin/stations/CLN-ORT", Map.of("arrival_required", false));
+        }
+    }
+
+    private static Map<?, ?> arrive(RestClient client, String jwt, String stationId, String payload) {
+        return client.post().uri("/staff/stations/" + stationId + "/arrivals").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("qr_payload", payload)).retrieve().body(Map.class);
+    }
+
     private static String jwt(RestClient client, String user, List<String> roles, List<String> stations) {
         Map<?, ?> token = client.post().uri("/auth/dev-login").contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("username", user, "roles", roles, "station_ids", stations)).retrieve().body(Map.class);

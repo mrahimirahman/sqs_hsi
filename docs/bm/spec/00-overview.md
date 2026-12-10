@@ -160,7 +160,7 @@ Pengecam adalah `REQ-nn` sehingga dipetakan kepada `FR-nn` SRS. *Status* dan *Pe
 | REQ-37 | Paparan awam memaparkan nombor sahaja; log dan mesej tidak sekali-kali mengandungi nombor IC atau diagnosis; nama disamarkan di mana seseorang pesakit boleh melihat nama pesakit lain; data diminimumkan dan dikekalkan mengikut polisi. | Muktamad | Skeleton | 08 |
 | REQ-38 | Siri tiket dikonfigurasi bagi setiap lokasi pengeluaran: huruf, kaunter, pemilihan mengikut jabatan atau kategori keutamaan, pengalihan ke lokasi lain. Pendaftaran utama HSI menggunakan A (kaunter 1–4), B (5–7) dan C (8–10, kumpulan keutamaan), dan pergigian dialihkan ([sumber](../../source/hsi-registration-series-2026-12-08.md)). | Muktamad | Pilot | 02 |
 
-### Daftar masuk sendiri dengan bayaran
+### Daftar masuk sendiri, bayaran dan ketibaan
 
 | Id | Keperluan | Status | Penyampaian | Spec |
 |---|---|---|---|---|
@@ -168,6 +168,7 @@ Pengecam adalah `REQ-nn` sehingga dipetakan kepada `FR-nn` SRS. *Status* dan *Pe
 | REQ-40 | Fi pendaftaran yang dikira oleh HIS dibayar melalui iPayment (perbankan dalam talian, kad, e-dompet, DuitNow QR di kiosk); HIS merekod bayaran dan mengeluarkan resit rasmi. | Muktamad oleh HSI; pendaftaran iPayment OQ-22 | Pilot | 13 |
 | REQ-41 | Nombor giliran dikeluarkan hanya apabila fi sifar atau bayaran disahkan; pesakit yang telah membayar sentiasa menerima nombor dan tidak perlu ke kaunter pendaftaran. | Muktamad | Pilot | 13, 02 |
 | REQ-42 | Pesakit di luar tempoh, tanpa temujanji, dalam kategori yang tidak dibenarkan layan diri, atau yang bayarannya gagal pergi ke kaunter pendaftaran seperti biasa. | Muktamad (kategori: OQ-23) | Pilot | 13, 10 |
+| REQ-43 | Apabila tiba di klinik atau mana-mana stesen lain, pesakit mengimbas kod QR tiket (slip atau telefon) di pengimbas kaunter, atau staf menaip nombor tiket, dan ketibaan direkod; panel panggilan menunjukkan siapa yang sudah tiba, dan sesebuah stesen boleh ditetapkan untuk memanggil pesakit yang sudah tiba sahaja. | Muktamad oleh HOD IT (10 Dis 2026, perkara 6, [sumber](../../source/hod-it-direction-2026-12-10.md)) | Pilot; **dibina 10 Dis 2026** (API-S22, API-A20, SCR-21) | 02, 04, 06 |
 
 Keperluan peralihan `MG-01..MG-08` terdapat dalam [12-migration-iqms.md](12-migration-iqms.md); keperluan bukan fungsian dalam [09-nfr-operations.md](09-nfr-operations.md).
 
@@ -204,4 +205,4 @@ Keperluan peralihan `MG-01..MG-08` terdapat dalam [12-migration-iqms.md](12-migr
 Indeks penyelesaian, ringkasan seni bina (EN/BM), papan putih penyelesaian, kanvas prototaip 20 skrin (EN/BM) dan dek cadangan bertarikh 4–6 Disember 2026; pengesahan skop daripada ketua projek pada 6 Disember 2026. SRS huluan, dokumen seni bina teknikal dan helaian hari-kerja (man-day): lihat [source/README.md](../../source/README.md).
 
 ---
-*Keperluan diliputi oleh fail ini: daftar semua REQ-01..REQ-42 (definisi).*
+*Keperluan diliputi oleh fail ini: daftar semua REQ-01..REQ-43 (definisi).*

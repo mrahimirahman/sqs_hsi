@@ -46,6 +46,7 @@
 | E3.13 QMS payment module: eligibility (13 §4), PaymentIntent states, iPayment client, signed callback and re-query, RECORD_FAILED retry, daily reconciliation report | REQ-40, REQ-41 | Pilot | L |
 | E3.14 Patient PWA and kiosk screens: Daftar & bayar, amount, iPayment hand-off, DuitNow QR on the kiosk, receipt and number; counter monitor of unpaid and failed cases | REQ-39, REQ-41, REQ-42 | Pilot | M |
 | E3.15 iPayment onboarding with JANM (OQ-22), sandbox tests, UAT with the HSI finance unit | REQ-40 | Pilot | M |
+| E3.16 Clinic counter arrival (HOD IT 10 Dec 2026, point 6): `arrived_at` on queue entries, API-S22 scan endpoint, `arrival_required` per station (API-A20), counter arrival screen SCR-21, presence column, e2e steps ([02 §10](../spec/02-queue-algorithm.md)). **Built 10 Dec 2026** (migration V5) | REQ-43 | Pilot | S |
 
 ## E4 · Journey engine
 

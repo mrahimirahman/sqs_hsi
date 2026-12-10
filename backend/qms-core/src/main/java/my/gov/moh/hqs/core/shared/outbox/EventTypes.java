@@ -15,6 +15,7 @@ public final class EventTypes {
     public static final String ENTRY_DONE = "entry.done";
     public static final String ENTRY_NO_SHOW = "entry.no_show";
     public static final String ENTRY_SKIPPED = "entry.skipped";
+    public static final String ENTRY_ARRIVED = "entry.arrived";
     public static final String DISPLAY_ANNOUNCE = "display.announce";
     public static final String TRACKER_POSITION = "tracker.position";
     public static final String TRACKER_CALLED = "tracker.called";
