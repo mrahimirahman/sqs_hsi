@@ -68,11 +68,13 @@ public class KioskController {
         if (mrn == null && ic == null) {
             throw ApiException.validation("mrn, qr_payload or mykad is required");
         }
-        VisitService.Identified id = visits.identify(mrn, ic, numbering.locationOfDevice(device.id()), Set.of());
+        String location = numbering.locationOfDevice(device.id());
+        VisitService.Identified id = visits.identify(mrn, ic, location, Set.of());
         List<VisitDtos.AppointmentView> appts = id.appointmentsToday().stream().map(this::view).toList();
+        boolean selfPayment = location != null && numbering.location(location).map(my.gov.moh.hqs.core.admin.IssuingLocation::isSelfPaymentEnabled).orElse(false);
         return new VisitDtos.IdentifyResponse(id.patientId().toString(), id.patient().masked(), appts, id.eligible(), id.opensAt(), id.alreadyCheckedIn(),
                 id.priorityFlags(), id.category(), seriesRef(id.series()), redirectRef(id.series()),
-                id.declarable().stream().map(KioskController::categoryRef).toList());
+                id.declarable().stream().map(KioskController::categoryRef).toList(), selfPayment);
     }
 
     @PostMapping("/check-in")

@@ -122,4 +122,19 @@ Nombor giliran hanya dikeluarkan daripada NOT_REQUIRED atau RECORDED. Pesakit ya
 
 EC-26..EC-31 dalam [10](10-edge-cases.md).
 
+## 12. Dibina dalam walking skeleton (10 Dis 2026)
+
+| Bahagian | Status |
+|---|---|
+| Laluan kiosk: "Daftar masuk & bayar", pesakit dikecualikan terus mendapat nombor, skrin bayaran dengan QR gerbang, polling 2 saat, batal ke kaunter, resit pada slip | Dibina: API-D10 `POST /device/kiosk/self-checkin`, API-D11 `GET /device/kiosk/payments/{id}`, API-D12 batal; skrin kiosk SCR-22; migrasi V6 (`payment_intent`, `visit.self_paid`, `issuing_location.self_payment_enabled`) |
+| Kelayakan (§4) | Dibina: tempoh, sudah daftar masuk, kod sebab HIS, kategori bayaran (lalai CITIZEN sahaja), suis bagi setiap lokasi (API-A16 `self_payment_enabled`, tab tetapan) |
+| Callback gerbang dan semakan semula (§3, §10) | Dibina: API-X01 `POST /payments/ipayment/callback` mengesahkan tandatangan HMAC-SHA256 dan sentiasa menyemak semula status sebelum HIS-02; sapuan 30 saat menyemak semula niat PENDING dan menamatkannya (EC-28) |
+| HIS-01 dan HIS-02 (§5) | Ditiru dalam his-adapter (`/mock/his-api/v1`): fi RM1.00 bagi warganegara, dikecualikan 60+ dan pesara, FOREIGN RM40 ke kaunter; HIS-02 merekod resit. Endpoint HIS sebenar ialah E3.12 |
+| iPayment (§8) | Ditiru dalam his-adapter (`/mock/ipayment`): cipta, halaman dihoskan dengan Bayar / Batal, callback ditandatangani, status, batal. Format permintaan dan callback sebenar menunggu pendaftaran JANM (OQ-22); hanya `HttpIpaymentGateway` mengetahui bentuknya |
+| Pesakit yang membayar sentiasa mendapat nombor (§6) | Dibina: kegagalan HIS-02 meninggalkan RECORD_FAILED, nombor tetap dikeluarkan, sapuan mencuba semula sehingga `PAYMENT_MAX_ATTEMPTS` (EC-26) |
+| Perjalanan | Dibina: lawatan berbayar sendiri melangkau peraturan FIRST (kaunter pendaftaran) |
+| Laluan telefon (SCR-10), monitor kaunter bagi rekod gagal, laporan penyesuaian, bayaran balik | Belum; pengembalian telefon (API-P13) sudah mendarat di penjejak |
+
+Ujian: WalkingSkeletonIT 8 dengan tiruan dalam proses (`hqs.payment.mode=fake`); bab Playwright "daftar masuk sendiri dengan bayaran" (suis tetapan, dikecualikan, berbayar, bukan warganegara, baris bayaran HIS).
+
 *Keperluan diliputi: REQ-39, REQ-40, REQ-41, REQ-42.*

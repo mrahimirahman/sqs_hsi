@@ -3,6 +3,9 @@ package my.gov.moh.hqs.core;
 import my.gov.moh.hqs.core.queue.QueueEntry;
 import my.gov.moh.hqs.core.queue.QueueQueries;
 import my.gov.moh.hqs.core.queue.QueueService;
+import my.gov.moh.hqs.core.payment.FakeHisApiClient;
+import my.gov.moh.hqs.core.payment.FakeIpaymentGateway;
+import my.gov.moh.hqs.core.payment.PaymentService;
 import my.gov.moh.hqs.core.shared.security.Actor;
 import my.gov.moh.hqs.core.shared.web.ApiException;
 import my.gov.moh.hqs.core.visit.HisDataService;
@@ -58,6 +61,9 @@ class WalkingSkeletonIT {
     @Autowired QueueService queue;
     @Autowired QueueQueries queries;
     @Autowired JdbcTemplate jdbc;
+    @Autowired FakeHisApiClient fakeHis;
+    @Autowired FakeIpaymentGateway fakeIpayment;
+    @Autowired PaymentService paymentService;
     @org.springframework.boot.test.web.server.LocalServerPort int port;
 
     private static final Actor COUNTER = new Actor(Actor.Type.STAFF, "svc", "clerk1", "REG-C2", List.of("COUNTER"), List.of(), "t");
@@ -355,6 +361,96 @@ class WalkingSkeletonIT {
         } finally {
             put(client, clinic, "/admin/stations/CLN-ORT", Map.of("arrival_required", false));
         }
+    }
+
+    @Test
+    @Order(8)
+    void selfPaymentOpensTheEncounterCollectsTheFeeAndIssuesTheNumber() {
+        // REQ-39..42 (docs/spec/13) against the in-process HIS service and iPayment fakes (hqs.payment.mode=fake)
+        RestClient client = RestClient.builder().baseUrl("http://localhost:" + port + "/api/v1").build();
+        String admin = jwt(client, "admin1", List.of("ADMIN"), List.of());
+        Map<String, Object> regMain = new java.util.HashMap<>(Map.of("name_bm", "Dewan pendaftaran utama", "name_en", "Main registration hall", "own_numbering", false, "active", true));
+        regMain.put("self_payment_enabled", true);
+        put(client, admin, "/admin/issuing-locations/REG-MAIN", regMain);
+        try {
+            Instant soon = Instant.now().plus(10, ChronoUnit.MINUTES);
+            // exempt at the HIS (pensioner): the number at once, visit flagged self-paid, no payment
+            hisData.upsertPatient(new HisDataService.PatientData("HSI10233", "690202015522", "TAN MEI LING", LocalDate.of(1969, 2, 2), "F", "0121234568", Set.of("PENSIONER")), "m233", Instant.now());
+            hisData.upsertAppointment("APPT-233", "HSI10233", "MED-OPD", soon, "SCHEDULED", "m234", Instant.now());
+            fakeHis.fee("HSI10233", java.math.BigDecimal.ZERO);
+            Map<?, ?> tan = selfCheckIn(client, "HSI10233");
+            assertThat(((Map<?, ?>) tan.get("payment")).get("state")).isEqualTo("NOT_REQUIRED");
+            assertThat(String.valueOf(tan.get("ticket"))).matches("C\\d{4}");
+            assertThat(visits.get(UUID.fromString(String.valueOf(tan.get("visit_id")))).isSelfPaid()).isTrue();
+
+            // a paying citizen: PENDING with the hosted page; the signed callback is re-queried, HIS-02 records the receipt, the number is issued
+            hisData.upsertPatient(new HisDataService.PatientData("HSI10270", "740606015544", "RAJESWARI A/P MUTHU", LocalDate.of(1974, 6, 6), "F", "0141234567", Set.of("OKU")), "m270", Instant.now());
+            hisData.upsertAppointment("APPT-270", "HSI10270", "MED-OPD", soon, "SCHEDULED", "m271", Instant.now());
+            Map<?, ?> start = selfCheckIn(client, "HSI10270");
+            Map<?, ?> payment = (Map<?, ?>) start.get("payment");
+            assertThat(payment.get("state")).isEqualTo("PENDING");
+            assertThat(new java.math.BigDecimal(String.valueOf(payment.get("amount")))).isEqualByComparingTo("1.00");
+            assertThat(payment.get("pay_url")).asString().startsWith("http://ipayment.fake/pay/");
+            assertThat(start.get("ticket")).isNull();
+            String intentId = String.valueOf(payment.get("intent_id"));
+            assertThat(((Map<?, ?>) selfCheckIn(client, "HSI10270").get("payment")).get("intent_id")).as("idempotent while pending").isEqualTo(intentId);
+            String gatewayRef = jdbc.queryForObject("select gateway_ref from payment_intent where id = ?::uuid", String.class, intentId);
+
+            ResponseEntity<String> forged = client.post().uri("/payments/ipayment/callback").contentType(MediaType.APPLICATION_JSON)
+                    .header("X-IPayment-Signature", "deadbeef").body("{\"gateway_ref\":\"" + gatewayRef + "\",\"status\":\"PAID\"}")
+                    .retrieve().onStatus(s -> true, (q, s) -> { }).toEntity(String.class);
+            assertThat(forged.getStatusCode()).as("unsigned callbacks are refused").isEqualTo(HttpStatus.FORBIDDEN);
+
+            fakeIpayment.pay(gatewayRef);
+            String body = "{\"gateway_ref\":\"" + gatewayRef + "\",\"ref\":\"" + intentId + "\",\"status\":\"PAID\",\"amount\":\"1.00\",\"paid_at\":\"" + Instant.now() + "\"}";
+            Map<?, ?> cb = client.post().uri("/payments/ipayment/callback").contentType(MediaType.APPLICATION_JSON)
+                    .header("X-IPayment-Signature", fakeIpayment.sign(body)).body(body).retrieve().body(Map.class);
+            assertThat(cb.get("state")).isEqualTo("RECORDED");
+            Map<?, ?> done = client.get().uri("/device/kiosk/payments/" + intentId).header("X-Device-Key", "dev-kiosk-1").retrieve().body(Map.class);
+            assertThat(((Map<?, ?>) done.get("payment")).get("receipt_no")).asString().startsWith("R-");
+            assertThat(String.valueOf(done.get("ticket"))).as("OKU → series C").matches("C\\d{4}");
+            assertThat(done.get("tracker_url")).isNotNull();
+            Map<?, ?> pub = client.get().uri("/public/payments/" + intentId).retrieve().body(Map.class);
+            assertThat(pub.get("state")).isEqualTo("RECORDED");
+            assertThat(pub.containsKey("patient")).isFalse();
+
+            // a non-citizen: payment category FOREIGN is handled at the counter (OQ-23 default)
+            hisData.upsertPatient(new HisDataService.PatientData("HSI10312", "A12345678", "DAVID MORGAN", LocalDate.of(1960, 3, 3), "M", "0181234567", Set.of(), "GBR"), "m312", Instant.now());
+            hisData.upsertAppointment("APPT-312", "HSI10312", "ORT-OPD", soon, "SCHEDULED", "m313", Instant.now());
+            fakeHis.paymentCategory("HSI10312", "FOREIGN");
+            ResponseEntity<String> foreign = client.post().uri("/device/kiosk/self-checkin").header("X-Device-Key", "dev-kiosk-1").contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("identify_ref", visits.identify("HSI10312", null).patientId().toString(), "language", "ms"))
+                    .retrieve().onStatus(s -> true, (q, s) -> { }).toEntity(String.class);
+            assertThat(foreign.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(foreign.getBody()).contains("COUNTER_REQUIRED");
+
+            // HIS-02 outage (EC-26): the paid patient still gets the number; the record is retried by the sweep
+            hisData.upsertAppointment("APPT-1B", "HSI10255", "ORT-OPD", soon, "SCHEDULED", "m1b", Instant.now());
+            fakeHis.failNextPayment();
+            Map<?, ?> nur = selfCheckIn(client, "HSI10255");
+            String nurIntent = String.valueOf(((Map<?, ?>) nur.get("payment")).get("intent_id"));
+            String nurRef = jdbc.queryForObject("select gateway_ref from payment_intent where id = ?::uuid", String.class, nurIntent);
+            fakeIpayment.pay(nurRef);
+            String nurBody = "{\"gateway_ref\":\"" + nurRef + "\",\"ref\":\"" + nurIntent + "\",\"status\":\"PAID\",\"amount\":\"1.00\",\"paid_at\":\"" + Instant.now() + "\"}";
+            Map<?, ?> nurCb = client.post().uri("/payments/ipayment/callback").contentType(MediaType.APPLICATION_JSON)
+                    .header("X-IPayment-Signature", fakeIpayment.sign(nurBody)).body(nurBody).retrieve().body(Map.class);
+            assertThat(nurCb.get("state")).isEqualTo("RECORD_FAILED");
+            Map<?, ?> nurPoll = client.get().uri("/device/kiosk/payments/" + nurIntent).header("X-Device-Key", "dev-kiosk-1").retrieve().body(Map.class);
+            assertThat(String.valueOf(nurPoll.get("ticket"))).as("number issued although the HIS record failed").matches("A\\d{4}");
+            assertThat(((Map<?, ?>) nurPoll.get("payment")).get("receipt_no")).isNull();
+            paymentService.sweep();
+            Map<?, ?> nurAfter = client.get().uri("/device/kiosk/payments/" + nurIntent).header("X-Device-Key", "dev-kiosk-1").retrieve().body(Map.class);
+            assertThat(((Map<?, ?>) nurAfter.get("payment")).get("state")).isEqualTo("RECORDED");
+            assertThat(((Map<?, ?>) nurAfter.get("payment")).get("receipt_no")).isNotNull();
+        } finally {
+            regMain.put("self_payment_enabled", false);
+            put(client, admin, "/admin/issuing-locations/REG-MAIN", regMain);
+        }
+    }
+
+    private Map<?, ?> selfCheckIn(RestClient client, String mrn) {
+        return client.post().uri("/device/kiosk/self-checkin").header("X-Device-Key", "dev-kiosk-1").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("identify_ref", visits.identify(mrn, null).patientId().toString(), "language", "ms")).retrieve().body(Map.class);
     }
 
     private static Map<?, ?> arrive(RestClient client, String jwt, String stationId, String payload) {

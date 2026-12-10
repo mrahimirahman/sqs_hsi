@@ -9,6 +9,7 @@ import { ToastService } from '@hqs/ui';
 import { environment } from '../environments/environment';
 import { KioskFlow } from './kiosk-flow.service';
 import { IdentifyScreen } from './screens/identify.screen';
+import { PaymentScreen } from './screens/payment.screen';
 import { ResultScreen } from './screens/result.screen';
 import { TicketScreen } from './screens/ticket.screen';
 import { WelcomeScreen } from './screens/welcome.screen';
@@ -16,7 +17,7 @@ import { WelcomeScreen } from './screens/welcome.screen';
 /** Kiosk shell (768×1024 touch): switches screens from `KioskFlow.step` and resets when idle. */
 @Component({
   selector: 'app-root',
-  imports: [WelcomeScreen, IdentifyScreen, ResultScreen, TicketScreen],
+  imports: [WelcomeScreen, IdentifyScreen, ResultScreen, PaymentScreen, TicketScreen],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'kiosk-shell',
@@ -46,6 +47,15 @@ import { WelcomeScreen } from './screens/welcome.screen';
           (checkIn)="flow.checkIn()"
           (toggleDeclared)="flow.toggleDeclared($event)"
           (done)="flow.reset()"
+        />
+      }
+      @case ('payment') {
+        <app-payment-screen
+          [payment]="flow.payment()!"
+          [busy]="flow.busy()"
+          [error]="flow.error()"
+          [now]="flow.now()"
+          (giveUp)="flow.cancelPayment()"
         />
       }
       @case ('ticket') {

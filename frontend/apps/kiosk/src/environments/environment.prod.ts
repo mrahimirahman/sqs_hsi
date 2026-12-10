@@ -11,4 +11,5 @@ export const environment = {
   trackerBaseUrl: '',
   ticketReturnSeconds: 20,
   idleReturnSeconds: 90,
+  paymentPollMs: 2000,
 };

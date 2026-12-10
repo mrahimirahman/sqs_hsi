@@ -100,6 +100,11 @@ services:
       QMS_JWT_SECRET: ${QMS_JWT_SECRET:-dev-only-change-me-dev-only-change-me-dev-only}
       # tracker links (kiosk QR, SMS) point at the nginx frontend of this stack unless overridden
       QMS_PUBLIC_BASE_URL: ${QMS_PUBLIC_BASE_URL:-http://localhost:${FRONTEND_PORT:-4200}}
+      # self-check-in with payment (docs/spec/13): HIS service and iPayment are the his-adapter mocks in this stack
+      QMS_HIS_API_BASE_URL: http://his-adapter:8081/mock/his-api
+      QMS_IPAYMENT_BASE_URL: http://his-adapter:8081/mock/ipayment
+      QMS_IPAYMENT_CALLBACK_BASE_URL: http://qms-core:8080
+      QMS_IPAYMENT_SECRET: ${IPAYMENT_SECRET:-dev-ipayment-secret}
       TZ: Asia/Kuala_Lumpur
     ports:
       - "${QMS_CORE_PORT:-8080}:8080"
@@ -117,6 +122,9 @@ services:
     container_name: hqs-his-adapter
     environment:
       SPRING_PROFILES_ACTIVE: ${HIS_ADAPTER_PROFILE:-mock}
+      # the mock iPayment page must be reachable from the patient's phone (host browser)
+      MOCK_PUBLIC_BASE_URL: ${MOCK_PUBLIC_BASE_URL:-http://localhost:${HIS_ADAPTER_PORT:-8081}}
+      MOCK_IPAYMENT_SECRET: ${IPAYMENT_SECRET:-dev-ipayment-secret}
       QMS_RABBIT_HOST: rabbitmq
       QMS_RABBIT_USER: ${RABBITMQ_USER:-qms}
       QMS_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD:-qms}

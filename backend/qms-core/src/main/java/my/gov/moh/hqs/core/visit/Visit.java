@@ -52,6 +52,11 @@ public class Visit {
     private String seriesCode;
     @Column(name = "issuing_location")
     private String issuingLocation;
+    /** Encounter opened and fee settled (or exempt) at self-check-in: the journey skips the registration counter (docs/spec/13). */
+    @Column(name = "self_paid", nullable = false)
+    private boolean selfPaid;
+    @Column(name = "his_encounter_id")
+    private String hisEncounterId;
     @Column(name = "companion_phone_enc")
     private String companionPhoneEnc;
     @Column(name = "opened_at")
@@ -105,6 +110,12 @@ public class Visit {
             this.issuingLocation = issuingLocation;
             this.updatedAt = now;
         }
+    }
+
+    public void markSelfPaid(String hisEncounterId, Instant now) {
+        this.selfPaid = true;
+        this.hisEncounterId = hisEncounterId;
+        this.updatedAt = now;
     }
 
     public void assignTicketIfAbsent(String ticket, Instant now) {
@@ -175,6 +186,8 @@ public class Visit {
     public String getTicketNo() { return ticketNo; }
     public String getSeriesCode() { return seriesCode; }
     public String getIssuingLocation() { return issuingLocation; }
+    public boolean isSelfPaid() { return selfPaid; }
+    public String getHisEncounterId() { return hisEncounterId; }
     public Instant getOpenedAt() { return openedAt; }
     public Instant getClosedAt() { return closedAt; }
     public Short getFeedbackScore() { return feedbackScore; }

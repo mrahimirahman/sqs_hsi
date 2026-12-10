@@ -92,6 +92,78 @@ paths:
         '425': { $ref: '#/components/responses/BeforeWindow' }
         default: { $ref: '#/components/responses/Problem' }
 
+  /device/kiosk/self-checkin:
+    post:
+      x-api-id: API-D10
+      tags: [device]
+      summary: "Self-check-in with payment (REQ-39..41): open the encounter at the HIS, collect the fee through iPayment, then issue the number"
+      security: [ { deviceKey: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identify_ref]
+              properties:
+                identify_ref: { type: string }
+                language: { type: string }
+                declared_categories: { type: array, items: { type: string } }
+      responses:
+        '201': { description: Number issued (fee zero or already paid), content: { application/json: { schema: { $ref: '#/components/schemas/SelfCheckInResponse' } } } }
+        '202': { description: Payment pending at iPayment, content: { application/json: { schema: { $ref: '#/components/schemas/SelfCheckInResponse' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        '425': { $ref: '#/components/responses/BeforeWindow' }
+        default: { $ref: '#/components/responses/Problem' }
+  /device/kiosk/payments/{intentId}:
+    get:
+      x-api-id: API-D11
+      tags: [device]
+      summary: Poll a self-check-in payment; re-queries the gateway while pending
+      security: [ { deviceKey: [] } ]
+      parameters: [ { $ref: '#/components/parameters/IntentId' } ]
+      responses:
+        '200': { description: State and, once issued, the number, content: { application/json: { schema: { $ref: '#/components/schemas/SelfCheckInResponse' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /device/kiosk/payments/{intentId}/cancel:
+    post:
+      x-api-id: API-D12
+      tags: [device]
+      summary: The patient gives up at the kiosk
+      security: [ { deviceKey: [] } ]
+      parameters: [ { $ref: '#/components/parameters/IntentId' } ]
+      responses:
+        '200': { description: Cancelled, or unchanged when not pending, content: { application/json: { schema: { $ref: '#/components/schemas/SelfCheckInResponse' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /payments/ipayment/callback:
+    post:
+      x-api-id: API-X01
+      tags: [integration]
+      summary: "iPayment's signed notification (header X-IPayment-Signature, HMAC-SHA256 of the body); confirmed by a status re-query before anything is recorded"
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: Received, content: { application/json: { schema: { type: object, properties: { received: { type: boolean }, state: { type: string } } } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /public/payments/{intentId}:
+    get:
+      x-api-id: API-P13
+      tags: [public]
+      summary: State of a self-check-in payment for the phone; never patient data
+      parameters: [ { $ref: '#/components/parameters/IntentId' } ]
+      responses:
+        '200': { description: Payment, content: { application/json: { schema: { $ref: '#/components/schemas/PaymentView' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /public/payments/{intentId}/return:
+    get:
+      x-api-id: API-P13
+      tags: [public]
+      summary: Where the hosted page sends the phone back; lands on the tracker once a number exists
+      parameters: [ { $ref: '#/components/parameters/IntentId' } ]
+      responses:
+        '302': { description: Redirect to the tracker or the patient app }
+        default: { $ref: '#/components/responses/Problem' }
+
   /device/displays/{deviceId}/stream:
     get:
       x-api-id: API-D04
@@ -506,6 +578,7 @@ components:
     PatientToken: { name: token, in: path, required: true, schema: { type: string }, description: Opaque same-day patient token }
     StationId: { name: stationId, in: path, required: true, schema: { type: string } }
     EntryId: { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+    IntentId: { name: intentId, in: path, required: true, schema: { type: string, format: uuid } }
     IdempotencyKey: { name: Idempotency-Key, in: header, required: false, schema: { type: string } }
     LastEventId: { name: Last-Event-ID, in: header, required: false, schema: { type: string } }
   responses:
@@ -569,6 +642,7 @@ components:
         series: { $ref: '#/components/schemas/SeriesRef' }
         redirect: { $ref: '#/components/schemas/RedirectRef' }
         declarable_categories: { type: array, items: { $ref: '#/components/schemas/CategoryRef' } }
+        self_payment: { type: boolean, description: Self-check-in with payment is on at this kiosk's location (docs/spec/13) }
     KioskCheckInRequest:
       type: object
       required: [identify_ref]
@@ -587,6 +661,34 @@ components:
         tracker_token: { type: string }
         tracker_url: { type: string }
         print_payload: { $ref: '#/components/schemas/PrintPayload' }
+        series: { $ref: '#/components/schemas/SeriesRef' }
+        priority_category: { type: string }
+    PaymentView:
+      type: object
+      required: [intent_id, state, amount, currency, exempt]
+      properties:
+        intent_id: { type: string, format: uuid }
+        state: { type: string, enum: [CREATED, NOT_REQUIRED, PENDING, PAID, RECORDED, RECORD_FAILED, FAILED, CANCELLED, EXPIRED] }
+        amount: { type: number }
+        currency: { type: string }
+        exempt: { type: boolean }
+        pay_url: { type: string, description: iPayment hosted page }
+        qr_payload: { type: string, description: What the kiosk shows as DuitNow QR }
+        expires_at: { type: string, format: date-time }
+        paid_at: { type: string, format: date-time }
+        receipt_no: { type: string, description: Official HIS receipt (HIS-02) }
+        payment_category: { type: string }
+    SelfCheckInResponse:
+      type: object
+      required: [payment]
+      properties:
+        payment: { $ref: '#/components/schemas/PaymentView' }
+        visit_id: { type: string, format: uuid }
+        ticket: { type: string }
+        journey: { type: array, items: { $ref: '#/components/schemas/JourneyStepView' } }
+        tracker_token: { type: string }
+        tracker_url: { type: string }
+        issued_at: { type: string, format: date-time }
         series: { $ref: '#/components/schemas/SeriesRef' }
         priority_category: { type: string }
     SeriesRef:
@@ -616,6 +718,7 @@ components:
         name_bm: { type: string }
         name_en: { type: string }
         own_numbering: { type: boolean }
+        self_payment_enabled: { type: boolean, description: Self-check-in with payment is on at this location (docs/spec/13 §4) }
         active: { type: boolean }
     TicketSeries:
       type: object

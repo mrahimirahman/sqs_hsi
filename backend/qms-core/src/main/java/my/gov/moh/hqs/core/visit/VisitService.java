@@ -110,10 +110,18 @@ public class VisitService {
 
     public record CheckInCommand(UUID patientId, Visit.Channel channel, Visit.Presence presence, String language,
                                  boolean allowEarly, String walkInStationId, String priorityOverride, Actor actor,
-                                 String locationCode, String seriesOverride, Set<String> declaredCategories) {
+                                 String locationCode, String seriesOverride, Set<String> declaredCategories,
+                                 boolean selfPaid, String hisEncounterId) {
         public CheckInCommand(UUID patientId, Visit.Channel channel, Visit.Presence presence, String language,
                               boolean allowEarly, String walkInStationId, String priorityOverride, Actor actor) {
-            this(patientId, channel, presence, language, allowEarly, walkInStationId, priorityOverride, actor, null, null, Set.of());
+            this(patientId, channel, presence, language, allowEarly, walkInStationId, priorityOverride, actor, null, null, Set.of(), false, null);
+        }
+
+        public CheckInCommand(UUID patientId, Visit.Channel channel, Visit.Presence presence, String language,
+                              boolean allowEarly, String walkInStationId, String priorityOverride, Actor actor,
+                              String locationCode, String seriesOverride, Set<String> declaredCategories) {
+            this(patientId, channel, presence, language, allowEarly, walkInStationId, priorityOverride, actor, locationCode, seriesOverride,
+                    declaredCategories, false, null);
         }
     }
 
@@ -167,6 +175,9 @@ public class VisitService {
         Visit v = open.orElseGet(() -> Visit.planned(p.getId(), props.getFacility(), today, now));
         v.checkIn(cmd.channel(), category, cmd.presence(), cmd.language(), now);
         v.assignSeries(choice.series().code(), location, now);
+        if (cmd.selfPaid()) {
+            v.markSelfPaid(cmd.hisEncounterId(), now); // encounter open at the HIS: no registration counter (docs/spec/13 §2)
+        }
         v = visits.saveAndFlush(v);
         todays.forEach(a -> a.markCheckedIn(now));
 

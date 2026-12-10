@@ -47,6 +47,11 @@ import { QrCodeComponent } from '../qr-code.component';
         @if (ticket().issued_at) {
           <p class="hqs-muted">{{ t('kiosk.ticket.issued', { time: i18n.formatTime(ticket().issued_at) }) }}</p>
         }
+        @if (ticket().receipt_no) {
+          <p class="hqs-chip hqs-chip--success receipt" data-testid="receipt">{{ t('kiosk.ticket.receipt', { no: ticket().receipt_no }) }}</p>
+        } @else if (ticket().exempt) {
+          <p class="hqs-chip hqs-chip--neutral receipt" data-testid="exempt">{{ t('kiosk.ticket.exempt') }}</p>
+        }
       </div>
       <div class="hero__qr">
         <app-qr-code [value]="ticket().tracker_url" [size]="200" [label]="t('kiosk.ticket.scan')" />

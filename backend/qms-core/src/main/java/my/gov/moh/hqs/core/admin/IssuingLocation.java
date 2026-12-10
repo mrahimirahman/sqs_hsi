@@ -53,6 +53,9 @@ public class IssuingLocation {
     private boolean ownNumbering;
     @Column(nullable = false)
     private boolean active = true;
+    /** Kiosks and phones at this location may open the encounter and pay through iPayment (docs/spec/13 §4). */
+    @Column(name = "self_payment_enabled", nullable = false)
+    private boolean selfPaymentEnabled;
 
     protected IssuingLocation() {
     }
@@ -74,4 +77,6 @@ public class IssuingLocation {
     public String getNameEn() { return nameEn; }
     public boolean isOwnNumbering() { return ownNumbering; }
     public boolean isActive() { return active; }
+    public boolean isSelfPaymentEnabled() { return selfPaymentEnabled; }
+    public void setSelfPaymentEnabled(boolean v) { this.selfPaymentEnabled = v; }
 }

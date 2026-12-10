@@ -33,6 +33,7 @@ const LOCATION_CODE = /^[A-Z0-9_-]{1,32}$/;
               <th>{{ t('staff.settings.col.name_bm') }}</th>
               <th>{{ t('staff.settings.col.name_en') }}</th>
               <th>{{ t('staff.settings.locations.own_numbering') }}</th>
+              <th>{{ t('staff.settings.locations.self_payment') }}</th>
               <th>{{ t('staff.settings.col.active') }}</th>
               <th></th>
             </tr>
@@ -50,6 +51,7 @@ const LOCATION_CODE = /^[A-Z0-9_-]{1,32}$/;
                 <td><input class="his-input w-md" name="name_bm" [(ngModel)]="l.name_bm" [disabled]="store.readOnly()" /></td>
                 <td><input class="his-input w-md" name="name_en" [(ngModel)]="l.name_en" [disabled]="store.readOnly()" /></td>
                 <td><input type="checkbox" name="own_numbering" [(ngModel)]="l.own_numbering" [disabled]="store.readOnly()" /></td>
+                <td><input type="checkbox" name="self_payment_enabled" [(ngModel)]="l.self_payment_enabled" [disabled]="store.readOnly()" data-testid="self-payment" /></td>
                 <td><input type="checkbox" name="active" [(ngModel)]="l.active" [disabled]="store.readOnly()" /></td>
                 <td>
                   <div class="set-row-actions">
@@ -181,6 +183,7 @@ export class LocationsTabComponent {
         name_en: row.name_en,
         own_numbering: row.own_numbering,
         active: row.active,
+        self_payment_enabled: row.self_payment_enabled ?? false,
       }),
     );
   }

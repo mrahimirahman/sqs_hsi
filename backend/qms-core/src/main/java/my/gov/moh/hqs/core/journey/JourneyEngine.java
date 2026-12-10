@@ -181,6 +181,9 @@ public class JourneyEngine {
      * station of the given type, preferring the one at the visit's issuing location. The ordering part is in applyRules.
      */
     void applyFirst(List<JourneyStep> journey, Visit v, Map<String, Station> stationById) {
+        if (v.isSelfPaid()) {
+            return; // the encounter is already open and the fee settled at self-check-in (docs/spec/13 §2)
+        }
         for (SequencingRule rule : stations.activeRules()) {
             if (rule.getType() != SequencingRule.Type.FIRST) {
                 continue;

@@ -190,9 +190,12 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
         { mrn: 'HSI10266', station: 'ORT-OPD', apptId: 'APPT-A1031' },
         { mrn: 'HSI10262', station: 'OG-OPD', apptId: 'APPT-A1033' },
         { mrn: 'HSI10233', station: 'MED-OPD', apptId: 'APPT-A1029' },
+        { mrn: 'HSI10301', station: 'ORT-OPD', apptId: 'APPT-HASNAH' },
+        { mrn: 'HSI10236', station: 'EYE-OPD', apptId: 'APPT-A1030' },
+        { mrn: 'HSI10312', station: 'ORT-OPD', apptId: 'APPT-DAVID' },
       ];
       for (const a of appts) events.push(await json(await request.post(`${ADAPTER}/mock/emit/siu`, { data: { ...a, at: soon } })));
-      checks.push(`${events.length} event diterbitkan ke exchange his.events (patient.upserted untuk 11 pesakit, appointment.upserted untuk 5 temujanji jam ${soon})`);
+      checks.push(`${events.length} event diterbitkan ke exchange his.events (patient.upserted untuk 11 pesakit, appointment.upserted untuk 8 temujanji jam ${soon})`);
       // wait until the core has consumed them
       let ok = false;
       for (let i = 0; i < 15 && !ok; i++) {
@@ -616,6 +619,110 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
       await Promise.all([admin.waitForResponse((r) => r.url().includes('/admin/rules/') && r.request().method() === 'PUT'), firstBox.uncheck()]);
     }
     await adminCtx.close();
+
+    // 20b. Self-check-in with payment (REQ-39..42, docs/spec/13): iPayment and the HIS service are the his-adapter mocks
+    const adminJwt = (await json(await request.post(`${CORE}/auth/dev-login`, { data: { username: 'admin1', roles: ['ADMIN'], station_ids: [] } }))).access_token;
+    const adminHeaders = { Authorization: `Bearer ${adminJwt}`, 'X-Acting-User': 'admin1' };
+    const regMain = (await json(await request.get(`${CORE}/admin/issuing-locations`, { headers: adminHeaders }))).find((l: any) => l.code === 'REG-MAIN');
+    const setSelfPayment = (on: boolean) => request.put(`${CORE}/admin/issuing-locations/REG-MAIN`, { headers: adminHeaders, data: { ...regMain, self_payment_enabled: on } });
+    const admin2Ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    const admin2 = await admin2Ctx.newPage();
+    await step('settings-self-payment-on', { app: 'Tetapan giliran', ms: 'Tetapan: "Bayar sendiri (iPayment)" dihidupkan untuk Dewan pendaftaran utama (REG-MAIN)', en: 'Settings: "Self-payment (iPayment)" switched on for the main registration hall (REG-MAIN)', page: admin2, fullPage: true }, async (checks) => {
+      expect((await setSelfPayment(true)).ok()).toBeTruthy();
+      await admin2.goto(`${FRONT}/staff/login`);
+      await admin2.getByLabel('Nama pengguna').fill('admin1');
+      if (await admin2.getByLabel('CLINIC', { exact: true }).isChecked()) await admin2.getByLabel('CLINIC', { exact: true }).uncheck();
+      await admin2.getByLabel('ADMIN', { exact: true }).check();
+      await admin2.getByRole('button', { name: 'Log masuk', exact: true }).click();
+      await expect(admin2.getByTestId('identity')).toContainText('admin1');
+      await admin2.goto(`${FRONT}/staff/settings`);
+      await admin2.getByRole('tab', { name: 'Lokasi & aliran' }).click();
+      await expect(admin2.locator('tr[data-location-row="REG-MAIN"] [data-testid="self-payment"]')).toBeChecked({ timeout: 15000 });
+      checks.push('API-A16: self_payment_enabled=true pada lokasi REG-MAIN; kiosk di lokasi ini kini menawarkan "Daftar masuk & bayar"');
+      checks.push('Lokasi lain (DENTAL) kekal mati: kaunter mengutip bayaran seperti biasa');
+    });
+    await admin2Ctx.close();
+
+    const selfCheckIn = async (mrn: string, who: string, shotPrefix: string) => {
+      await kiosk.goto(`${FRONT}/kiosk/`);
+      await expect(kiosk.getByText('Selamat datang').first()).toBeVisible();
+      await kiosk.getByRole('button', { name: /Masukkan MyKad/ }).click();
+      await kiosk.getByLabel('MRN').fill(mrn);
+      await kiosk.getByRole('button', { name: 'Cari', exact: true }).click();
+      await expect(kiosk.getByText(/Selamat datang, [A-Z]\*/)).toBeVisible();
+      await expect(kiosk.getByTestId('self-payment-hint')).toBeVisible();
+      const [resp] = await Promise.all([
+        kiosk.waitForResponse((r) => r.url().includes('/device/kiosk/self-checkin') && r.request().method() === 'POST'),
+        kiosk.getByRole('button', { name: 'Daftar masuk & bayar', exact: true }).click(),
+      ]);
+      return resp;
+    };
+
+    await step('kiosk-hasnah-exempt', { app: 'Kiosk', ms: 'Kiosk: Hasnah (72 tahun) tekan "Daftar masuk & bayar" → HIS membuka encounter, fi sifar (dikecualikan) → nombor terus dikeluarkan', en: 'Kiosk: Hasnah (72) presses "Check in & pay" → the HIS opens the encounter, fee zero (exempt) → number issued at once', page: kiosk }, async (checks) => {
+      const resp = await selfCheckIn('HSI10301', 'Hasnah', 'kiosk-hasnah');
+      expect(resp.status()).toBe(201);
+      const body = await json(resp);
+      expect(body.payment.state).toBe('NOT_REQUIRED');
+      expect(body.payment.exempt).toBe(true);
+      await expect(kiosk.getByTestId('exempt')).toBeVisible();
+      await expect(kiosk.getByText(body.ticket).first()).toBeVisible();
+      checks.push(`API-D10 → 201: HIS-01 (tiruan) membuka encounter dengan amount_due 0.00 untuk warga emas; tiket ${body.ticket} (siri C) tanpa langkah bayaran`);
+      checks.push('Slip menunjukkan "Dikecualikan daripada fi pendaftaran"; perjalanan terus ke klinik tanpa kaunter pendaftaran (self_paid)');
+    });
+    await kiosk.getByRole('button', { name: 'Selesai', exact: true }).click();
+
+    let faizalPay: any;
+    await step('kiosk-faizal-payment', { app: 'Kiosk', ms: 'Kiosk: Faizal (40 tahun) → HIS mengira fi RM1.00 → skrin bayaran dengan DuitNow QR iPayment', en: 'Kiosk: Faizal (40) → the HIS computes RM1.00 → payment screen with the iPayment DuitNow QR', page: kiosk }, async (checks) => {
+      const resp = await selfCheckIn('HSI10236', 'Faizal', 'kiosk-faizal');
+      expect(resp.status()).toBe(202);
+      faizalPay = (await json(resp)).payment;
+      expect(faizalPay.state).toBe('PENDING');
+      await expect(kiosk.getByTestId('payment-screen')).toBeVisible();
+      await expect(kiosk.getByTestId('payment-amount')).toContainText('RM 1.00');
+      await expect(kiosk.getByTestId('payment-waiting')).toBeVisible();
+      checks.push(`API-D10 → 202: encounter dibuka (HIS-01), iPayment create → rujukan gerbang, pay_url ${faizalPay.pay_url}`);
+      checks.push('Kiosk memaparkan amaun daripada HIS dan QR (pay_url) untuk aplikasi bank/e-dompet; kiosk membuat polling API-D11 setiap 2 saat; butang Batal → kaunter');
+    });
+
+    await step('phone-ipayment-page', { app: 'Telefon pesakit', ms: 'Telefon Faizal: imbas QR → halaman iPayment (tiruan) RM1.00 dengan butang Bayar', en: "Faizal's phone: scans the QR → the (mock) iPayment page, RM1.00, with the Pay button", page: phone }, async (checks) => {
+      await phone.goto(faizalPay.pay_url);
+      await expect(phone.getByTestId('ipay-pay')).toBeVisible();
+      await expect(phone.getByText('RM 1.00')).toBeVisible();
+      checks.push('Halaman dihoskan oleh gerbang; QMS tidak melihat data kad atau bank (spec/13 §10)');
+    });
+
+    await step('phone-after-payment', { app: 'Telefon pesakit', ms: 'Telefon Faizal: tekan Bayar → callback ditandatangani ke QMS → semakan semula → HIS-02 rekod resit → nombor dikeluarkan → telefon dibawa ke penjejak', en: "Faizal's phone: Pay → signed callback to the QMS → re-query → HIS-02 records the receipt → number issued → phone lands on the tracker", page: phone }, async (checks) => {
+      await phone.getByTestId('ipay-pay').click();
+      await expect(phone).toHaveURL(/\/t\/pt_/, { timeout: 15000 });
+      await expect(phone.getByText(/Sedang menunggu di/)).toBeVisible({ timeout: 15000 });
+      const pub = await json(await request.get(`${CORE}/public/payments/${faizalPay.intent_id}`));
+      expect(pub.state).toBe('RECORDED');
+      expect(pub.receipt_no).toBeTruthy();
+      checks.push(`API-X01 callback HMAC disahkan, status disemak semula di gerbang, HIS-02 memulangkan resit ${pub.receipt_no}; API-P13 /return mengalihkan telefon ke penjejak`);
+      checks.push('Tiada nama atau MRN dalam API-P13; kaunter pendaftaran dilangkau (self_paid)');
+    });
+
+    await step('kiosk-faizal-ticket', { app: 'Kiosk', ms: 'Kiosk: polling API-D11 menemui RECORDED → slip tiket dengan nombor resit HIS', en: 'Kiosk: the API-D11 poll finds RECORDED → ticket slip with the HIS receipt number', page: kiosk }, async (checks) => {
+      await expect(kiosk.getByTestId('receipt')).toBeVisible({ timeout: 15000 });
+      await expect(kiosk.getByText(/[AB]\d{4}/).first()).toBeVisible();
+      checks.push('Nombor giliran, QR penjejak dan "Resit R… · dibayar melalui iPayment" pada slip; kiosk kembali ke skrin utama selepas 20 saat');
+    });
+    await kiosk.getByRole('button', { name: 'Selesai', exact: true }).click();
+
+    await step('kiosk-david-counter', { app: 'Kiosk', ms: 'Kiosk: David (bukan warganegara) → HIS menjawab kategori bayaran FOREIGN → "sila ke kaunter"', en: 'Kiosk: David (non-citizen) → the HIS answers payment category FOREIGN → "please go to the counter"', page: kiosk }, async (checks) => {
+      const resp = await selfCheckIn('HSI10312', 'David', 'kiosk-david');
+      expect(resp.status()).toBe(409);
+      await expect(kiosk.getByText(/perlu diselesaikan di kaunter/)).toBeVisible();
+      checks.push('API-D10 → 409 COUNTER_REQUIRED (reason PAYMENT_CATEGORY): warga asing, GL, deposit dan FPP dilayan di kaunter (OQ-23); tiada encounter QMS dicipta');
+    });
+    await kiosk.getByRole('button', { name: /Kembali/ }).click().catch(() => undefined);
+
+    await step('his-payments', { app: 'his-adapter (tiruan)', ms: 'HIS tiruan: baris bill_payment (mod IPAYMENT) yang akan disesuaikan dengan laporan penyelesaian iPayment', en: 'Mock HIS: bill_payment rows (mode IPAYMENT) to reconcile against the iPayment settlement report', info: true }, async (checks) => {
+      const rows = await json(await request.get(`${ADAPTER}/mock/his-api/v1/payments`));
+      expect(rows.length).toBeGreaterThanOrEqual(1);
+      for (const r of rows.slice(-3)) checks.push(`${r.receipt_no} · bil ${r.bill_master_id} · RM${Number(r.amount).toFixed(2)} · ${r.payment_mode} · rujukan ${r.gateway_ref}`);
+    });
+    expect((await setSelfPayment(false)).ok()).toBeTruthy();
 
     // 21. Resilience: TV falls back to polling when the stream is blocked (T-10)
     const tv2 = await tvCtx.newPage();

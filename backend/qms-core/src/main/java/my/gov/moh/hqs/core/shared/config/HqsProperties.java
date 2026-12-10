@@ -21,6 +21,7 @@ public class HqsProperties {
     private final Security security = new Security();
     private final Queue queue = new Queue();
     private final Events events = new Events();
+    private final Payment payment = new Payment();
 
     public ZoneId zone() {
         return ZoneId.of(timezone);
@@ -35,6 +36,7 @@ public class HqsProperties {
     public Security getSecurity() { return security; }
     public Queue getQueue() { return queue; }
     public Events getEvents() { return events; }
+    public Payment getPayment() { return payment; }
 
     public static class Security {
         private String jwtSecret;
@@ -107,5 +109,37 @@ public class HqsProperties {
         public void setInboundQueue(String v) { this.inboundQueue = v; }
         public int getSseRetentionHours() { return sseRetentionHours; }
         public void setSseRetentionHours(int v) { this.sseRetentionHours = v; }
+    }
+
+    /** Self-check-in with payment (docs/spec/13 §7). {@code mode} http calls the HIS service and iPayment; fake keeps both in process. */
+    public static class Payment {
+        private String mode = "http";
+        private String hisApiBaseUrl = "http://localhost:8081/mock/his-api";
+        private String ipaymentBaseUrl = "http://localhost:8081/mock/ipayment";
+        private String ipaymentSecret = "dev-ipayment-secret";
+        private String callbackBaseUrl = "http://localhost:8080";    // how the gateway reaches qms-core
+        private int timeoutMin = 15;                                  // PAYMENT_TIMEOUT_MIN
+        private int requerySec = 30;                                  // PAYMENT_REQUERY_SEC
+        private int maxAttempts = 3;                                  // PAYMENT_MAX_ATTEMPTS (HIS-02 retries)
+        private java.util.List<String> selfServiceCategories = java.util.List.of("CITIZEN");   // OQ-23 default
+
+        public String getMode() { return mode; }
+        public void setMode(String v) { this.mode = v; }
+        public String getHisApiBaseUrl() { return hisApiBaseUrl; }
+        public void setHisApiBaseUrl(String v) { this.hisApiBaseUrl = v; }
+        public String getIpaymentBaseUrl() { return ipaymentBaseUrl; }
+        public void setIpaymentBaseUrl(String v) { this.ipaymentBaseUrl = v; }
+        public String getIpaymentSecret() { return ipaymentSecret; }
+        public void setIpaymentSecret(String v) { this.ipaymentSecret = v; }
+        public String getCallbackBaseUrl() { return callbackBaseUrl; }
+        public void setCallbackBaseUrl(String v) { this.callbackBaseUrl = v; }
+        public int getTimeoutMin() { return timeoutMin; }
+        public void setTimeoutMin(int v) { this.timeoutMin = v; }
+        public int getRequerySec() { return requerySec; }
+        public void setRequerySec(int v) { this.requerySec = v; }
+        public int getMaxAttempts() { return maxAttempts; }
+        public void setMaxAttempts(int v) { this.maxAttempts = v; }
+        public java.util.List<String> getSelfServiceCategories() { return selfServiceCategories; }
+        public void setSelfServiceCategories(java.util.List<String> v) { this.selfServiceCategories = v; }
     }
 }

@@ -42,6 +42,7 @@
 | API-P10 | `POST /public/appointments/{token}/reschedule-request` | *Request a new date* (REQ-02) | `{reason?}` → 202; HIS staff act in HIS | Pilot |
 | API-P11 | `POST /public/visits/{token}/feedback` | Rating after the visit (REQ-10) | `{score 1–5}` → 201; one per visit | Pilot |
 | API-P12 | `GET /public/tickets?facility&station&number` | *Find my ticket* (REQ-11): queue position only | → `{ticket, station, status, ahead, estimate_min}`; never a token or name | Pilot |
+| API-P13 | `GET /public/payments/{intentId}`, `GET …/return` | Payment state for the phone (never patient data); the return lands on the tracker once a number exists | → `{intent_id, state, amount, exempt, receipt_no}`; return → 302 | ★ |
 | API-P13 | `POST /public/tickets/recover` | Restore a lost tracker link | `{facility, station, number, ic_last4 \| mrn}` → `{tracker_token}`; 5 attempts per hour per IP ([08](08-security-pdpa.md)) | Pilot |
 | API-P14 | `GET /public/facilities` | Directory (REQ-12) | → `[{code, name, type, services[], hours, phone, map_url}]` | Later |
 
@@ -58,6 +59,10 @@
 | API-D07 | `GET /device/doors/{servicePointId}/snapshot` | Door polling fallback | → `{current, next[3], service_point}` | ★ |
 | API-D08 | `GET /device/audio/clips/{clipId}` | Announcement clips for the edge cache (REQ-25) | → audio/ogg | Pilot |
 | API-D09 | `POST /device/heartbeat` | Device status for the monitor | `{version, online_since, errors[]}` → 200 | Pilot |
+| API-D10 | `POST /device/kiosk/self-checkin` | Self-check-in with payment (REQ-39..41, [13](13-self-payment.md)): HIS-01 opens the encounter; fee zero → number; else the iPayment page | `{identify_ref, language, declared_categories[]}` → `201 {payment, visit_id, ticket, journey[], tracker_token, tracker_url, issued_at, series}` or `202 {payment{intent_id, state, amount, pay_url, qr_payload, expires_at}}`; 409 `ALREADY_CHECKED_IN` / `COUNTER_REQUIRED` / `SELF_PAYMENT_OFF`; 425 | ★ (mock HIS, mock iPayment) |
+| API-D11 | `GET /device/kiosk/payments/{intentId}` | Poll while the patient pays; re-queries the gateway | → as API-D10 | ★ |
+| API-D12 | `POST /device/kiosk/payments/{intentId}/cancel` | The patient gives up at the kiosk | → as API-D10 | ★ |
+| API-X01 | `POST /payments/ipayment/callback` | iPayment's signed notification; `X-IPayment-Signature` = HMAC-SHA256 of the body; confirmed by a status re-query before HIS-02 | → `{received, state}`; 403 bad signature | ★ (mock) |
 
 Display payloads obey INV-9: ticket number, station, service point, language codes; nothing else.
 

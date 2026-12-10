@@ -1,4 +1,7 @@
 hqs:
+  payment:
+    mode: fake
+    ipayment-secret: test-ipayment-secret
   security:
     dev-login-enabled: true
     jwt-secret: test-secret-test-secret-test-secret-test-secret

@@ -136,6 +136,8 @@ export interface IdentifyResponse {
   redirect?: RedirectRef | null;
   /** Categories the patient may declare, e.g. BLOOD_DONOR (verified at the counter). */
   declarable_categories?: CategoryRef[];
+  /** Self-check-in with payment is on at this kiosk's location (docs/spec/13): check-in goes through API-D10. */
+  self_payment?: boolean;
 }
 
 /** A ticket series as printed on the slip (REQ-38). */
@@ -164,6 +166,53 @@ export interface KioskCheckInRequest {
   language?: Language;
   print?: boolean;
   declared_categories?: string[];
+}
+
+/** API-D10..D12 (docs/spec/13 §6). */
+export type PaymentState =
+  | 'CREATED'
+  | 'NOT_REQUIRED'
+  | 'PENDING'
+  | 'PAID'
+  | 'RECORDED'
+  | 'RECORD_FAILED'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'EXPIRED';
+
+export interface PaymentView {
+  intent_id: string;
+  state: PaymentState;
+  amount: number;
+  currency: string;
+  exempt: boolean;
+  pay_url?: string | null;
+  /** What the kiosk shows as DuitNow QR. */
+  qr_payload?: string | null;
+  expires_at?: string | null;
+  paid_at?: string | null;
+  /** Official HIS receipt once recorded. */
+  receipt_no?: string | null;
+  payment_category?: string | null;
+}
+
+export interface SelfCheckInRequest {
+  identify_ref: string;
+  language?: Language;
+  declared_categories?: string[];
+}
+
+/** 201: the ticket block is filled; 202: only `payment` while the patient pays. */
+export interface SelfCheckInResponse {
+  payment: PaymentView;
+  visit_id?: string | null;
+  ticket?: string | null;
+  journey?: JourneyStepView[] | null;
+  tracker_token?: string | null;
+  tracker_url?: string | null;
+  issued_at?: string | null;
+  series?: SeriesRef | null;
+  priority_category?: QueueCategory | null;
 }
 
 export interface PublicCheckInRequest {
@@ -411,6 +460,8 @@ export interface IssuingLocationConfig {
   name_en: string;
   own_numbering: boolean;
   active: boolean;
+  /** Kiosks and phones at this location open the encounter and pay through iPayment (docs/spec/13 §4). */
+  self_payment_enabled?: boolean;
 }
 
 export interface TicketSeriesConfig {

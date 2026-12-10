@@ -86,7 +86,7 @@ public class AdminConfigController {
     public record FacilityView(String code, String name, String ticketScope, String defaultLocation) {
     }
 
-    public record LocationView(String code, String nameBm, String nameEn, boolean ownNumbering, boolean active) {
+    public record LocationView(String code, String nameBm, String nameEn, boolean ownNumbering, boolean active, boolean selfPaymentEnabled) {
     }
 
     public record SeriesView(String code, String locationCode, String nameBm, String nameEn, String countersBm, String countersEn,
@@ -144,7 +144,7 @@ public class AdminConfigController {
 
     // ---- issuing locations (API-A16) ----------------------------------------------------------------------
 
-    public record LocationRequest(String nameBm, String nameEn, Boolean ownNumbering, Boolean active) {
+    public record LocationRequest(String nameBm, String nameEn, Boolean ownNumbering, Boolean active, Boolean selfPaymentEnabled) {
     }
 
     @GetMapping("/issuing-locations")
@@ -165,6 +165,9 @@ public class AdminConfigController {
         IssuingLocation l = locations.findById(new IssuingLocation.Key(props.getFacility(), c)).orElseGet(() -> new IssuingLocation(props.getFacility(), c));
         Map<String, Object> before = l.getNameBm() == null ? null : map(view(l));
         l.update(req.nameBm().trim(), req.nameEn().trim(), Boolean.TRUE.equals(req.ownNumbering()), req.active() == null || req.active());
+        if (req.selfPaymentEnabled() != null) {
+            l.setSelfPaymentEnabled(req.selfPaymentEnabled());
+        }
         locations.save(l);
         audit.record(actor, before == null ? "config.location.create" : "config.location.update", "issuing_location", c, before, map(view(l)));
         return view(l);
@@ -440,7 +443,7 @@ public class AdminConfigController {
     }
 
     private LocationView view(IssuingLocation l) {
-        return new LocationView(l.code(), l.getNameBm(), l.getNameEn(), l.isOwnNumbering(), l.isActive());
+        return new LocationView(l.code(), l.getNameBm(), l.getNameEn(), l.isOwnNumbering(), l.isActive(), l.isSelfPaymentEnabled());
     }
 
     private SeriesView view(TicketSeries s, List<String> points) {

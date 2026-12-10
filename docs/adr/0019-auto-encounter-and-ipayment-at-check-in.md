@@ -1,6 +1,7 @@
 # ADR-0019: Open the HIS encounter automatically and collect the fee through iPayment at self-check-in
 
 - **Status:** Proposed (direction from the Hospital Director, flow confirmed by the HSI liaison on 9 Dec 2026; budget decision pending with HOD IT)
+- **Progress:** kiosk path built in the walking skeleton on 10 Dec 2026 against mock HIS service calls and a mock iPayment ([spec/13 §12](../spec/13-self-payment.md)); the real endpoints and the real gateway wait for the HOD IT budget decision and JANM onboarding (OQ-22)
 - **Date:** 2026-12-09
 - **Deciders:** Rahimi; HOD IT HSI for budget
 - **Tags:** integration, payment, scope

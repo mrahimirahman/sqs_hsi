@@ -37,7 +37,7 @@ public final class VisitDtos {
 
     public record IdentifyResponse(String identifyRef, PatientRef patient, List<AppointmentView> appointmentsToday, boolean eligible,
                                    Instant opensAt, boolean alreadyCheckedIn, List<String> priorityFlags, String priorityCategory,
-                                   SeriesRef series, RedirectRef redirect, List<CategoryRef> declarableCategories) {
+                                   SeriesRef series, RedirectRef redirect, List<CategoryRef> declarableCategories, boolean selfPayment) {
     }
 
     public record KioskCheckInRequest(String identifyRef, String language, boolean print, List<String> declaredCategories) {

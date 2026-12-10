@@ -87,6 +87,18 @@ hqs:
     inbound-exchange: his.events
     inbound-queue: qms-core.his-events
     sse-retention-hours: 24
+  # Self-check-in with payment (docs/spec/13 §7). Mode http talks to the HIS service and iPayment (the his-adapter mock in
+  # the skeleton); mode fake keeps both in process for tests and for running without the adapter.
+  payment:
+    mode: ${QMS_PAYMENT_MODE:http}
+    his-api-base-url: ${QMS_HIS_API_BASE_URL:http://localhost:8081/mock/his-api}
+    ipayment-base-url: ${QMS_IPAYMENT_BASE_URL:http://localhost:8081/mock/ipayment}
+    ipayment-secret: ${QMS_IPAYMENT_SECRET:dev-ipayment-secret}
+    callback-base-url: ${QMS_IPAYMENT_CALLBACK_BASE_URL:http://localhost:8080}
+    timeout-min: 15
+    requery-sec: 30
+    max-attempts: 3
+    self-service-categories: [CITIZEN]
 
 ---
 spring:

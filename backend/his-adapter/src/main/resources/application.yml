@@ -27,6 +27,10 @@ management:
 hqs:
   facility: ${QMS_FACILITY:HSI}
   timezone: Asia/Kuala_Lumpur
+  # mock iPayment: where phones reach the hosted page, and the callback signing secret shared with qms-core
+  mock:
+    public-base-url: ${MOCK_PUBLIC_BASE_URL:http://localhost:8081}
+    ipayment-secret: ${MOCK_IPAYMENT_SECRET:dev-ipayment-secret}
   events:
     inbound-exchange: his.events
     outbound-exchange: qms.events

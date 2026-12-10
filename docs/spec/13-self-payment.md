@@ -122,4 +122,19 @@ A queue number is issued only from NOT_REQUIRED or RECORDED. A paid patient is n
 
 EC-26..EC-31 in [10](10-edge-cases.md).
 
+## 12. Built in the walking skeleton (10 Dec 2026)
+
+| Part | Status |
+|---|---|
+| Kiosk path: "Daftar masuk & bayar", exempt patients get the number at once, payment screen with the gateway QR, 2 s poll, cancel to the counter, receipt on the slip | Built: API-D10 `POST /device/kiosk/self-checkin`, API-D11 `GET /device/kiosk/payments/{id}`, API-D12 cancel; kiosk screen SCR-22; migration V6 (`payment_intent`, `visit.self_paid`, `issuing_location.self_payment_enabled`) |
+| Eligibility (§4) | Built: window, already checked in, HIS reason codes, payment category (default CITIZEN only), per-location switch (API-A16 `self_payment_enabled`, settings tab) |
+| Gateway callback and re-query (§3, §10) | Built: API-X01 `POST /payments/ipayment/callback` verifies an HMAC-SHA256 signature and always re-queries the status before HIS-02; a 30 s sweep re-queries PENDING intents and expires them (EC-28) |
+| HIS-01 and HIS-02 (§5) | Mocked in his-adapter (`/mock/his-api/v1`): fee RM1.00 for citizens, exempt at 60+ and for pensioners, FOREIGN RM40 to the counter; HIS-02 records the receipt. The real HIS endpoints are E3.12 |
+| iPayment (§8) | Mocked in his-adapter (`/mock/ipayment`): create, hosted page with Bayar / Batal, signed callback, status, cancel. The real request and callback formats wait for JANM onboarding (OQ-22); only `HttpIpaymentGateway` knows the shape |
+| Paid patient always gets a number (§6) | Built: HIS-02 failure leaves RECORD_FAILED, the number is still issued, the sweep retries up to `PAYMENT_MAX_ATTEMPTS` (EC-26) |
+| Journey | Built: a self-paid visit skips the FIRST rule (registration counter) |
+| Phone path (SCR-10), counter monitor of failed records, reconciliation report, refunds | Not yet; the phone return (API-P13) already lands on the tracker |
+
+Tests: WalkingSkeletonIT 8 with in-process fakes (`hqs.payment.mode=fake`); Playwright chapter "self-check-in with payment" (settings switch, exempt, paid, non-citizen, HIS payment rows).
+
 *Requirements covered: REQ-39, REQ-40, REQ-41, REQ-42.*

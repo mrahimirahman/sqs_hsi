@@ -10,4 +10,6 @@ export const environment = {
   ticketReturnSeconds: 20,
   /** Seconds of inactivity before any other screen returns to the welcome screen. */
   idleReturnSeconds: 90,
+  /** How often the kiosk polls a pending self-check-in payment (docs/spec/13). */
+  paymentPollMs: 2000,
 };

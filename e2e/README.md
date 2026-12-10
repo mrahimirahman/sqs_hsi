@@ -25,7 +25,7 @@ When other local services hold 4200, 8080 or 8081 (often only on the IPv6 loopba
 `127.0.0.1` reaches Docker), start the stack on other host ports and point the run at `127.0.0.1`:
 
 ```bash
-export FRONTEND_PORT=4700 QMS_CORE_PORT=8700 HIS_ADAPTER_PORT=8701 NOTIFICATION_PORT=8702 GRAFANA_PORT=3700 QMS_PUBLIC_BASE_URL=http://127.0.0.1:4700
+export FRONTEND_PORT=4700 QMS_CORE_PORT=8700 HIS_ADAPTER_PORT=8701 NOTIFICATION_PORT=8702 GRAFANA_PORT=3700 QMS_PUBLIC_BASE_URL=http://127.0.0.1:4700 MOCK_PUBLIC_BASE_URL=http://127.0.0.1:8701
 docker compose -f ../infra/docker-compose.yml --profile apps up -d --wait
 QMS_FRONTEND_URL=http://127.0.0.1:4700 QMS_CORE_URL=http://127.0.0.1:8700 QMS_ADAPTER_URL=http://127.0.0.1:8701 QMS_GRAFANA_URL=http://127.0.0.1:3700 npm run e2e
 ```
@@ -49,4 +49,9 @@ so the 60-minute check-in window is open at any hour.
 
 Since 10 Dec 2026 it also covers the clinic counter arrival (REQ-43, SCR-21): Nur scans her slip QR at the clinic
 counter scanner (the test types the tracker URL and presses Enter, as a wedge scanner does), the second scan keeps the
-first time, and the call panel shows "Tiba hh:mm" against "Belum tiba". Kept copy: docs/test-reports/2026-12-09-walking-skeleton-ticket-series/.
+first time, and the call panel shows "Tiba hh:mm" against "Belum tiba".
+
+The same run covers self-check-in with payment (docs/spec/13, mock HIS service and mock iPayment in his-adapter): the
+settings switch for REG-MAIN, an exempt patient (number at once), a paying patient (kiosk QR → mock iPayment page on the phone
+→ signed callback → HIS receipt → number on the kiosk, tracker on the phone) and a non-citizen sent to the counter.
+`MOCK_PUBLIC_BASE_URL` is where the phone reaches the mock iPayment page; `QMS_PUBLIC_BASE_URL` is where the page sends it back. Kept copy: docs/test-reports/2026-12-09-walking-skeleton-ticket-series/.

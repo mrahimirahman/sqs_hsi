@@ -44,10 +44,10 @@
 | [REQ-36](00-overview.md) | | 07 §2, §4 | SCR-03, SCR-04 | API-P07 | — | T-13 | Pilot |
 | [REQ-37](00-overview.md) | | 08 §5; 01 INV-9 | SCR-10, SCR-14, SCR-15 | API-P12 | EV-03 | T-10 | Skeleton |
 | [REQ-38](00-overview.md) | | 02 §8; 01 §2 | SCR-01, SCR-02, SCR-12, SCR-14, SCR-19 | API-D01, API-D02, API-S11, API-A02..A04, API-A16..A19 | — | — | Pilot |
-| [REQ-39](00-overview.md) | | 13 §1–§5 | SCR-01, SCR-02, SCR-03 | API-D01, API-P01, HIS-01 | MSG-02 | — | Pilot |
-| [REQ-40](00-overview.md) | | 13 §5–§9 | SCR-02, SCR-03 | HIS-02 | MSG-07, MSG-08 | — | Pilot |
-| [REQ-41](00-overview.md) | | 13 §6; 02 §8 | SCR-02, SCR-03 | API-D02 | — | — | Pilot |
-| [REQ-42](00-overview.md) | | 13 §4; 10 EC-26..31 | SCR-11 | — | — | — | Pilot |
+| [REQ-39](00-overview.md) | | 13 §1–§5 | SCR-01, SCR-02, SCR-03 | API-D10, API-A16, HIS-01 (mock) | MSG-02 | WalkingSkeletonIT 8, e2e | Pilot (kiosk path built 10 Dec 2026) |
+| [REQ-40](00-overview.md) | | 13 §5–§9 | SCR-02, SCR-03 | API-X01, API-D11, HIS-02 (mock) | MSG-07, MSG-08 | WalkingSkeletonIT 8, e2e | Pilot (kiosk path built 10 Dec 2026) |
+| [REQ-41](00-overview.md) | | 13 §6; 02 §8 | SCR-02, SCR-03 | API-D10, API-D11, API-P13 | — | WalkingSkeletonIT 8, e2e | Pilot (built 10 Dec 2026) |
+| [REQ-42](00-overview.md) | | 13 §4; 10 EC-26..31 | SCR-11 | API-D12 | — | WalkingSkeletonIT 8, e2e | Pilot (built 10 Dec 2026) |
 | [REQ-43](00-overview.md) | | 02 §10; 01 §2 | SCR-11, SCR-21 | API-S22, API-A20 | EV-14 | WalkingSkeletonIT 7, ArrivalCodeTest, e2e | Pilot (built 10 Dec 2026) |
 
 ## 2. Non-functional and migration requirements

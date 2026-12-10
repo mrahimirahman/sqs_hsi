@@ -5,6 +5,8 @@ import {
   IdentifyRequest,
   IdentifyResponse,
   KioskCheckInRequest,
+  SelfCheckInRequest,
+  SelfCheckInResponse,
 } from './models';
 
 /** Kiosk endpoints, authenticated with the device key from `QMS_API_CONFIG`. */
@@ -26,6 +28,27 @@ export class KioskApi {
   checkIn(request: KioskCheckInRequest): Promise<CheckInResponse> {
     return this.http.post<CheckInResponse>('/device/kiosk/check-in', request, {
       headers: { ...this.deviceHeaders(), 'Idempotency-Key': idempotencyKey() },
+    });
+  }
+
+  /** API-D10: 201 → number issued (`ticket` set), 202 → payment pending. Rejects as checkIn, plus COUNTER_REQUIRED (409). */
+  selfCheckIn(request: SelfCheckInRequest): Promise<SelfCheckInResponse> {
+    return this.http.post<SelfCheckInResponse>('/device/kiosk/self-checkin', request, {
+      headers: this.deviceHeaders(),
+    });
+  }
+
+  /** API-D11: poll while the patient pays on the phone. */
+  payment(intentId: string): Promise<SelfCheckInResponse> {
+    return this.http.get<SelfCheckInResponse>(`/device/kiosk/payments/${encodeURIComponent(intentId)}`, {
+      headers: this.deviceHeaders(),
+    });
+  }
+
+  /** API-D12. */
+  cancelPayment(intentId: string): Promise<SelfCheckInResponse> {
+    return this.http.post<SelfCheckInResponse>(`/device/kiosk/payments/${encodeURIComponent(intentId)}/cancel`, {}, {
+      headers: this.deviceHeaders(),
     });
   }
 

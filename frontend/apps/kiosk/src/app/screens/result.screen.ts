@@ -69,6 +69,10 @@ import { I18nService } from '@hqs/i18n';
           </div>
         }
 
+        @if (result().self_payment && !result().already_checked_in) {
+          <p class="hqs-muted self-pay" data-testid="self-payment-hint">{{ t('kiosk.result.self_payment_hint') }}</p>
+        }
+
         @if (declarable().length) {
           <div class="declare">
             @for (cat of declarable(); track cat.code) {
@@ -125,7 +129,7 @@ import { I18nService } from '@hqs/i18n';
           [disabled]="!canCheckIn()"
           (click)="checkIn.emit()"
         >
-          {{ busy() ? t('common.loading') : t('kiosk.result.checkin') }}
+          {{ busy() ? t('common.loading') : result().self_payment ? t('kiosk.result.checkin_pay') : t('kiosk.result.checkin') }}
         </button>
       }
     </section>
@@ -285,6 +289,12 @@ export class ResultScreen {
     }
     if (err.status === 0 || err.status === 401 || err.status === 403) {
       return this.t('kiosk.error.device');
+    }
+    if (err.is('COUNTER_REQUIRED')) {
+      return this.t('kiosk.result.counter_required');
+    }
+    if (err.is('SELF_PAYMENT_OFF')) {
+      return this.t('kiosk.result.self_payment_off');
     }
     return err.problem.detail || this.t('common.error.generic');
   });

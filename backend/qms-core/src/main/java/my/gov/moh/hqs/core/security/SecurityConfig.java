@@ -28,7 +28,7 @@ public class SecurityConfig {
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .addFilterBefore(authFilter, UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/api/v1/public/**", "/api/v1/auth/**", "/api/v1/integration/health", "/api/v1/openapi.yaml",
+                        .requestMatchers("/api/v1/public/**", "/api/v1/auth/**", "/api/v1/integration/health", "/api/v1/openapi.yaml", "/api/v1/payments/ipayment/callback",
                                 "/actuator/health/**", "/actuator/info", "/actuator/prometheus", "/error").permitAll()
                         .requestMatchers("/api/v1/device/**").hasAuthority("TYPE_DEVICE")
                         .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "MANAGEMENT")
