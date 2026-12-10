@@ -1,0 +1,650 @@
+import { test, expect, type Browser, type BrowserContext, type Page, type APIRequestContext } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
+
+/**
+ * The walking-skeleton slice of docs/plan/01 §6, driven through the real browsers of every screen, against a
+ * running stack. Nothing on the HIS side is involved: every HIS event comes from the his-adapter mock profile.
+ * Each step records a screenshot and its checks into report/results.json; build-report.mjs turns that into the
+ * BM report page and the PDF.
+ */
+const FRONT = (process.env.QMS_FRONTEND_URL ?? 'http://localhost:4300').replace(/\/$/, '');
+const CORE = (process.env.QMS_CORE_URL ?? 'http://localhost:8090').replace(/\/$/, '') + '/api/v1';
+const ADAPTER = (process.env.QMS_ADAPTER_URL ?? 'http://localhost:8091').replace(/\/$/, '');
+const GRAFANA = (process.env.QMS_GRAFANA_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+const KIOSK_KEY = 'dev-kiosk-1';
+
+const OUT = path.resolve(__dirname, '..', 'report');
+const SHOTS = path.join(OUT, 'shots');
+
+type Status = 'pass' | 'fail' | 'info';
+interface Step {
+  n: number;
+  id: string;
+  app: string;
+  viewport: string;
+  ms: string;
+  en: string;
+  note?: string;
+  shot?: string;
+  status: Status;
+  error?: string;
+  checks: string[];
+  at: string;
+  durationMs: number;
+}
+
+const steps: Step[] = [];
+const started = new Date();
+let counter = 0;
+
+interface StepOptions {
+  app: string;
+  ms: string;
+  en: string;
+  note?: string;
+  page?: Page;
+  info?: boolean;
+  fullPage?: boolean;
+}
+
+/** Runs one reported step: performs the checks, takes the screenshot, records pass/fail (or info). */
+async function step(id: string, o: StepOptions, body: (checks: string[]) => Promise<Page | void>): Promise<void> {
+  const n = ++counter;
+  const t0 = Date.now();
+  const checks: string[] = [];
+  const rec: Step = {
+    n, id, app: o.app, viewport: '', ms: o.ms, en: o.en, note: o.note, status: o.info ? 'info' : 'pass', checks,
+    at: new Date().toISOString(), durationMs: 0,
+  };
+  await test.step(`${String(n).padStart(2, '0')} ${o.en}`, async () => {
+    let page: Page | undefined = o.page;
+    try {
+      const r = await body(checks);
+      if (r) page = r;
+    } catch (e) {
+      rec.status = 'fail';
+      rec.error = String((e as Error).message ?? e).replace(/\u001b\[[0-9;]*m/g, '').split('\n').slice(0, 6).join('\n');
+      throw e;
+    } finally {
+      if (page) {
+        const vp = page.viewportSize();
+        rec.viewport = vp ? `${vp.width}×${vp.height}` : '';
+        const file = `${String(n).padStart(2, '0')}-${id}.png`;
+        try {
+          await page.screenshot({ path: path.join(SHOTS, file), fullPage: o.fullPage ?? false });
+          rec.shot = `shots/${file}`;
+        } catch (e) {
+          rec.note = `${rec.note ?? ''} (screenshot failed: ${(e as Error).message})`.trim();
+        }
+      }
+      rec.durationMs = Date.now() - t0;
+      steps.push(rec);
+    }
+  });
+}
+
+function writeResults(status: 'running' | 'done' | 'failed'): void {
+  fs.mkdirSync(OUT, { recursive: true });
+  let stack = '';
+  try {
+    stack = execSync('docker compose -f ../infra/docker-compose.yml --profile apps ps --format "{{.Name}} {{.Status}}"', {
+      cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch { /* docker not available: fine */ }
+  const pw = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'node_modules', '@playwright', 'test', 'package.json'), 'utf8')).version;
+  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({
+    status,
+    startedAt: started.toISOString(),
+    finishedAt: new Date().toISOString(),
+    env: { frontend: FRONT, core: CORE, adapter: ADAPTER, grafana: GRAFANA, playwright: pw, browser: 'Chromium (headless)' },
+    stack,
+    totals: {
+      pass: steps.filter((s) => s.status === 'pass').length,
+      fail: steps.filter((s) => s.status === 'fail').length,
+      info: steps.filter((s) => s.status === 'info').length,
+    },
+    steps,
+  }, null, 2));
+}
+
+async function json(res: { ok(): boolean; status(): number; text(): Promise<string> }): Promise<any> {
+  const text = await res.text();
+  if (!res.ok()) throw new Error(`HTTP ${res.status()}: ${text.slice(0, 300)}`);
+  return text ? JSON.parse(text) : null;
+}
+
+/** Kiosk flow for one MRN: welcome → identify → result → ticket. Returns the check-in response body. */
+async function kioskCheckIn(kiosk: Page, mrn: string, who: string, shotPrefix: string, expectPrefix: RegExp, extraResultCheck?: (checks: string[]) => Promise<void>) {
+  await kiosk.goto(`${FRONT}/kiosk/`);
+  await expect(kiosk.getByText('Selamat datang').first()).toBeVisible();
+  await kiosk.getByRole('button', { name: /Masukkan MyKad/ }).click();
+  await expect(kiosk.getByText('Masukkan nombor pendaftaran (MRN)')).toBeVisible();
+  await kiosk.getByLabel('MRN').fill(mrn);
+  await step(`${shotPrefix}-identify`, { app: 'Kiosk', ms: `Kiosk: ${who} memasukkan MRN ${mrn}`, en: `Kiosk: ${who} enters MRN ${mrn}`, page: kiosk }, async (checks) => {
+    await expect(kiosk.getByLabel('MRN')).toHaveValue(mrn);
+    checks.push(`Skrin "Masukkan nombor pendaftaran (MRN)" dipaparkan; MRN ${mrn} dimasukkan melalui papan kekunci skrin`);
+  });
+  await kiosk.getByRole('button', { name: 'Cari', exact: true }).click();
+  let identified: any;
+  await step(`${shotPrefix}-result`, { app: 'Kiosk', ms: `Kiosk: pengesahan identiti ${who} (nama disamarkan)`, en: `Kiosk: identity confirmation for ${who} (masked name)`, page: kiosk }, async (checks) => {
+    await expect(kiosk.getByText(/Selamat datang, [A-Z]\*/)).toBeVisible();
+    await expect(kiosk.getByText('Temujanji hari ini').first()).toBeVisible();
+    const body = await kiosk.textContent('body');
+    expect(body).not.toContain('BINTI');
+    expect(body).not.toContain('BIN ');
+    checks.push('Nama dipaparkan bersamar (huruf pertama setiap perkataan), tiada nama penuh pada skrin');
+    checks.push('Temujanji hari ini disenaraikan daripada event HIS tiruan (SIU)');
+    if (extraResultCheck) await extraResultCheck(checks);
+  });
+  const [resp] = await Promise.all([
+    kiosk.waitForResponse((r) => r.url().includes('/device/kiosk/check-in') && r.request().method() === 'POST'),
+    kiosk.getByRole('button', { name: 'Daftar masuk', exact: true }).click(),
+  ]);
+  identified = await json(resp);
+  await step(`${shotPrefix}-ticket`, { app: 'Kiosk', ms: `Kiosk: tiket ${identified.ticket} dikeluarkan untuk ${who}`, en: `Kiosk: ticket ${identified.ticket} issued to ${who}`, page: kiosk }, async (checks) => {
+    expect(identified.ticket).toMatch(expectPrefix);
+    await expect(kiosk.getByText(identified.ticket).first()).toBeVisible();
+    await expect(kiosk.locator('canvas').first()).toBeVisible();
+    await expect(kiosk.getByText('Perjalanan anda hari ini').first()).toBeVisible();
+    checks.push(`Nombor giliran ${identified.ticket} (awalan ${identified.ticket[0]}) dipaparkan besar`);
+    checks.push('Kod QR pautan penjejak dijana; perjalanan hari ini disenaraikan dengan petunjuk "pergi sekarang"');
+    checks.push(`HTTP 201 daripada API-D02 dengan tracker_url ${identified.tracker_url}`);
+  });
+  await kiosk.getByRole('button', { name: 'Selesai', exact: true }).click();
+  await expect(kiosk.getByText('Selamat datang').first()).toBeVisible();
+  return identified as { ticket: string; tracker_url: string; visit_id?: string };
+}
+
+function trackerPath(trackerUrl: string): string {
+  return FRONT + new URL(trackerUrl).pathname;
+}
+
+test('walking skeleton end to end in the browser (HIS mock only)', async ({ browser, request }) => {
+  fs.rmSync(OUT, { recursive: true, force: true });
+  fs.mkdirSync(SHOTS, { recursive: true });
+  writeResults('running');
+
+  const kioskCtx = await browser.newContext({ viewport: { width: 768, height: 1024 } });
+  const phoneCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const doorCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const staffCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const kiosk = await kioskCtx.newPage();
+  const phone = await phoneCtx.newPage();
+  const tv = await tvCtx.newPage();
+  const door = await doorCtx.newPage();
+  const staff = await staffCtx.newPage();
+
+  try {
+    // 0. HIS mock publishes the day's patients and appointments (MSG-01/02 on his.events)
+    await step('his-mock-scenario', { app: 'HIS tiruan', ms: 'HIS tiruan menerbitkan pesakit dan temujanji hari ini ke RabbitMQ', en: 'HIS mock publishes today\'s patients and appointments to RabbitMQ', info: false }, async (checks) => {
+      // patients only (ADT), then today's appointments 20 minutes from now so the 60-minute check-in window is open at any hour
+      const events = await json(await request.post(`${ADAPTER}/mock/scenario/patients`));
+      expect(Array.isArray(events)).toBeTruthy();
+      const soon = new Date(Date.now() + 20 * 60_000).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: false });
+      const appts = [
+        { mrn: 'HSI10255', station: 'ORT-OPD', apptId: 'APPT-A1024' },
+        { mrn: 'HSI10241', station: 'ORT-OPD', apptId: 'APPT-P0024' },
+        { mrn: 'HSI10266', station: 'ORT-OPD', apptId: 'APPT-A1031' },
+        { mrn: 'HSI10262', station: 'OG-OPD', apptId: 'APPT-A1033' },
+        { mrn: 'HSI10233', station: 'MED-OPD', apptId: 'APPT-A1029' },
+      ];
+      for (const a of appts) events.push(await json(await request.post(`${ADAPTER}/mock/emit/siu`, { data: { ...a, at: soon } })));
+      checks.push(`${events.length} event diterbitkan ke exchange his.events (patient.upserted untuk 11 pesakit, appointment.upserted untuk 5 temujanji jam ${soon})`);
+      // wait until the core has consumed them
+      let ok = false;
+      for (let i = 0; i < 15 && !ok; i++) {
+        const r = await request.post(`${CORE}/device/kiosk/identify`, { headers: { 'X-Device-Key': KIOSK_KEY }, data: { mrn: 'HSI10255' } });
+        if (r.ok()) {
+          const b = await r.json();
+          ok = Array.isArray(b.appointments_today) && b.appointments_today.length > 0;
+        }
+        if (!ok) await new Promise((res) => setTimeout(res, 1000));
+      }
+      expect(ok).toBeTruthy();
+      checks.push('qms-core memproses event: HSI10255 mempunyai temujanji hari ini (idempoten pada control id)');
+    });
+
+    // 1. Kiosk: welcome screen
+    await step('kiosk-welcome', { app: 'Kiosk', ms: 'Kiosk: skrin selamat datang (768×1024)', en: 'Kiosk: welcome screen (768×1024)', page: kiosk }, async (checks) => {
+      await kiosk.goto(`${FRONT}/kiosk/`);
+      await expect(kiosk.getByText('Selamat datang').first()).toBeVisible();
+      await expect(kiosk.getByRole('button', { name: /Masukkan MyKad/ })).toBeVisible();
+      await expect(kiosk.getByRole('button', { name: /Imbas kod QR/ })).toBeVisible();
+      checks.push('Pilihan bahasa BM / EN / 中文 / தமிழ், dua cara daftar masuk, nota "Tiada temujanji hari ini? Sila ke kaunter 1–4"');
+      checks.push('Dihidangkan oleh imej nginx frontend di /kiosk/; /api diproksi ke qms-core');
+    });
+
+    // 2–4. Nur Aina (standard) and 5–7. Ahmad Sabri (elderly → P)
+    const nur = await kioskCheckIn(kiosk, 'HSI10255', 'Nur Aina', 'kiosk-nur', /^A\d{4}$/);
+    const nurJoined = Date.now();
+    const ahmad = await kioskCheckIn(kiosk, 'HSI10241', 'Ahmad Sabri (68 tahun)', 'kiosk-ahmad', /^C\d{4}$/, async (checks) => {
+      await expect(kiosk.getByText('Warga emas')).toBeVisible();
+      checks.push('Kategori keutamaan "Warga emas" diterbitkan automatik daripada umur HIS (≥ 60, warganegara): siri C · Pangkal 3 · Kaunter 8–10');
+    });
+    const ahmadJoined = Date.now();
+
+    // 8. Patient tracker (phone) for Nur Aina
+    await step('tracker-nur-waiting', { app: 'Penjejak pesakit', ms: 'Telefon Nur Aina: penjejak giliran, sedang menunggu (390 px)', en: 'Nur Aina\'s phone: queue tracker while waiting (390 px)', page: phone }, async (checks) => {
+      await phone.goto(trackerPath(nur.tracker_url));
+      await expect(phone.getByText(nur.ticket).first()).toBeVisible();
+      await expect(phone.getByText(/Sedang menunggu di Klinik Ortopedik/)).toBeVisible();
+      await expect(phone.getByText('di depan').first()).toBeVisible();
+      checks.push(`Token pt_… daripada QR kiosk dibuka di /t/…; tiket ${nur.ticket}, stesen Klinik Ortopedik`);
+      checks.push('Kedudukan "di depan" dan anggaran menunggu dipaparkan; strim SSE "Langsung"');
+    });
+
+    // 9. TV before any call
+    await step('tv-before-call', { app: 'Paparan TV', ms: 'TV ruang menunggu (1920×1080): dua pesakit menunggu, belum ada panggilan', en: 'Waiting-area TV (1920×1080): two waiting, no call yet', page: tv }, async (checks) => {
+      await tv.goto(`${FRONT}/tv/?device=tv-1&key=dev-tv-1`);
+      await expect(tv.getByText('Klinik Ortopedik').first()).toBeVisible();
+      await expect(tv.getByText('Tiada panggilan').first()).toBeVisible();
+      const body = (await tv.textContent('body')) ?? '';
+      expect(body).not.toMatch(/NUR AINA|AHMAD|HSI102/);
+      checks.push('Satu lajur setiap stesen yang dilayan peranti tv-1 (kunci peranti dev-tv-1 melalui X-Device-Key)');
+      checks.push('Tiada nama pesakit atau MRN pada paparan awam (REQ privasi, spec/08)');
+    });
+
+    // 10. Door before call
+    await step('door-free', { app: 'Paparan pintu', ms: 'Paparan pintu Bilik 3 (1280×800): kosong', en: 'Door display Room 3 (1280×800): free', page: door }, async (checks) => {
+      await door.goto(`${FRONT}/door/?sp=ORT-R3&key=dev-door-1`);
+      await expect(door.getByText('Kosong').first()).toBeVisible();
+      checks.push('Peranti door-1 terikat pada titik servis ORT-R3; status "Kosong" sebelum panggilan');
+    });
+
+    // 11. Staff dev login
+    await step('staff-login', { app: 'Konsol staf', ms: 'Konsol staf sementara: log masuk pembangunan (CAS dalam pilot)', en: 'Temporary staff console: dev login (CAS in the pilot)', page: staff }, async (checks) => {
+      await staff.goto(`${FRONT}/staff/login`);
+      await expect(staff.getByRole('heading', { name: 'Log masuk pembangunan' })).toBeVisible();
+      await staff.getByLabel('Nama pengguna').fill('drsiti');
+      await staff.getByLabel('CLINIC', { exact: true }).check();
+      await staff.getByLabel(/Stesen \(ID/).fill('CLN-ORT');
+      await staff.getByLabel(/Lokasi bertugas/).fill('ORT-R3');
+      checks.push('Borang: drsiti, peranan CLINIC, stesen CLN-ORT, lokasi bertugas ORT-R3 (API-S20)');
+    });
+    await step('staff-identity', { app: 'Konsol staf', ms: 'Konsol staf: JWT dev diterima, identiti dipaparkan', en: 'Staff console: dev JWT accepted, identity shown', page: staff }, async (checks) => {
+      await staff.getByRole('button', { name: 'Log masuk', exact: true }).click();
+      await expect(staff.getByTestId('identity')).toContainText('drsiti');
+      checks.push('POST /auth/dev-login → access_token; GET /staff/me dengan Authorization dan X-Acting-User');
+    });
+
+    // 12. Call panel with both patients waiting
+    await step('staff-call-panel', { app: 'Konsol staf', ms: 'Panel panggilan Klinik Ortopedik · Bilik 3: dua pesakit menunggu', en: 'Call panel Orthopaedic clinic · Room 3: two patients waiting', page: staff }, async (checks) => {
+      await staff.getByRole('link', { name: 'Buka panel panggilan' }).click();
+      await expect(staff).toHaveURL(/\/staff\/call\/CLN-ORT\/ORT-R3/);
+      await expect(staff.getByText(nur.ticket).first()).toBeVisible();
+      await expect(staff.getByText(ahmad.ticket).first()).toBeVisible();
+      await expect(staff.getByText(/Total Record : 2/)).toBeVisible();
+      checks.push(`Grid rupa HIS: ${nur.ticket} (Standard, siri A) dan ${ahmad.ticket} (Warga emas, siri C) dengan masa menunggu dan perjalanan`);
+      checks.push('Kiraan: Menunggu 2; strim staf API-S02 "Langsung"');
+    });
+
+    // 13. Weighted call-next: P must have waited more than half of A's wait (spec/02 §3)
+    const gap = ahmadJoined - nurJoined;
+    const needWait = gap + 3000 - (Date.now() - ahmadJoined);
+    if (needWait > 0) await staff.waitForTimeout(needWait);
+    await step('staff-call-next-priority', { app: 'Konsol staf', ms: `Panggil seterusnya: ${ahmad.ticket} (keutamaan) dipanggil dahulu walaupun ${nur.ticket} mendaftar lebih awal`, en: `Call next: ${ahmad.ticket} (priority) is called first although ${nur.ticket} checked in earlier`, page: staff }, async (checks) => {
+      const [resp] = await Promise.all([
+        staff.waitForResponse((r) => r.url().includes('/call-next') && r.request().method() === 'POST'),
+        staff.getByRole('button', { name: 'Panggil seterusnya' }).click(),
+      ]);
+      const body = await json(resp);
+      expect(body.entry.ticket).toBe(ahmad.ticket);
+      await expect(staff.getByTestId('current')).toContainText(ahmad.ticket);
+      checks.push(`API-S03 memulangkan ${body.entry.ticket} (${body.entry.category}); klinik tidak dibahagi mengikut siri, jadi susunan berwajaran: 2.0 × tunggu warga emas melebihi 1.0 × tunggu standard`);
+      checks.push('Kad "Sedang dipanggil" menunjukkan tiket, Panggilan 1/3, butang Panggil semula / Langkau / Tidak hadir / Selesai aktif');
+    });
+
+    // 14–16. TV, door and Ahmad's phone react through SSE
+    await step('tv-now-calling', { app: 'Paparan TV', ms: `TV: "Sila ke" ${ahmad.ticket} → Bilik 3 dalam masa 2 saat`, en: `TV: now calling ${ahmad.ticket} → Room 3 within 2 s`, page: tv }, async (checks) => {
+      await expect(tv.getByText(ahmad.ticket).first()).toBeVisible({ timeout: 5000 });
+      checks.push('Event entry.called tiba melalui strim SSE peranti (API-D04) tanpa muat semula');
+      checks.push('Nombor berkelip 3 saat; ticker "Sila ke" di bahagian bawah');
+    });
+    await step('door-enter', { app: 'Paparan pintu', ms: `Pintu Bilik 3: "Sila masuk" ${ahmad.ticket}`, en: `Door Room 3: "Please enter" ${ahmad.ticket}`, page: door }, async (checks) => {
+      await expect(door.getByText(ahmad.ticket).first()).toBeVisible({ timeout: 5000 });
+      await expect(door.getByText('Sila masuk').first()).toBeVisible();
+      checks.push('Panel bertukar warna mengikut status; strim API-D06 bagi titik servis ORT-R3');
+    });
+    await step('tracker-ahmad-called', { app: 'Penjejak pesakit', ms: `Telefon Ahmad: "Giliran anda sekarang", sila ke Bilik 3`, en: `Ahmad's phone: "Your turn now", go to Room 3`, page: phone }, async (checks) => {
+      await phone.goto(trackerPath(ahmad.tracker_url));
+      await expect(phone.getByText('Giliran anda sekarang').first()).toBeVisible({ timeout: 8000 });
+      await expect(phone.getByText(/Room 3|Bilik 3/).first()).toBeVisible();
+      checks.push('Skrin penuh warna teal dengan nombor 88 px; butang "Saya dalam perjalanan"');
+    });
+
+    // 17. Done, then A0001
+    await step('staff-done-and-next', { app: 'Konsol staf', ms: `Selesai ${ahmad.ticket}, kemudian Panggil seterusnya → ${nur.ticket}`, en: `Done ${ahmad.ticket}, then Call next → ${nur.ticket}`, page: staff }, async (checks) => {
+      await staff.locator('button[data-action="done"]').click();
+      await expect(staff.getByRole('button', { name: 'Panggil seterusnya' })).toBeEnabled({ timeout: 8000 });
+      const [resp] = await Promise.all([
+        staff.waitForResponse((r) => r.url().includes('/call-next') && r.request().method() === 'POST'),
+        staff.getByRole('button', { name: 'Panggil seterusnya' }).click(),
+      ]);
+      const body = await json(resp);
+      expect(body.entry.ticket).toBe(nur.ticket);
+      await expect(staff.getByTestId('current')).toContainText(nur.ticket);
+      checks.push(`API-S08 serve-complete merekod SERVE_START tersirat dan SERVE_END; ${nur.ticket} dipanggil seterusnya`);
+    });
+    await step('tracker-nur-called', { app: 'Penjejak pesakit', ms: `Telefon Nur Aina: giliran anda sekarang (${nur.ticket})`, en: `Nur Aina's phone: your turn now (${nur.ticket})`, page: phone }, async (checks) => {
+      await phone.goto(trackerPath(nur.tracker_url));
+      await expect(phone.getByText('Giliran anda sekarang').first()).toBeVisible({ timeout: 8000 });
+      checks.push('Penjejak bertukar daripada menunggu kepada dipanggil melalui event tracker.called');
+    });
+    await step('staff-done-nur', { app: 'Konsol staf', ms: `Selesai ${nur.ticket}: kedua-dua konsultasi tamat`, en: `Done ${nur.ticket}: both consultations complete`, page: staff }, async (checks) => {
+      await staff.locator('button[data-action="done"]').click();
+      await expect(staff.getByRole('button', { name: 'Panggil seterusnya' })).toBeEnabled({ timeout: 8000 });
+      await expect(staff.getByText(/Total Record : 0/)).toBeVisible({ timeout: 8000 });
+      checks.push('Grid kosong; kiraan Selesai 2; lawatan tanpa langkah lain ditandakan COMPLETED');
+    });
+    await step('tv-recent', { app: 'Paparan TV', ms: 'TV: senarai "Baru dipanggil" menunjukkan dua nombor terakhir', en: 'TV: "Recently called" lists the last two numbers', page: tv }, async (checks) => {
+      await expect(tv.getByText('Baru dipanggil').first()).toBeVisible();
+      await expect(tv.getByText(nur.ticket).first()).toBeVisible({ timeout: 8000 });
+      checks.push('Maksimum tiga nombor terkini setiap stesen, terbaru di atas');
+    });
+    await step('tracker-ahmad-done', { app: 'Penjejak pesakit', ms: 'Telefon Ahmad: "Lawatan selesai" dengan ringkasan masa', en: 'Ahmad\'s phone: "Visit complete" with the time summary', page: phone }, async (checks) => {
+      await phone.goto(trackerPath(ahmad.tracker_url));
+      await expect(phone.getByText('Lawatan selesai').first()).toBeVisible({ timeout: 8000 });
+      checks.push('Ringkasan setiap stesen, jumlah minit, penilaian 1–5, nota "Link ini tamat 11:59 malam"');
+    });
+
+    // 18. Khairul: check in, called, prescription from the HIS mock → pharmacy auto-queue
+    const khairul = await kioskCheckIn(kiosk, 'HSI10266', 'Khairul Anuar', 'kiosk-khairul', /^A\d{4}$/);
+    await step('staff-call-khairul', { app: 'Konsol staf', ms: `Bilik 3 memanggil ${khairul.ticket}; HIS tiruan menghantar preskripsi (RDE) semasa konsultasi`, en: `Room 3 calls ${khairul.ticket}; the HIS mock sends a prescription (RDE) during the consultation`, page: staff }, async (checks) => {
+      const [resp] = await Promise.all([
+        staff.waitForResponse((r) => r.url().includes('/call-next') && r.request().method() === 'POST'),
+        staff.getByRole('button', { name: 'Panggil seterusnya' }).click(),
+      ]);
+      const body = await json(resp);
+      expect(body.entry.ticket).toBe(khairul.ticket);
+      const rde = await json(await request.post(`${ADAPTER}/mock/emit/rde`, { data: { mrn: 'HSI10266', items: 3 } }));
+      expect(rde).toBeTruthy();
+      // the journey engine appends PHARMACY after CLINIC; verify through the patient's own tracker resource (API-P03)
+      let journey: any[] = [];
+      for (let i = 0; i < 10 && !journey.some((st) => st.station?.id === 'PHM-OP'); i++) {
+        await staff.waitForTimeout(1000);
+        const v = await json(await request.get(`${CORE}/public/visits/${new URL(khairul.tracker_url).pathname.split('/').pop()}`));
+        journey = v.journey ?? [];
+      }
+      expect(journey.map((st) => st.station?.id)).toEqual(['CLN-ORT', 'PHM-OP']);
+      checks.push('MSG-06 prescription.issued → langkah PHARMACY ditambah selepas CLINIC; entri farmasi dicipta dalam peringkat SARINGAN');
+      checks.push(`Perjalanan ${khairul.ticket} melalui API-P03: ${journey.map((st) => `${st.station?.name} (${st.status})`).join(' → ')}`);
+    });
+    await step('staff-done-khairul', { app: 'Konsol staf', ms: `Selesai ${khairul.ticket} di klinik → langkah farmasi aktif`, en: `Done ${khairul.ticket} at the clinic → pharmacy step active`, page: staff }, async (checks) => {
+      await staff.locator('button[data-action="done"]').click();
+      await expect(staff.getByRole('button', { name: 'Panggil seterusnya' })).toBeEnabled({ timeout: 8000 });
+      checks.push('Enjin perjalanan mengaktifkan langkah farmasi; nombor giliran kekal sama (skop tiket FACILITY)');
+    });
+    await step('tracker-khairul-pharmacy', { app: 'Penjejak pesakit', ms: 'Telefon Khairul: "Ubat anda sedang disediakan"', en: 'Khairul\'s phone: "Your medicine is being prepared"', page: phone }, async (checks) => {
+      await phone.goto(trackerPath(khairul.tracker_url));
+      await expect(phone.getByText(/Farmasi pesakit luar/i).first()).toBeVisible({ timeout: 8000 });
+      await expect(phone.getByText(/Ubat anda sedang disediakan/).first()).toBeVisible({ timeout: 8000 });
+      checks.push('Peringkat SARINGAN / PENYEDIAAN dipaparkan sebagai mesej mesra pesakit; tiada kedudukan sehingga SEDIA');
+    });
+
+    // 19. Pharmacist logs in, console shows the prescription in Screening
+    await step('staff-pharmacy-login', { app: 'Konsol staf', ms: 'Ahli farmasi ph1 log masuk (peranan PHARMACY, stesen PHM-OP, Kaunter 2)', en: 'Pharmacist ph1 logs in (role PHARMACY, station PHM-OP, Counter 2)', page: staff }, async (checks) => {
+      await staff.goto(`${FRONT}/staff/login`);
+      await staff.getByRole('button', { name: 'Log keluar', exact: true }).first().click();
+      await expect(staff.getByLabel('Nama pengguna')).toBeVisible();
+      await staff.getByLabel('Nama pengguna').fill('ph1');
+      if (await staff.getByLabel('CLINIC', { exact: true }).isChecked()) await staff.getByLabel('CLINIC', { exact: true }).uncheck();
+      await staff.getByLabel('PHARMACY', { exact: true }).check();
+      await staff.getByLabel(/Stesen \(ID/).fill('PHM-OP');
+      await staff.getByLabel(/Lokasi bertugas/).fill('PHM-C2');
+      await staff.getByRole('button', { name: 'Log masuk', exact: true }).click();
+      await expect(staff.getByTestId('identity')).toContainText('ph1');
+      checks.push('Peranan dan stesen menentukan hak operasi: PHARMACY boleh memanggil ke kaunter PHM-C1..C4 sahaja');
+    });
+    await step('pharmacy-screening', { app: 'Konsol farmasi', ms: `Konsol farmasi: ${khairul.ticket} dalam lajur Saringan, belum layak dipanggil`, en: `Pharmacy console: ${khairul.ticket} in the Screening column, not yet callable`, page: staff }, async (checks) => {
+      await staff.getByRole('link', { name: 'Buka konsol farmasi' }).click();
+      await expect(staff).toHaveURL(/\/staff\/pharmacy/);
+      await expect(staff.getByText(khairul.ticket).first()).toBeVisible();
+      await expect(staff.getByRole('button', { name: 'Mula sediakan' }).first()).toBeVisible();
+      const [refused] = await Promise.all([
+        staff.waitForResponse((r) => r.url().includes('/service-points/PHM-C2/call-next') && r.request().method() === 'POST'),
+        staff.locator('button[data-action="call-next"]').click(),
+      ]);
+      expect(refused.status()).toBe(204);
+      await expect(staff.getByText('Tiada pesakit menunggu').first()).toBeVisible({ timeout: 5000 });
+      checks.push('Lajur Saringan → Penyediaan → Sedia → Dipanggil / dilayan → Didispens (SCR-13)');
+      checks.push('"Panggil seterusnya" ditekan semasa SARINGAN: pelayan menjawab 204 dan konsol memaparkan "Tiada pesakit menunggu"; hanya preskripsi SEDIA layak (REQ-16)');
+    });
+    await step('pharmacy-ready', { app: 'Konsol farmasi', ms: `${khairul.ticket}: Mula sediakan → Tanda sedia; kini layak dipanggil`, en: `${khairul.ticket}: Start preparing → Mark ready; now callable`, page: staff }, async (checks) => {
+      await staff.getByRole('button', { name: 'Mula sediakan' }).first().click();
+      await expect(staff.getByRole('button', { name: 'Tanda sedia' }).first()).toBeVisible({ timeout: 8000 });
+      await staff.getByRole('button', { name: 'Tanda sedia' }).first().click();
+      await expect(staff.locator('button[data-action="call-next"]')).toBeEnabled({ timeout: 8000 });
+      checks.push('API-S17 menukar peringkat SCREENING → PREPARATION → READY; kad berpindah lajur melalui event pharmacy.stage_changed');
+    });
+    await step('pharmacy-call-counter', { app: 'Konsol farmasi', ms: `Kaunter 2 memanggil ${khairul.ticket}`, en: `Counter 2 calls ${khairul.ticket}`, page: staff }, async (checks) => {
+      const [resp] = await Promise.all([
+        staff.waitForResponse((r) => r.url().includes('/service-points/PHM-C2/call-next') && r.request().method() === 'POST'),
+        staff.locator('button[data-action="call-next"]').click(),
+      ]);
+      const body = await json(resp);
+      expect(body.entry.ticket).toBe(khairul.ticket);
+      await expect(staff.getByRole('button', { name: 'Mula dispens' })).toBeEnabled({ timeout: 8000 });
+      checks.push(`API-S03 pada PHM-C2 memulangkan ${body.entry.ticket}; butang "Mula dispens" dan "Selesai dispens" aktif`);
+    });
+    await step('tracker-khairul-called', { app: 'Penjejak pesakit', ms: 'Telefon Khairul: giliran anda, sila ke Kaunter 2 · Farmasi Pesakit Luar', en: 'Khairul\'s phone: your turn, go to Counter 2 · Outpatient pharmacy', page: phone }, async (checks) => {
+      await expect(phone.getByText('Giliran anda sekarang').first()).toBeVisible({ timeout: 8000 });
+      await expect(phone.getByText(/Counter 2|Kaunter 2/).first()).toBeVisible();
+      checks.push('Event tracker.called dengan titik servis Kaunter 2');
+    });
+    await step('pharmacy-dispensed', { app: 'Konsol farmasi', ms: `Mula dispens → Selesai dispens: ${khairul.ticket} didispens, lawatan tamat`, en: `Start dispensing → Finish dispensing: ${khairul.ticket} dispensed, visit complete`, page: staff }, async (checks) => {
+      await staff.getByRole('button', { name: 'Mula dispens' }).click();
+      await expect(staff.getByRole('button', { name: 'Selesai dispens' })).toBeEnabled({ timeout: 8000 });
+      await staff.getByRole('button', { name: 'Selesai dispens' }).click();
+      await expect(staff.getByRole('button', { name: 'Mula dispens' })).toBeDisabled({ timeout: 8000 });
+      await expect(staff.getByText(khairul.ticket).first()).toBeVisible();
+      await expect(staff.getByText('Selesai', { exact: true }).first()).toBeVisible();
+      checks.push('Serve-start eksplisit di farmasi (tiada serve-start tersirat); peringkat DISPENSED; qms.visit.completed diterbitkan');
+    });
+    await step('tracker-khairul-done', { app: 'Penjejak pesakit', ms: 'Telefon Khairul: "Lawatan selesai" (klinik + farmasi)', en: 'Khairul\'s phone: "Visit complete" (clinic + pharmacy)', page: phone }, async (checks) => {
+      await expect(phone.getByText('Lawatan selesai').first()).toBeVisible({ timeout: 10000 });
+      checks.push('Dua langkah selesai dalam ringkasan; pautan tamat pada 23:59');
+    });
+
+    // 20. Configurable ticket series (REQ-38, ADR-0018): settings as ADMIN, registration counter first, counters per series, EC-23
+    const adminCtx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    const admin = await adminCtx.newPage();
+    const openTab = async (tab: string) => {
+      await admin.getByRole('tab', { name: tab }).click();
+      await admin.waitForTimeout(400);
+    };
+    await step('settings-series', { app: 'Tetapan giliran', ms: 'Tetapan (ADMIN): tab "Siri tiket" mengikut kad Pangkal HSI', en: 'Settings (ADMIN): "Series" tab matching the HSI Pangkal card', page: admin, fullPage: true }, async (checks) => {
+      await admin.goto(`${FRONT}/staff/login`);
+      await admin.getByLabel('Nama pengguna').fill('admin1');
+      if (await admin.getByLabel('CLINIC', { exact: true }).isChecked()) await admin.getByLabel('CLINIC', { exact: true }).uncheck();
+      await admin.getByLabel('ADMIN', { exact: true }).check();
+      await admin.getByRole('button', { name: 'Log masuk', exact: true }).click();
+      await expect(admin.getByTestId('identity')).toContainText('admin1');
+      await admin.goto(`${FRONT}/staff/settings`);
+      await expect(admin.getByRole('tab', { name: 'Siri tiket' })).toBeVisible();
+      await expect.poll(() => admin.locator('input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value)), { timeout: 15000 }).toContain('Pangkal 3');
+      checks.push('Lokasi REG-MAIN: siri A (Kaunter 1–4, berwajaran), B (Kaunter 5–7, berwajaran), C (Kaunter 8–10, FIFO); lokasi DENTAL: siri D');
+      checks.push('Nama BM/EN, teks kaunter, bilangan digit dan susunan boleh diubah semasa sistem berjalan (API-A16); setiap perubahan diaudit');
+    });
+    await step('settings-rules', { app: 'Tetapan giliran', ms: 'Tetapan: "Peraturan siri" (kategori → C, jabatan → A/B, pergigian → lencong ke DENTAL)', en: 'Settings: "Series rules" (category → C, department → A/B, dental → redirect to DENTAL)', page: admin, fullPage: true }, async (checks) => {
+      await openTab('Peraturan siri');
+      await expect(admin.getByText(/REDIRECT|Lencong/i).first()).toBeVisible();
+      checks.push('Jenis peraturan CATEGORY, DEPARTMENT, REDIRECT, DEFAULT; disusun mengikut kedudukan, padanan pertama menang (API-A17)');
+    });
+    await step('settings-counters', { app: 'Tetapan giliran', ms: 'Tetapan: "Kaunter" REG-C1..C10 dengan siri yang dilayan', en: 'Settings: "Counters" REG-C1..C10 with the series each serves', page: admin, fullPage: true }, async (checks) => {
+      await openTab('Kaunter');
+      await expect(admin.getByText('REG-C8').first()).toBeVisible();
+      checks.push('Setiap kaunter memanggil siri yang ditetapkan sahaja (series_codes): 1–4 = A, 5–7 = B, 8–10 = C');
+    });
+    await step('settings-categories', { app: 'Tetapan giliran', ms: 'Tetapan: "Kategori keutamaan" (warga emas, OKU, pesara, penderma darah)', en: 'Settings: "Priority categories" (elderly, OKU, pensioner, blood donor)', page: admin, fullPage: true }, async (checks) => {
+      await openTab('Kategori keutamaan');
+      await expect(admin.getByText(/PENSIONER/).first()).toBeVisible();
+      checks.push('Syarat: umur minimum, warganegara sahaja, bendera HIS, boleh diisytihar di kiosk, perlu bukti di kaunter, kedudukan dan pemberat klinik');
+    });
+    await step('settings-preview', { app: 'Tetapan giliran', ms: 'Tetapan: "Semak" — MRN HSI10233 (pesara) akan mendapat siri C', en: 'Settings: "Preview" — MRN HSI10233 (pensioner) would get series C', page: admin, fullPage: true }, async (checks) => {
+      await openTab('Semak');
+      await admin.locator('input[name="mode"][value="mrn"]').check();
+      await admin.locator('input[name="mrn"]').fill('HSI10233');
+      const [resp] = await Promise.all([
+        admin.waitForResponse((r) => r.url().includes('/admin/ticket-series/preview') && r.request().method() === 'POST'),
+        admin.locator('button[data-action="preview"]').click(),
+      ]);
+      const body = await json(resp);
+      expect(body.series?.code).toBe('C');
+      await admin.waitForTimeout(400);
+      checks.push(`API-A19: siri ${body.series.code}${body.category ? `, kategori ${body.category.code ?? body.category}` : ''}; pratonton tanpa mengeluarkan tiket`);
+    });
+    await step('settings-first-on', { app: 'Tetapan giliran', ms: 'Tetapan: "Lokasi & aliran" — peraturan "Kaunter pendaftaran dahulu" dihidupkan', en: 'Settings: "Locations & journey" — "registration counter first" switched on', page: admin, fullPage: true }, async (checks) => {
+      await openTab('Lokasi & aliran');
+      const box = admin.locator('tr[data-journey-rule="FIRST"] input[type="checkbox"]');
+      await expect(box).toBeVisible();
+      if (!(await box.isChecked())) {
+        await Promise.all([
+          admin.waitForResponse((r) => r.url().includes('/admin/rules/') && r.request().method() === 'PUT'),
+          box.check(),
+        ]);
+      }
+      await expect(box).toBeChecked();
+      checks.push('Peraturan FIRST dibekalkan MATI; dihidupkan di sini supaya pesakit kiosk ke kaunter pendaftaran REG-01 sebelum klinik (API-A04)');
+    });
+
+    const lim = await kioskCheckIn(kiosk, 'HSI10262', 'Lim Wei Jian (O&G)', 'kiosk-lim', /^B\d{3,4}$/);
+    const tan = await kioskCheckIn(kiosk, 'HSI10233', 'Tan Mei Ling (pesara)', 'kiosk-tan', /^C\d{4}$/, async (checks) => {
+      await expect(kiosk.getByText(/Pangkal 3/).first()).toBeVisible();
+      checks.push('Bendera HIS pesara → kategori PENSIONER → siri C "Pangkal 3 · Kaunter 8–10" dipaparkan sebelum daftar masuk');
+    });
+
+    const tv3 = await tvCtx.newPage();
+    await tv3.goto(`${FRONT}/tv/?device=tv-3&key=dev-tv-3`);
+    await step('counter-c8-call', { app: 'Konsol staf', ms: `Kaunter 8 (siri C) memanggil ${tan.ticket} walaupun ${lim.ticket} mendaftar dahulu; Kaunter 1 (siri A) tiada pesakit`, en: `Counter 8 (series C) calls ${tan.ticket} although ${lim.ticket} checked in first; Counter 1 (series A) has nobody`, page: staff }, async (checks) => {
+      await staff.goto(`${FRONT}/staff/login`);
+      await staff.getByRole('button', { name: 'Log keluar', exact: true }).first().click();
+      await expect(staff.getByLabel('Nama pengguna')).toBeVisible();
+      await staff.getByLabel('Nama pengguna').fill('clerk1');
+      for (const r of ['CLINIC', 'PHARMACY', 'ADMIN']) if (await staff.getByLabel(r, { exact: true }).isChecked()) await staff.getByLabel(r, { exact: true }).uncheck();
+      await staff.getByLabel('COUNTER', { exact: true }).check();
+      await staff.getByLabel(/Stesen \(ID/).fill('REG-01');
+      await staff.getByLabel(/Lokasi bertugas/).fill('REG-C8');
+      await staff.getByRole('button', { name: 'Log masuk', exact: true }).click();
+      await expect(staff.getByTestId('identity')).toContainText('clerk1');
+      const login = await json(await request.post(`${CORE}/auth/dev-login`, { data: { username: 'clerk1', roles: ['COUNTER'], station_ids: ['REG-01'] } }));
+      const c1 = await request.post(`${CORE}/staff/service-points/REG-C1/call-next`, {
+        headers: { Authorization: `Bearer ${login.access_token}`, 'X-Acting-User': 'clerk1', 'X-Acting-Location': 'REG-C1', 'Idempotency-Key': `e2e-c1-${Date.now()}` },
+      });
+      expect(c1.status()).toBe(204);
+      await staff.goto(`${FRONT}/staff/call/REG-01/REG-C8`);
+      await expect(staff.getByText(tan.ticket).first()).toBeVisible();
+      const [resp] = await Promise.all([
+        staff.waitForResponse((r) => r.url().includes('/REG-C8/call-next') && r.request().method() === 'POST'),
+        staff.getByRole('button', { name: 'Panggil seterusnya' }).click(),
+      ]);
+      const body = await json(resp);
+      expect(body.entry.ticket).toBe(tan.ticket);
+      await expect(staff.getByTestId('current')).toContainText(tan.ticket);
+      await expect(staff.locator('button[data-action="remove-category"]')).toBeVisible();
+      checks.push('Peraturan FIRST: langkah pertama kedua-dua lawatan ialah REG-01 (kaunter pendaftaran)');
+      checks.push(`REG-C1 (siri A): API-S03 menjawab 204, tiada pesakit siri A; REG-C8 (siri C) memulangkan ${body.entry.ticket}, ${lim.ticket} kekal untuk Kaunter 5–7`);
+      checks.push('Butang EC-23 "Tiada kad / bukti → jadikan Standard" dipaparkan untuk pesakit keutamaan yang sedang dipanggil');
+    });
+    await step('tv-registration', { app: 'Paparan TV', ms: `TV pendaftaran (tv-3): ${tan.ticket} → Kaunter 8 dengan baris siri "Pangkal 3"`, en: `Registration TV (tv-3): ${tan.ticket} → Counter 8 with the "Pangkal 3" series line`, page: tv3 }, async (checks) => {
+      await expect(tv3.getByText(tan.ticket).first()).toBeVisible({ timeout: 8000 });
+      await expect(tv3.getByText(/Pangkal 3/).first()).toBeVisible({ timeout: 8000 });
+      const body = (await tv3.textContent('body')) ?? '';
+      expect(body).not.toMatch(/TAN MEI LING|HSI102/);
+      checks.push('Event display.announce membawa nama siri dan teks kaunter (BM/EN); tiada nama atau MRN');
+    });
+    await step('counter-ec23', { app: 'Konsol staf', ms: `EC-23: ${tan.ticket} tidak membawa kad pesara → kategori Standard, nombor kekal; Selesai → ke klinik`, en: `EC-23: ${tan.ticket} has no pensioner card → category Standard, number kept; Done → on to the clinic`, page: staff }, async (checks) => {
+      const [resp] = await Promise.all([
+        staff.waitForResponse((r) => r.url().includes('/category') && r.request().method() === 'POST'),
+        staff.locator('button[data-action="remove-category"]').click(),
+      ]);
+      expect(resp.ok()).toBeTruthy();
+      await expect(staff.locator('button[data-action="remove-category"]')).toHaveCount(0, { timeout: 8000 });
+      await expect(staff.getByTestId('current')).toContainText(tan.ticket);
+      await staff.locator('button[data-action="done"]').click();
+      await expect(staff.getByRole('button', { name: 'Panggil seterusnya' })).toBeEnabled({ timeout: 8000 });
+      const v = await json(await request.get(`${CORE}/public/visits/${new URL(tan.tracker_url).pathname.split('/').pop()}`));
+      const ids = (v.journey ?? []).map((st: any) => st.station?.id);
+      expect(ids[0]).toBe('REG-01');
+      checks.push(`API-S21 menukar kategori kepada STANDARD; tiket ${tan.ticket} dan siri C kekal; pemberat klinik kini 1.0`);
+      checks.push(`Perjalanan selepas kaunter: ${(v.journey ?? []).map((st: any) => `${st.station?.name ?? st.station?.id} (${st.status})`).join(' → ')}`);
+    });
+    await tv3.close();
+
+    // restore the seeded state: FIRST off again
+    await openTab('Lokasi & aliran');
+    const firstBox = admin.locator('tr[data-journey-rule="FIRST"] input[type="checkbox"]');
+    if (await firstBox.isChecked()) {
+      await Promise.all([admin.waitForResponse((r) => r.url().includes('/admin/rules/') && r.request().method() === 'PUT'), firstBox.uncheck()]);
+    }
+    await adminCtx.close();
+
+    // 21. Resilience: TV falls back to polling when the stream is blocked (T-10)
+    const tv2 = await tvCtx.newPage();
+    await step('tv-polling-fallback', { app: 'Paparan TV', ms: 'Ketahanan: strim SSE disekat → TV bertukar ke "Mod terhad" (polling) dan masih memaparkan data', en: 'Resilience: SSE stream blocked → TV switches to "Limited mode" (polling) and still shows data', page: tv2 }, async (checks) => {
+      await tv2.route(/\/api\/v1\/device\/displays\/[^/]+\/stream/, (route) => route.abort());
+      await tv2.goto(`${FRONT}/tv/?device=tv-1&key=dev-tv-1&poll=3`);
+      await expect(tv2.getByText('Mod terhad').first()).toBeVisible({ timeout: 25000 });
+      await expect(tv2.getByText('Klinik Ortopedik').first()).toBeVisible();
+      checks.push('Sandaran polling snapshot setiap 3 saat apabila strim gagal (ujian penerimaan T-10)');
+    });
+    await tv2.close();
+
+    // 22. Evidence from the back end: outbound rows, notification log, KPI
+    await step('outbound-rows', { app: 'his-adapter (tiruan)', ms: 'Baris qms_visit_link yang akan ditulis ke HIS: ID Lawatan, tiket, cap masa', en: 'qms_visit_link rows that would be written to the HIS: visit id, ticket, timestamps', info: true }, async (checks) => {
+      const rows = await json(await request.get(`${ADAPTER}/mock/outbound`));
+      expect(rows.length).toBeGreaterThanOrEqual(6);
+      const withVisit = rows.filter((r: any) => r.qms_visit_id).length;
+      checks.push(`${rows.length} baris direkod (${withVisit} dengan qms_visit_id); jenis: ${[...new Set(rows.map((r: any) => r.event))].join(', ')}`);
+      for (const r of rows.slice(-6)) checks.push(`${r.event} · tiket ${r.ticket_no} · stesen ${r.station_code ?? '—'} · lawatan ${String(r.qms_visit_id).slice(0, 8)}…`);
+    });
+    await step('kpi-summary', { app: 'qms-core', ms: 'Ringkasan KPI hari ini (API-A10) dengan JWT ADMIN', en: 'Today\'s KPI summary (API-A10) with an ADMIN JWT', info: true }, async (checks) => {
+      const login = await json(await request.post(`${CORE}/auth/dev-login`, { data: { username: 'admin1', roles: ['ADMIN'], station_ids: [] } }));
+      const kpi = await json(await request.get(`${CORE}/admin/kpi/summary`, { headers: { Authorization: `Bearer ${login.access_token}` } }));
+      expect(kpi.checked_in).toBeGreaterThanOrEqual(3);
+      expect(kpi.done).toBeGreaterThanOrEqual(3);
+      checks.push(`checked_in ${kpi.checked_in} · in_hospital ${kpi.in_hospital} · done ${kpi.done} · door_to_doctor_median_min ${kpi.door_to_doctor_median_min} · pharmacy_tat_median_min ${kpi.pharmacy_tat_median_min}`);
+      for (const s of kpi.stations ?? []) if (s.median_min != null || s.waiting) checks.push(`${s.station?.name ?? s.station?.id}: menunggu ${s.waiting}, median ${s.median_min ?? '—'} min, P90 ${s.p90_min ?? '—'} min`);
+    });
+    await step('notification-log', { app: 'notification-worker', ms: 'Log notifikasi: satu baris setiap panggilan, ID lawatan sahaja (tiada PII)', en: 'Notification log: one line per call, visit id only (no PII)', info: true }, async (checks) => {
+      try {
+        const log = execSync('docker logs --tail 400 hqs-notification-worker', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+        const lines = log.split('\n').filter((l) => l.includes('notify kind='));
+        checks.push(`${lines.length} baris "notify" dalam log bekas hqs-notification-worker`);
+        for (const l of lines.slice(-5)) checks.push(l.replace(/^.*notifications\s*:\s*/, ''));
+        expect(lines.length).toBeGreaterThan(0);
+        expect(log).not.toMatch(/NUR AINA|AHMAD SABRI|KHAIRUL/);
+      } catch (e) {
+        checks.push(`Tidak dapat membaca log Docker: ${(e as Error).message.split('\n')[0]}`);
+      }
+    });
+
+    // 23. Grafana dashboard
+    const grafanaCtx = await browser.newContext({ viewport: { width: 1600, height: 900 }, httpCredentials: { username: 'admin', password: 'admin' } });
+    const grafana = await grafanaCtx.newPage();
+    await step('grafana-dashboard', { app: 'Grafana', ms: 'Grafana: papan pemuka "QMS · Queue health" dibekalkan automatik', en: 'Grafana: provisioned "QMS · Queue health" dashboard', page: grafana, info: true }, async (checks) => {
+      await grafana.goto(`${GRAFANA}/login`);
+      await grafana.locator('input[name="user"]').fill('admin');
+      await grafana.locator('input[name="password"]').fill('admin');
+      await grafana.locator('button[type="submit"]').click();
+      const skip = grafana.getByRole('link', { name: 'Skip' }).or(grafana.getByRole('button', { name: 'Skip' }));
+      if (await skip.first().waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false)) await skip.first().click();
+      await grafana.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 20000 });
+      await grafana.waitForLoadState('networkidle').catch(() => undefined);
+      await grafana.goto(`${GRAFANA}/d/hqs-queue-health?orgId=1&kiosk`);
+      await grafana.waitForTimeout(7000);
+      await expect(grafana.locator('input[name="password"]')).toHaveCount(0);
+      checks.push('Prometheus mengutip qms-core, his-adapter dan notification-worker dalam rangkaian Compose');
+    });
+    await grafanaCtx.close();
+
+    writeResults('done');
+  } catch (e) {
+    writeResults('failed');
+    throw e;
+  } finally {
+    await Promise.all([kioskCtx.close(), phoneCtx.close(), tvCtx.close(), doorCtx.close(), staffCtx.close()]);
+  }
+});

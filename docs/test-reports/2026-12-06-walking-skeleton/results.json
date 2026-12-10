@@ -1,0 +1,664 @@
+{
+  "status": "done",
+  "startedAt": "2026-12-06T08:35:05.159Z",
+  "finishedAt": "2026-12-06T08:35:33.329Z",
+  "env": {
+    "frontend": "http://localhost:4300",
+    "core": "http://localhost:8090/api/v1",
+    "adapter": "http://localhost:8091",
+    "grafana": "http://localhost:3000",
+    "playwright": "1.65.2",
+    "browser": "Chromium (headless)"
+  },
+  "stack": "",
+  "totals": {
+    "pass": 37,
+    "fail": 0,
+    "info": 4
+  },
+  "steps": [
+    {
+      "n": 1,
+      "id": "his-mock-scenario",
+      "app": "HIS tiruan",
+      "viewport": "",
+      "ms": "HIS tiruan menerbitkan pesakit dan temujanji hari ini ke RabbitMQ",
+      "en": "HIS mock publishes today's patients and appointments to RabbitMQ",
+      "status": "pass",
+      "checks": [
+        "13 event diterbitkan ke exchange his.events (patient.upserted, appointment.upserted)",
+        "qms-core memproses event: HSI10255 mempunyai temujanji hari ini (idempoten pada control id)"
+      ],
+      "at": "2026-12-06T08:35:06.512Z",
+      "durationMs": 1454
+    },
+    {
+      "n": 2,
+      "id": "kiosk-welcome",
+      "app": "Kiosk",
+      "viewport": "768×1024",
+      "ms": "Kiosk: skrin selamat datang (768×1024)",
+      "en": "Kiosk: welcome screen (768×1024)",
+      "status": "pass",
+      "checks": [
+        "Pilihan bahasa BM / EN / 中文 / தமிழ், dua cara daftar masuk, nota \"Tiada temujanji hari ini? Sila ke kaunter 1–4\"",
+        "Dihidangkan oleh imej nginx frontend di /kiosk/; /api diproksi ke qms-core"
+      ],
+      "at": "2026-12-06T08:35:07.966Z",
+      "durationMs": 309,
+      "shot": "shots/02-kiosk-welcome.png"
+    },
+    {
+      "n": 3,
+      "id": "kiosk-nur-identify",
+      "app": "Kiosk",
+      "viewport": "768×1024",
+      "ms": "Kiosk: Nur Aina memasukkan MRN HSI10255",
+      "en": "Kiosk: Nur Aina enters MRN HSI10255",
+      "status": "pass",
+      "checks": [
+        "Skrin \"Masukkan nombor pendaftaran (MRN)\" dipaparkan; MRN HSI10255 dimasukkan melalui papan kekunci skrin"
+      ],
+      "at": "2026-12-06T08:35:08.453Z",
+      "durationMs": 65,
+      "shot": "shots/03-kiosk-nur-identify.png"
+    },
+    {
+      "n": 4,
+      "id": "kiosk-nur-result",
+      "app": "Kiosk",
+      "viewport": "768×1024",
+      "ms": "Kiosk: pengesahan identiti Nur Aina (nama disamarkan)",
+      "en": "Kiosk: identity confirmation for Nur Aina (masked name)",
+      "status": "pass",
+      "checks": [
+        "Nama dipaparkan bersamar (huruf pertama setiap perkataan), tiada nama penuh pada skrin",
+        "Temujanji hari ini disenaraikan daripada event HIS tiruan (SIU)"
+      ],
+      "at": "2026-12-06T08:35:08.581Z",
+      "durationMs": 150,
+      "shot": "shots/04-kiosk-nur-result.png"
+    },
+    {
+      "n": 5,
+      "id": "kiosk-nur-ticket",
+      "app": "Kiosk",
+      "viewport": "768×1024",
+      "ms": "Kiosk: tiket A0001 dikeluarkan untuk Nur Aina",
+      "en": "Kiosk: ticket A0001 issued to Nur Aina",
+      "status": "pass",
+      "checks": [
+        "Nombor giliran A0001 (awalan A) dipaparkan besar",
+        "Kod QR pautan penjejak dijana; perjalanan hari ini disenaraikan dengan petunjuk \"pergi sekarang\"",
+        "HTTP 201 daripada API-D02 dengan tracker_url http://localhost:4300/t/pt_1XNHTFOAak16HrpJbrEITRhrZUGkHG6d"
+      ],
+      "at": "2026-12-06T08:35:09.120Z",
+      "durationMs": 72,
+      "shot": "shots/05-kiosk-nur-ticket.png"
+    },
+    {
+      "n": 6,
+      "id": "kiosk-ahmad-identify",
+      "app": "Kiosk",
+      "viewport": "768×1024",
+      "ms": "Kiosk: Ahmad Sabri (68 tahun) memasukkan MRN HSI10241",
+      "en": "Kiosk: Ahmad Sabri (68 tahun) enters MRN HSI10241",
+      "status": "pass",
+      "checks": [
+        "Skrin \"Masukkan nombor pendaftaran (MRN)\" dipaparkan; MRN HSI10241 dimasukkan melalui papan kekunci skrin"
+      ],
+      "at": "2026-12-06T08:35:09.396Z",
+      "durationMs": 89,
+      "shot": "shots/06-kiosk-ahmad-identify.png"
+    },
+    {
+      "n": 7,
+      "id": "kiosk-ahmad-result",
+      "app": "Kiosk",
+      "viewport": "768×1024",
+      "ms": "Kiosk: pengesahan identiti Ahmad Sabri (68 tahun) (nama disamarkan)",
+      "en": "Kiosk: identity confirmation for Ahmad Sabri (68 tahun) (masked name)",
+      "status": "pass",
+      "checks": [
+        "Nama dipaparkan bersamar (huruf pertama setiap perkataan), tiada nama penuh pada skrin",
+        "Temujanji hari ini disenaraikan daripada event HIS tiruan (SIU)",
+        "Kategori keutamaan \"Warga emas\" diterbitkan automatik daripada umur HIS (≥ 60), awalan P"
+      ],
+      "at": "2026-12-06T08:35:09.548Z",
+      "durationMs": 103,
+      "shot": "shots/07-kiosk-ahmad-result.png"
+    },
+    {
+      "n": 8,
+      "id": "kiosk-ahmad-ticket",
+      "app": "Kiosk",
+      "viewport": "768×1024",
+      "ms": "Kiosk: tiket P0001 dikeluarkan untuk Ahmad Sabri (68 tahun)",
+      "en": "Kiosk: ticket P0001 issued to Ahmad Sabri (68 tahun)",
+      "status": "pass",
+      "checks": [
+        "Nombor giliran P0001 (awalan P) dipaparkan besar",
+        "Kod QR pautan penjejak dijana; perjalanan hari ini disenaraikan dengan petunjuk \"pergi sekarang\"",
+        "HTTP 201 daripada API-D02 dengan tracker_url http://localhost:4300/t/pt_WZ69GqWhAuQ2myYUtRmxbWc8ImpJReEj"
+      ],
+      "at": "2026-12-06T08:35:09.826Z",
+      "durationMs": 81,
+      "shot": "shots/08-kiosk-ahmad-ticket.png"
+    },
+    {
+      "n": 9,
+      "id": "tracker-nur-waiting",
+      "app": "Penjejak pesakit",
+      "viewport": "390×844",
+      "ms": "Telefon Nur Aina: penjejak giliran, sedang menunggu (390 px)",
+      "en": "Nur Aina's phone: queue tracker while waiting (390 px)",
+      "status": "pass",
+      "checks": [
+        "Token pt_… daripada QR kiosk dibuka di /t/…; tiket A0001, stesen Klinik Ortopedik",
+        "Kedudukan \"di depan\" dan anggaran menunggu dipaparkan; strim SSE \"Langsung\""
+      ],
+      "at": "2026-12-06T08:35:09.962Z",
+      "durationMs": 354,
+      "shot": "shots/09-tracker-nur-waiting.png"
+    },
+    {
+      "n": 10,
+      "id": "tv-before-call",
+      "app": "Paparan TV",
+      "viewport": "1920×1080",
+      "ms": "TV ruang menunggu (1920×1080): dua pesakit menunggu, belum ada panggilan",
+      "en": "Waiting-area TV (1920×1080): two waiting, no call yet",
+      "status": "pass",
+      "checks": [
+        "Satu lajur setiap stesen yang dilayan peranti tv-1 (kunci peranti dev-tv-1 melalui X-Device-Key)",
+        "Tiada nama pesakit atau MRN pada paparan awam (REQ privasi, spec/08)"
+      ],
+      "at": "2026-12-06T08:35:10.316Z",
+      "durationMs": 316,
+      "shot": "shots/10-tv-before-call.png"
+    },
+    {
+      "n": 11,
+      "id": "door-free",
+      "app": "Paparan pintu",
+      "viewport": "1280×800",
+      "ms": "Paparan pintu Bilik 3 (1280×800): kosong",
+      "en": "Door display Room 3 (1280×800): free",
+      "status": "pass",
+      "checks": [
+        "Peranti door-1 terikat pada titik servis ORT-R3; status \"Kosong\" sebelum panggilan"
+      ],
+      "at": "2026-12-06T08:35:10.632Z",
+      "durationMs": 260,
+      "shot": "shots/11-door-free.png"
+    },
+    {
+      "n": 12,
+      "id": "staff-login",
+      "app": "Konsol staf",
+      "viewport": "1440×900",
+      "ms": "Konsol staf sementara: log masuk pembangunan (CAS dalam pilot)",
+      "en": "Temporary staff console: dev login (CAS in the pilot)",
+      "status": "pass",
+      "checks": [
+        "Borang: drsiti, peranan CLINIC, stesen CLN-ORT, lokasi bertugas ORT-R3 (API-S20)"
+      ],
+      "at": "2026-12-06T08:35:10.892Z",
+      "durationMs": 303,
+      "shot": "shots/12-staff-login.png"
+    },
+    {
+      "n": 13,
+      "id": "staff-identity",
+      "app": "Konsol staf",
+      "viewport": "1440×900",
+      "ms": "Konsol staf: JWT dev diterima, identiti dipaparkan",
+      "en": "Staff console: dev JWT accepted, identity shown",
+      "status": "pass",
+      "checks": [
+        "POST /auth/dev-login → access_token; GET /staff/me dengan Authorization dan X-Acting-User"
+      ],
+      "at": "2026-12-06T08:35:11.195Z",
+      "durationMs": 317,
+      "shot": "shots/13-staff-identity.png"
+    },
+    {
+      "n": 14,
+      "id": "staff-call-panel",
+      "app": "Konsol staf",
+      "viewport": "1440×900",
+      "ms": "Panel panggilan Klinik Ortopedik · Bilik 3: dua pesakit menunggu",
+      "en": "Call panel Orthopaedic clinic · Room 3: two patients waiting",
+      "status": "pass",
+      "checks": [
+        "Grid rupa HIS: A0001 (Standard) dan P0001 (Keutamaan) dengan masa menunggu dan perjalanan",
+        "Kiraan: Menunggu 2; strim staf API-S02 \"Langsung\""
+      ],
+      "at": "2026-12-06T08:35:11.512Z",
+      "durationMs": 279,
+      "shot": "shots/14-staff-call-panel.png"
+    },
+    {
+      "n": 15,
+      "id": "staff-call-next-priority",
+      "app": "Konsol staf",
+      "viewport": "1440×900",
+      "ms": "Panggil seterusnya: P0001 (keutamaan) dipanggil dahulu walaupun A0001 mendaftar lebih awal",
+      "en": "Call next: P0001 (priority) is called first although A0001 checked in earlier",
+      "status": "pass",
+      "checks": [
+        "API-S03 memulangkan P0001 (ELDERLY); susunan berwajaran: 2.0 × tunggu P melebihi 1.0 × tunggu A",
+        "Kad \"Sedang dipanggil\" menunjukkan tiket, Panggilan 1/3, butang Panggil semula / Langkau / Tidak hadir / Selesai aktif"
+      ],
+      "at": "2026-12-06T08:35:13.708Z",
+      "durationMs": 271,
+      "shot": "shots/15-staff-call-next-priority.png"
+    },
+    {
+      "n": 16,
+      "id": "tv-now-calling",
+      "app": "Paparan TV",
+      "viewport": "1920×1080",
+      "ms": "TV: \"Sila ke\" P0001 → Bilik 3 dalam masa 2 saat",
+      "en": "TV: now calling P0001 → Room 3 within 2 s",
+      "status": "pass",
+      "checks": [
+        "Event entry.called tiba melalui strim SSE peranti (API-D04) tanpa muat semula",
+        "Nombor berkelip 3 saat; ticker \"Sila ke\" di bahagian bawah"
+      ],
+      "at": "2026-12-06T08:35:13.979Z",
+      "durationMs": 154,
+      "shot": "shots/16-tv-now-calling.png"
+    },
+    {
+      "n": 17,
+      "id": "door-enter",
+      "app": "Paparan pintu",
+      "viewport": "1280×800",
+      "ms": "Pintu Bilik 3: \"Sila masuk\" P0001",
+      "en": "Door Room 3: \"Please enter\" P0001",
+      "status": "pass",
+      "checks": [
+        "Panel bertukar warna mengikut status; strim API-D06 bagi titik servis ORT-R3"
+      ],
+      "at": "2026-12-06T08:35:14.133Z",
+      "durationMs": 111,
+      "shot": "shots/17-door-enter.png"
+    },
+    {
+      "n": 18,
+      "id": "tracker-ahmad-called",
+      "app": "Penjejak pesakit",
+      "viewport": "390×844",
+      "ms": "Telefon Ahmad: \"Giliran anda sekarang\", sila ke Bilik 3",
+      "en": "Ahmad's phone: \"Your turn now\", go to Room 3",
+      "status": "pass",
+      "checks": [
+        "Skrin penuh warna teal dengan nombor 88 px; butang \"Saya dalam perjalanan\""
+      ],
+      "at": "2026-12-06T08:35:14.244Z",
+      "durationMs": 387,
+      "shot": "shots/18-tracker-ahmad-called.png"
+    },
+    {
+      "n": 19,
+      "id": "staff-done-and-next",
+      "app": "Konsol staf",
+      "viewport": "1440×900",
+      "ms": "Selesai P0001, kemudian Panggil seterusnya → A0001",
+      "en": "Done P0001, then Call next → A0001",
+      "status": "pass",
+      "checks": [
+        "API-S08 serve-complete merekod SERVE_START tersirat dan SERVE_END; A0001 dipanggil seterusnya"
+      ],
+      "at": "2026-12-06T08:35:14.631Z",
+      "durationMs": 621,
+      "shot": "shots/19-staff-done-and-next.png"
+    },
+    {
+      "n": 20,
+      "id": "tracker-nur-called",
+      "app": "Penjejak pesakit",
+      "viewport": "390×844",
+      "ms": "Telefon Nur Aina: giliran anda sekarang (A0001)",
+      "en": "Nur Aina's phone: your turn now (A0001)",
+      "status": "pass",
+      "checks": [
+        "Penjejak bertukar daripada menunggu kepada dipanggil melalui event tracker.called"
+      ],
+      "at": "2026-12-06T08:35:15.252Z",
+      "durationMs": 267,
+      "shot": "shots/20-tracker-nur-called.png"
+    },
+    {
+      "n": 21,
+      "id": "staff-done-nur",
+      "app": "Konsol staf",
+      "viewport": "1440×900",
+      "ms": "Selesai A0001: kedua-dua konsultasi tamat",
+      "en": "Done A0001: both consultations complete",
+      "status": "pass",
+      "checks": [
+        "Grid kosong; kiraan Selesai 2; lawatan tanpa langkah lain ditandakan COMPLETED"
+      ],
+      "at": "2026-12-06T08:35:15.519Z",
+      "durationMs": 388,
+      "shot": "shots/21-staff-done-nur.png"
+    },
+    {
+      "n": 22,
+      "id": "tv-recent",
+      "app": "Paparan TV",
+      "viewport": "1920×1080",
+      "ms": "TV: senarai \"Baru dipanggil\" menunjukkan dua nombor terakhir",
+      "en": "TV: \"Recently called\" lists the last two numbers",
+      "status": "pass",
+      "checks": [
+        "Maksimum tiga nombor terkini setiap stesen, terbaru di atas"
+      ],
+      "at": "2026-12-06T08:35:15.907Z",
+      "durationMs": 225,
+      "shot": "shots/22-tv-recent.png"
+    },
+    {
+      "n": 23,
+      "id": "tracker-ahmad-done",
+      "app": "Penjejak pesakit",
+      "viewport": "390×844",
+      "ms": "Telefon Ahmad: \"Lawatan selesai\" dengan ringkasan masa",
+      "en": "Ahmad's phone: \"Visit complete\" with the time summary",
+      "status": "pass",
+      "checks": [
+        "Ringkasan setiap stesen, jumlah minit, penilaian 1–5, nota \"Link ini tamat 11:59 malam\""
+      ],
+      "at": "2026-12-06T08:35:16.132Z",
+      "durationMs": 315,
+      "shot": "shots/23-tracker-ahmad-done.png"
+    },
+    {
+      "n": 24,
+      "id": "kiosk-khairul-identify",
+      "app": "Kiosk",
+      "viewport": "768×1024",
+      "ms": "Kiosk: Khairul Anuar memasukkan MRN HSI10266",
+      "en": "Kiosk: Khairul Anuar enters MRN HSI10266",
+      "status": "pass",
+      "checks": [
+        "Skrin \"Masukkan nombor pendaftaran (MRN)\" dipaparkan; MRN HSI10266 dimasukkan melalui papan kekunci skrin"
+      ],
+      "at": "2026-12-06T08:35:16.613Z",
+      "durationMs": 90,
+      "shot": "shots/24-kiosk-khairul-identify.png"
+    },
+    {
+      "n": 25,
+      "id": "kiosk-khairul-result",
+      "app": "Kiosk",
+      "viewport": "768×1024",
+      "ms": "Kiosk: pengesahan identiti Khairul Anuar (nama disamarkan)",
+      "en": "Kiosk: identity confirmation for Khairul Anuar (masked name)",
+      "status": "pass",
+      "checks": [
+        "Nama dipaparkan bersamar (huruf pertama setiap perkataan), tiada nama penuh pada skrin",
+        "Temujanji hari ini disenaraikan daripada event HIS tiruan (SIU)"
+      ],
+      "at": "2026-12-06T08:35:16.759Z",
+      "durationMs": 132,
+      "shot": "shots/25-kiosk-khairul-result.png"
+    },
+    {
+      "n": 26,
+      "id": "kiosk-khairul-ticket",
+      "app": "Kiosk",
+      "viewport": "768×1024",
+      "ms": "Kiosk: tiket A0002 dikeluarkan untuk Khairul Anuar",
+      "en": "Kiosk: ticket A0002 issued to Khairul Anuar",
+      "status": "pass",
+      "checks": [
+        "Nombor giliran A0002 (awalan A) dipaparkan besar",
+        "Kod QR pautan penjejak dijana; perjalanan hari ini disenaraikan dengan petunjuk \"pergi sekarang\"",
+        "HTTP 201 daripada API-D02 dengan tracker_url http://localhost:4300/t/pt_4Qb-RHucbDBqgdfgSceaxQ_3RO1lUosb"
+      ],
+      "at": "2026-12-06T08:35:17.152Z",
+      "durationMs": 159,
+      "shot": "shots/26-kiosk-khairul-ticket.png"
+    },
+    {
+      "n": 27,
+      "id": "staff-call-khairul",
+      "app": "Konsol staf",
+      "viewport": "1440×900",
+      "ms": "Bilik 3 memanggil A0002; HIS tiruan menghantar preskripsi (RDE) semasa konsultasi",
+      "en": "Room 3 calls A0002; the HIS mock sends a prescription (RDE) during the consultation",
+      "status": "pass",
+      "checks": [
+        "MSG-06 prescription.issued → langkah PHARMACY ditambah selepas CLINIC; entri farmasi dicipta dalam peringkat SARINGAN",
+        "Perjalanan A0002 melalui API-P03: Klinik Ortopedik (ACTIVE) → Farmasi pesakit luar (PLANNED)"
+      ],
+      "at": "2026-12-06T08:35:17.378Z",
+      "durationMs": 1420,
+      "shot": "shots/27-staff-call-khairul.png"
+    },
+    {
+      "n": 28,
+      "id": "staff-done-khairul",
+      "app": "Konsol staf",
+      "viewport": "1440×900",
+      "ms": "Selesai A0002 di klinik → langkah farmasi aktif",
+      "en": "Done A0002 at the clinic → pharmacy step active",
+      "status": "pass",
+      "checks": [
+        "Enjin perjalanan mengaktifkan langkah farmasi; nombor giliran kekal sama (skop tiket FACILITY)"
+      ],
+      "at": "2026-12-06T08:35:18.798Z",
+      "durationMs": 404,
+      "shot": "shots/28-staff-done-khairul.png"
+    },
+    {
+      "n": 29,
+      "id": "tracker-khairul-pharmacy",
+      "app": "Penjejak pesakit",
+      "viewport": "390×844",
+      "ms": "Telefon Khairul: \"Ubat anda sedang disediakan\"",
+      "en": "Khairul's phone: \"Your medicine is being prepared\"",
+      "status": "pass",
+      "checks": [
+        "Peringkat SARINGAN / PENYEDIAAN dipaparkan sebagai mesej mesra pesakit; tiada kedudukan sehingga SEDIA"
+      ],
+      "at": "2026-12-06T08:35:19.202Z",
+      "durationMs": 225,
+      "shot": "shots/29-tracker-khairul-pharmacy.png"
+    },
+    {
+      "n": 30,
+      "id": "staff-pharmacy-login",
+      "app": "Konsol staf",
+      "viewport": "1440×900",
+      "ms": "Ahli farmasi ph1 log masuk (peranan PHARMACY, stesen PHM-OP, Kaunter 2)",
+      "en": "Pharmacist ph1 logs in (role PHARMACY, station PHM-OP, Counter 2)",
+      "status": "pass",
+      "checks": [
+        "Peranan dan stesen menentukan hak operasi: PHARMACY boleh memanggil ke kaunter PHM-C1..C4 sahaja"
+      ],
+      "at": "2026-12-06T08:35:19.428Z",
+      "durationMs": 518,
+      "shot": "shots/30-staff-pharmacy-login.png"
+    },
+    {
+      "n": 31,
+      "id": "pharmacy-screening",
+      "app": "Konsol farmasi",
+      "viewport": "1440×900",
+      "ms": "Konsol farmasi: A0002 dalam lajur Saringan, belum layak dipanggil",
+      "en": "Pharmacy console: A0002 in the Screening column, not yet callable",
+      "status": "pass",
+      "checks": [
+        "Lajur Saringan → Penyediaan → Sedia → Dipanggil / dilayan → Didispens (SCR-13)",
+        "\"Panggil seterusnya\" ditekan semasa SARINGAN: pelayan menjawab 204 dan konsol memaparkan \"Tiada pesakit menunggu\"; hanya preskripsi SEDIA layak (REQ-16)"
+      ],
+      "at": "2026-12-06T08:35:19.946Z",
+      "durationMs": 305,
+      "shot": "shots/31-pharmacy-screening.png"
+    },
+    {
+      "n": 32,
+      "id": "pharmacy-ready",
+      "app": "Konsol farmasi",
+      "viewport": "1440×900",
+      "ms": "A0002: Mula sediakan → Tanda sedia; kini layak dipanggil",
+      "en": "A0002: Start preparing → Mark ready; now callable",
+      "status": "pass",
+      "checks": [
+        "API-S17 menukar peringkat SCREENING → PREPARATION → READY; kad berpindah lajur melalui event pharmacy.stage_changed"
+      ],
+      "at": "2026-12-06T08:35:20.251Z",
+      "durationMs": 482,
+      "shot": "shots/32-pharmacy-ready.png"
+    },
+    {
+      "n": 33,
+      "id": "pharmacy-call-counter",
+      "app": "Konsol farmasi",
+      "viewport": "1440×900",
+      "ms": "Kaunter 2 memanggil A0002",
+      "en": "Counter 2 calls A0002",
+      "status": "pass",
+      "checks": [
+        "API-S03 pada PHM-C2 memulangkan A0002; butang \"Mula dispens\" dan \"Selesai dispens\" aktif"
+      ],
+      "at": "2026-12-06T08:35:20.733Z",
+      "durationMs": 192,
+      "shot": "shots/33-pharmacy-call-counter.png"
+    },
+    {
+      "n": 34,
+      "id": "tracker-khairul-called",
+      "app": "Penjejak pesakit",
+      "viewport": "390×844",
+      "ms": "Telefon Khairul: giliran anda, sila ke Kaunter 2 · Farmasi Pesakit Luar",
+      "en": "Khairul's phone: your turn, go to Counter 2 · Outpatient pharmacy",
+      "status": "pass",
+      "checks": [
+        "Event tracker.called dengan titik servis Kaunter 2"
+      ],
+      "at": "2026-12-06T08:35:20.925Z",
+      "durationMs": 115,
+      "shot": "shots/34-tracker-khairul-called.png"
+    },
+    {
+      "n": 35,
+      "id": "pharmacy-dispensed",
+      "app": "Konsol farmasi",
+      "viewport": "1440×900",
+      "ms": "Mula dispens → Selesai dispens: A0002 didispens, lawatan tamat",
+      "en": "Start dispensing → Finish dispensing: A0002 dispensed, visit complete",
+      "status": "pass",
+      "checks": [
+        "Serve-start eksplisit di farmasi (tiada serve-start tersirat); peringkat DISPENSED; qms.visit.completed diterbitkan"
+      ],
+      "at": "2026-12-06T08:35:21.040Z",
+      "durationMs": 388,
+      "shot": "shots/35-pharmacy-dispensed.png"
+    },
+    {
+      "n": 36,
+      "id": "tracker-khairul-done",
+      "app": "Penjejak pesakit",
+      "viewport": "390×844",
+      "ms": "Telefon Khairul: \"Lawatan selesai\" (klinik + farmasi)",
+      "en": "Khairul's phone: \"Visit complete\" (clinic + pharmacy)",
+      "status": "pass",
+      "checks": [
+        "Dua langkah selesai dalam ringkasan; pautan tamat pada 23:59"
+      ],
+      "at": "2026-12-06T08:35:21.428Z",
+      "durationMs": 80,
+      "shot": "shots/36-tracker-khairul-done.png"
+    },
+    {
+      "n": 37,
+      "id": "tv-polling-fallback",
+      "app": "Paparan TV",
+      "viewport": "1920×1080",
+      "ms": "Ketahanan: strim SSE disekat → TV bertukar ke \"Mod terhad\" (polling) dan masih memaparkan data",
+      "en": "Resilience: SSE stream blocked → TV switches to \"Limited mode\" (polling) and still shows data",
+      "status": "pass",
+      "checks": [
+        "Sandaran polling snapshot setiap 3 saat apabila strim gagal (ujian penerimaan T-10)"
+      ],
+      "at": "2026-12-06T08:35:21.596Z",
+      "durationMs": 293,
+      "shot": "shots/37-tv-polling-fallback.png"
+    },
+    {
+      "n": 38,
+      "id": "outbound-rows",
+      "app": "his-adapter (tiruan)",
+      "viewport": "",
+      "ms": "Baris qms_visit_link yang akan ditulis ke HIS: ID Lawatan, tiket, cap masa",
+      "en": "qms_visit_link rows that would be written to the HIS: visit id, ticket, timestamps",
+      "status": "info",
+      "checks": [
+        "84 baris direkod (84 dengan qms_visit_id); jenis: qms.visit.checked_in, qms.visit.step_completed, qms.visit.completed",
+        "qms.visit.step_completed · tiket A0001 · stesen CLN-ORT · lawatan a4f9e1cc…",
+        "qms.visit.completed · tiket A0001 · stesen — · lawatan a4f9e1cc…",
+        "qms.visit.checked_in · tiket A0002 · stesen — · lawatan eefc7d1e…",
+        "qms.visit.step_completed · tiket A0002 · stesen CLN-ORT · lawatan eefc7d1e…",
+        "qms.visit.step_completed · tiket A0002 · stesen PHM-OP · lawatan eefc7d1e…",
+        "qms.visit.completed · tiket A0002 · stesen — · lawatan eefc7d1e…"
+      ],
+      "at": "2026-12-06T08:35:21.895Z",
+      "durationMs": 17
+    },
+    {
+      "n": 39,
+      "id": "kpi-summary",
+      "app": "qms-core",
+      "viewport": "",
+      "ms": "Ringkasan KPI hari ini (API-A10) dengan JWT ADMIN",
+      "en": "Today's KPI summary (API-A10) with an ADMIN JWT",
+      "status": "info",
+      "checks": [
+        "checked_in 3 · in_hospital 0 · done 3 · door_to_doctor_median_min 0 · pharmacy_tat_median_min 0",
+        "Orthopaedic clinic: menunggu 0, median 0 min, P90 0 min",
+        "Outpatient pharmacy: menunggu 0, median 0 min, P90 0 min"
+      ],
+      "at": "2026-12-06T08:35:21.912Z",
+      "durationMs": 113
+    },
+    {
+      "n": 40,
+      "id": "notification-log",
+      "app": "notification-worker",
+      "viewport": "",
+      "ms": "Log notifikasi: satu baris setiap panggilan, ID lawatan sahaja (tiada PII)",
+      "en": "Notification log: one line per call, visit id only (no PII)",
+      "status": "info",
+      "checks": [
+        "64 baris \"notify\" dalam log bekas hqs-notification-worker",
+        "notify kind=CALLED visit=6daad8e0-8cac-4190-8410-0305e25c003e ticket=A0001 channel=LOG service_point=Room 3",
+        "notify kind=VISIT_DONE visit=a4f9e1cc-ea3b-4e0f-9d9a-226a2dec6207 ticket=A0001 channel=LOG ",
+        "notify kind=CALLED visit=adb5878c-88ae-4617-a3f9-8e935b81686d ticket=A0002 channel=LOG service_point=Room 3",
+        "notify kind=CALLED visit=7416db01-cfe4-4152-9cd8-e8e6135d1661 ticket=A0002 channel=LOG service_point=Counter 2",
+        "notify kind=VISIT_DONE visit=eefc7d1e-6255-4957-9d81-800d6b121175 ticket=A0002 channel=LOG "
+      ],
+      "at": "2026-12-06T08:35:22.025Z",
+      "durationMs": 205
+    },
+    {
+      "n": 41,
+      "id": "grafana-dashboard",
+      "app": "Grafana",
+      "viewport": "1600×900",
+      "ms": "Grafana: papan pemuka \"QMS · Queue health\" dibekalkan automatik",
+      "en": "Grafana: provisioned \"QMS · Queue health\" dashboard",
+      "status": "info",
+      "checks": [
+        "Prometheus mengutip qms-core, his-adapter dan notification-worker dalam rangkaian Compose"
+      ],
+      "at": "2026-12-06T08:35:22.315Z",
+      "durationMs": 10212,
+      "shot": "shots/41-grafana-dashboard.png"
+    }
+  ]
+}

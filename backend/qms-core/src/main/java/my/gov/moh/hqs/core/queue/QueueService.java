@@ -1,0 +1,454 @@
+package my.gov.moh.hqs.core.queue;
+
+import my.gov.moh.hqs.core.admin.IssuingLocation;
+import my.gov.moh.hqs.core.admin.NumberingService;
+import my.gov.moh.hqs.core.admin.PriorityCategory;
+import my.gov.moh.hqs.core.admin.SeriesSelector;
+import my.gov.moh.hqs.core.admin.TicketSeries;
+import my.gov.moh.hqs.core.admin.ServicePoint;
+import my.gov.moh.hqs.core.admin.Station;
+import my.gov.moh.hqs.core.admin.StationService;
+import my.gov.moh.hqs.core.shared.audit.AuditService;
+import my.gov.moh.hqs.core.shared.config.HqsProperties;
+import my.gov.moh.hqs.core.shared.outbox.DomainEvent;
+import my.gov.moh.hqs.core.shared.outbox.EventTypes;
+import my.gov.moh.hqs.core.shared.outbox.OutboxPublisher;
+import my.gov.moh.hqs.core.shared.security.Actor;
+import my.gov.moh.hqs.core.shared.web.ApiException;
+import my.gov.moh.hqs.core.visit.JourneyStep;
+import my.gov.moh.hqs.core.visit.Visit;
+import my.gov.moh.hqs.core.visit.VisitEvents;
+import my.gov.moh.hqs.core.visit.VisitRepositories;
+import my.gov.moh.hqs.core.visit.VisitService;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Entry creation and the staff commands (docs/spec/02 §6). Every command audits and publishes outbox events. */
+@Service
+public class QueueService {
+
+    private final QueueRepositories.Entries entries;
+    private final QueueRepositories.CallEvents callEvents;
+    private final QueueQueries queries;
+    private final TicketAllocator tickets;
+    private final VisitService visitService;
+    private final VisitRepositories.JourneySteps steps;
+    private final StationService stations;
+    private final NumberingService numbering;
+    private final OutboxPublisher outbox;
+    private final AuditService audit;
+    private final HqsProperties props;
+    private final Clock clock;
+
+    public QueueService(QueueRepositories.Entries entries, QueueRepositories.CallEvents callEvents, QueueQueries queries, TicketAllocator tickets,
+                        VisitService visitService, VisitRepositories.JourneySteps steps, StationService stations, NumberingService numbering, OutboxPublisher outbox,
+                        AuditService audit, HqsProperties props, Clock clock) {
+        this.entries = entries;
+        this.callEvents = callEvents;
+        this.queries = queries;
+        this.tickets = tickets;
+        this.visitService = visitService;
+        this.steps = steps;
+        this.stations = stations;
+        this.numbering = numbering;
+        this.outbox = outbox;
+        this.audit = audit;
+        this.props = props;
+        this.clock = clock;
+    }
+
+    // ---- entry creation (journey → queue) ------------------------------------------------------------------
+
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onStepActivated(VisitEvents.StepActivated e) {
+        Instant now = Instant.now(clock);
+        Optional<QueueEntry> existing = entries.findByStepId(e.stepId());
+        if (existing.isPresent()) {
+            publishQueueUpdated(e.stationId(), e.visitId());
+            return;
+        }
+        Visit v = visitService.get(e.visitId());
+        Map<String, PriorityCategory> cats = stations.priorityCategories();
+        PriorityCategory cat = cats.getOrDefault(v.getPriorityCategory(), cats.get("STANDARD"));
+        String category = cat == null ? "STANDARD" : cat.code();
+        BigDecimal weight = cat == null ? BigDecimal.valueOf(props.getQueue().getWeightStandard()) : cat.getWeight();
+        Station station = stations.station(e.stationId());
+        String ticket = v.getTicketNo();
+        String seriesCode = v.getSeriesCode();
+        // A location with its own numbering (e.g. a separate dental registration) issues its own number at its stations,
+        // while the Visit ID stays the first number (docs/spec/02 §8.3).
+        IssuingLocation own = numbering.location(station.getLocationCode()).filter(IssuingLocation::isOwnNumbering).filter(IssuingLocation::isActive).orElse(null);
+        if (own != null && !own.code().equals(v.getIssuingLocation())) {
+            SeriesSelector.Choice c = numbering.choose(own.code(), category, station);
+            TicketSeries s = c.isRedirect() || c.series() == null ? numbering.seriesOrFallback(null) : c.series();
+            ticket = tickets.allocate(v.getFacilityCode(), v.getServiceDate(), s);
+            seriesCode = s.code();
+            visitService.assignTicketIfAbsent(v.getId(), ticket, seriesCode);
+        } else if (ticket == null || stations.facility().getTicketScope() == my.gov.moh.hqs.core.admin.Facility.TicketScope.STATION) {
+            TicketSeries s = seriesCode != null ? numbering.seriesOrFallback(seriesCode) : chooseForStation(category, station);
+            ticket = tickets.allocate(v.getFacilityCode(), v.getServiceDate(), s);
+            seriesCode = s.code();
+            visitService.assignTicketIfAbsent(v.getId(), ticket, seriesCode);
+        } else if (seriesCode == null) {
+            seriesCode = ticket.replaceAll("[0-9]+$", "");
+        }
+        QueueEntry.PharmacyStage stage = e.initialPharmacyStage() == null ? null : QueueEntry.PharmacyStage.valueOf(e.initialPharmacyStage());
+        QueueEntry entry = new QueueEntry(v.getId(), e.stepId(), e.stationId(), ticket, seriesCode, category, weight,
+                QueueEntry.Presence.valueOf(v.getPresence().name()), stage, now);
+        entries.save(entry);
+        publishQueueUpdated(e.stationId(), v.getId());
+        publishPosition(v.getId());
+    }
+
+    /** A visit without a series yet (e.g. checked in by the HIS): the default location's rules for this station's department. */
+    private TicketSeries chooseForStation(String category, Station station) {
+        SeriesSelector.Choice c = numbering.choose(null, category, station);
+        return c.isRedirect() || c.series() == null ? numbering.seriesOrFallback(null) : c.series();
+    }
+
+    // ---- staff commands ------------------------------------------------------------------------------------
+
+    /**
+     * API-S21, EC-23: the counter changes a visit's priority category, typically to STANDARD when the patient cannot show
+     * the OKU card, pensioner card or donor book. The number and series stay (INV-6); WAITING entries take the new weight
+     * so the clinic order is fair from now on; entries already called or served are not touched. Audited with the reason.
+     */
+    @Transactional
+    public Visit changeCategory(UUID visitId, String category, String reason, Actor actor) {
+        Instant now = Instant.now(clock);
+        Visit v = visitService.get(visitId);
+        if (v.isTerminal()) {
+            throw ApiException.conflict("STATE_CONFLICT", "The visit is already closed");
+        }
+        String code = category == null ? "STANDARD" : category.trim().toUpperCase();
+        Map<String, PriorityCategory> cats = stations.priorityCategories();
+        PriorityCategory cat = cats.get(code);
+        if (cat == null && !"STANDARD".equals(code)) {
+            throw ApiException.validation("Unknown or inactive priority category " + code);
+        }
+        if (reason == null || reason.isBlank()) {
+            throw ApiException.validation("reason is required, e.g. NO_CARD");
+        }
+        List<QueueEntry> live = entries.liveForVisit(visitId);
+        if (!actor.hasRole("ADMIN") && live.stream().noneMatch(e -> actor.mayOperate(e.getStationId()))) {
+            throw ApiException.forbidden("Not allowed to change this visit");
+        }
+        String before = v.getPriorityCategory();
+        visitService.changeCategory(visitId, code, now);
+        BigDecimal weight = cat == null ? BigDecimal.valueOf(props.getQueue().getWeightStandard()) : cat.getWeight();
+        for (QueueEntry e : live) {
+            if (e.getStatus() == QueueEntry.Status.WAITING) {
+                e.reweigh(code, weight, now);
+            }
+        }
+        audit.record(actor, "visit.category_change", "visit", visitId.toString(), Map.of("category", String.valueOf(before)),
+                Map.of("category", code, "reason", reason.trim(), "ticket", String.valueOf(v.getTicketNo())));
+        live.stream().map(QueueEntry::getStationId).distinct().forEach(st -> publishQueueUpdated(st, visitId));
+        publishPosition(visitId);
+        return visitService.get(visitId);
+    }
+
+    @Transactional
+    public Optional<QueueEntry> callNext(String servicePointId, Actor actor) {
+        Instant now = Instant.now(clock);
+        ServicePoint sp = stations.servicePoint(servicePointId);
+        Station station = stations.station(sp.getStationId());
+        requireOperator(actor, station.getId());
+        if (sp.getStatus() != ServicePoint.Status.OPEN) {
+            throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "STATION_CLOSED", "Service point is closed");
+        }
+        Optional<QueueEntry> current = entries.currentAtServicePoint(servicePointId);
+        if (current.isPresent()) {
+            throw ApiException.conflict("SERVICE_POINT_BUSY", "Finish or skip " + current.get().getTicketNo() + " first");
+        }
+        List<QueueEntry> locked = entries.lockWaiting(station.getId());
+        List<QueueEntry> ordered = queries.orderedEligibleFor(station, locked, sp); // only this point's series (docs/spec/02 §8.4)
+        if (ordered.isEmpty()) {
+            return Optional.empty();
+        }
+        QueueEntry next = ordered.get(0);
+        next.call(servicePointId, now);
+        sp.occupy(next.getId(), actor.effectiveUser());
+        visitService.markInProgress(next.getVisitId());
+        callEvents.save(new CallEvent(next, CallEvent.Type.CALL, actor.effectiveUser(), actor.actingLocation(), now, null));
+        audit.record(actor, "queue.call_next", "entry", next.getId().toString(), null, Map.of("ticket", next.getTicketNo(), "service_point", servicePointId));
+        announce(next, sp, station, EventTypes.ENTRY_CALLED);
+        publishQueueUpdated(station.getId(), next.getVisitId());
+        evaluateFiveLeft(station, ordered.subList(1, ordered.size()));
+        return Optional.of(next);
+    }
+
+    /**
+     * API-S04. A recall beyond {@code MAX_CALLS} turns the entry into NO_SHOW (spec/02 §5) and answers 409
+     * {@code MAX_CALLS_REACHED}: that state change must survive the exception, hence {@code noRollbackFor}.
+     * Recalling a NO_SHOW entry is the explicit staff reinstate and is not subject to the limit.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public QueueEntry recall(UUID entryId, Actor actor) {
+        Instant now = Instant.now(clock);
+        QueueEntry e = load(entryId);
+        Station station = stations.station(e.getStationId());
+        requireOperator(actor, station.getId());
+        boolean reinstating = e.getStatus() == QueueEntry.Status.NO_SHOW;
+        if (!reinstating && e.getStatus() != QueueEntry.Status.CALLED && e.getStatus() != QueueEntry.Status.SKIPPED) {
+            throw ApiException.conflict("STATE_CONFLICT", "Only called, skipped or no-show entries can be recalled");
+        }
+        if (!reinstating && e.getCallCount() >= props.getQueue().getMaxCalls() && !actor.hasRole("ADMIN")) {
+            e.noShow(now);
+            callEvents.save(new CallEvent(e, CallEvent.Type.NO_SHOW, actor.effectiveUser(), actor.actingLocation(), now, "MAX_CALLS"));
+            releaseServicePoint(e);
+            audit.record(actor, "queue.no_show", "entry", e.getId().toString(), null, Map.of("ticket", e.getTicketNo(), "reason", "MAX_CALLS"));
+            publishNoShow(e, station);
+            throw ApiException.conflict("MAX_CALLS_REACHED", "Already called " + e.getCallCount() + " times; marked no-show");
+        }
+        ServicePoint sp = stations.servicePoint(e.getServicePointId() != null ? e.getServicePointId() : requireLocation(actor));
+        if (reinstating) {
+            e.reinstate(now);
+            callEvents.save(new CallEvent(e, CallEvent.Type.REINSTATE, actor.effectiveUser(), actor.actingLocation(), now, null));
+        }
+        e.call(sp.getId(), now);
+        sp.occupy(e.getId(), actor.effectiveUser());
+        callEvents.save(new CallEvent(e, CallEvent.Type.RECALL, actor.effectiveUser(), actor.actingLocation(), now, null));
+        audit.record(actor, "queue.recall", "entry", e.getId().toString(), null, Map.of("ticket", e.getTicketNo(), "call_count", e.getCallCount()));
+        announce(e, sp, station, EventTypes.ENTRY_RECALLED);
+        publishQueueUpdated(station.getId(), e.getVisitId());
+        return e;
+    }
+
+    @Transactional
+    public QueueEntry skip(UUID entryId, Actor actor) {
+        Instant now = Instant.now(clock);
+        QueueEntry e = load(entryId);
+        requireState(e, QueueEntry.Status.CALLED);
+        requireOperator(actor, e.getStationId());
+        e.skip(now);
+        releaseServicePoint(e);
+        callEvents.save(new CallEvent(e, CallEvent.Type.SKIP, actor.effectiveUser(), actor.actingLocation(), now, null));
+        audit.record(actor, "queue.skip", "entry", e.getId().toString(), null, Map.of("ticket", e.getTicketNo()));
+        outbox.publish(DomainEvent.of(EventTypes.ENTRY_SKIPPED, "entry", e.getId().toString(), basePayload(e)).at(e.getStationId(), e.getServicePointId(), e.getVisitId()));
+        publishQueueUpdated(e.getStationId(), e.getVisitId());
+        return e;
+    }
+
+    @Transactional
+    public QueueEntry noShow(UUID entryId, Actor actor) {
+        Instant now = Instant.now(clock);
+        QueueEntry e = load(entryId);
+        if (e.getStatus() != QueueEntry.Status.CALLED && e.getStatus() != QueueEntry.Status.SKIPPED) {
+            throw ApiException.conflict("STATE_CONFLICT", "Only called or skipped entries can be marked no-show");
+        }
+        requireOperator(actor, e.getStationId());
+        e.noShow(now);
+        releaseServicePoint(e);
+        callEvents.save(new CallEvent(e, CallEvent.Type.NO_SHOW, actor.effectiveUser(), actor.actingLocation(), now, null));
+        audit.record(actor, "queue.no_show", "entry", e.getId().toString(), null, Map.of("ticket", e.getTicketNo()));
+        publishNoShow(e, stations.station(e.getStationId()));
+        return e;
+    }
+
+    @Transactional
+    public QueueEntry serveStart(UUID entryId, Actor actor) {
+        Instant now = Instant.now(clock);
+        QueueEntry e = load(entryId);
+        requireState(e, QueueEntry.Status.CALLED);
+        requireOperator(actor, e.getStationId());
+        e.serveStart(now);
+        callEvents.save(new CallEvent(e, CallEvent.Type.SERVE_START, actor.effectiveUser(), actor.actingLocation(), now, null));
+        audit.record(actor, "queue.serve_start", "entry", e.getId().toString(), null, Map.of("ticket", e.getTicketNo()));
+        outbox.publish(DomainEvent.of(EventTypes.ENTRY_SERVING, "entry", e.getId().toString(), basePayload(e)).at(e.getStationId(), e.getServicePointId(), e.getVisitId()));
+        return e;
+    }
+
+    @Transactional
+    public QueueEntry serveComplete(UUID entryId, Actor actor) {
+        Instant now = Instant.now(clock);
+        QueueEntry e = load(entryId);
+        if (e.getStatus() != QueueEntry.Status.SERVING && e.getStatus() != QueueEntry.Status.CALLED) {
+            throw ApiException.conflict("STATE_CONFLICT", "Only called or serving entries can be completed");
+        }
+        requireOperator(actor, e.getStationId());
+        if (e.getStatus() == QueueEntry.Status.CALLED) {
+            ServicePoint sp = e.getServicePointId() == null ? null : stations.servicePoint(e.getServicePointId());
+            if (sp != null && !sp.isImplicitServeStart()) {
+                throw ApiException.conflict("STATE_CONFLICT", "Start serving before completing at this counter");
+            }
+            e.serveStart(e.getLastCalledAt() != null ? e.getLastCalledAt() : now);
+            callEvents.save(new CallEvent(e, CallEvent.Type.SERVE_START, actor.effectiveUser(), actor.actingLocation(), e.getServedStart(), "implicit"));
+        }
+        e.done(now);
+        releaseServicePoint(e);
+        callEvents.save(new CallEvent(e, CallEvent.Type.SERVE_END, actor.effectiveUser(), actor.actingLocation(), now, null));
+        audit.record(actor, "queue.serve_complete", "entry", e.getId().toString(), null, Map.of("ticket", e.getTicketNo()));
+        Map<String, Object> payload = basePayload(e);
+        payload.put("visit_id", e.getVisitId().toString()); // MSG-11: the HIS-side qms_visit_link row is keyed by the QMS visit id
+        payload.put("step_id", e.getStepId().toString());
+        payload.put("called_at", String.valueOf(e.getLastCalledAt()));
+        payload.put("serve_start", String.valueOf(e.getServedStart()));
+        payload.put("serve_end", String.valueOf(e.getServedEnd()));
+        outbox.publish(DomainEvent.of(EventTypes.VISIT_STEP_COMPLETED, "visit", e.getVisitId().toString(), payload).at(e.getStationId(), e.getServicePointId(), e.getVisitId()));
+        // the journey module advances on this event, in this transaction
+        outbox.publish(DomainEvent.of(EventTypes.ENTRY_DONE, "entry", e.getId().toString(), payload).at(e.getStationId(), e.getServicePointId(), e.getVisitId()));
+        publishQueueUpdated(e.getStationId(), e.getVisitId());
+        return e;
+    }
+
+    @Transactional
+    public QueueEntry setPharmacyStage(UUID entryId, QueueEntry.PharmacyStage stage, Actor actor) {
+        Instant now = Instant.now(clock);
+        QueueEntry e = load(entryId);
+        Station station = stations.station(e.getStationId());
+        if (station.getType() != Station.Type.PHARMACY) {
+            throw ApiException.conflict("STATE_CONFLICT", "Not a pharmacy entry");
+        }
+        if (e.getStatus() != QueueEntry.Status.WAITING) {
+            throw ApiException.conflict("STATE_CONFLICT", "Stage can change only while waiting");
+        }
+        requireOperator(actor, station.getId());
+        QueueEntry.PharmacyStage before = e.getPharmacyStage();
+        e.setPharmacyStage(stage, now);
+        audit.record(actor, "pharmacy.stage", "entry", e.getId().toString(), Map.of("stage", String.valueOf(before)), Map.of("stage", stage.name()));
+        Map<String, Object> payload = basePayload(e);
+        payload.put("stage", stage.name());
+        outbox.publish(DomainEvent.of(EventTypes.PHARMACY_STAGE, "entry", e.getId().toString(), payload).at(station.getId(), null, e.getVisitId()));
+        publishQueueUpdated(station.getId(), e.getVisitId());
+        publishPosition(e.getVisitId());
+        return e;
+    }
+
+    // ---- helpers ------------------------------------------------------------------------------------------
+
+    private QueueEntry load(UUID entryId) {
+        return entries.findById(entryId).orElseThrow(() -> ApiException.notFound("entry"));
+    }
+
+    private void requireState(QueueEntry e, QueueEntry.Status expected) {
+        if (e.getStatus() != expected) {
+            throw ApiException.conflict("STATE_CONFLICT", "Entry is " + e.getStatus() + ", expected " + expected);
+        }
+    }
+
+    private void requireOperator(Actor actor, String stationId) {
+        if (!actor.mayOperate(stationId)) {
+            throw ApiException.forbidden("Not allowed to operate station " + stationId);
+        }
+    }
+
+    private String requireLocation(Actor actor) {
+        if (actor.actingLocation() == null) {
+            throw ApiException.validation("A service point is required to recall this entry");
+        }
+        return actor.actingLocation();
+    }
+
+    private void releaseServicePoint(QueueEntry e) {
+        if (e.getServicePointId() != null) {
+            ServicePoint sp = stations.servicePoint(e.getServicePointId());
+            if (e.getId().equals(sp.getCurrentEntryId())) {
+                sp.release();
+            }
+        }
+    }
+
+    private Map<String, Object> basePayload(QueueEntry e) {
+        Map<String, Object> p = new HashMap<>();
+        p.put("entry_id", e.getId().toString());
+        p.put("ticket", e.getTicketNo());
+        p.put("station_id", e.getStationId());
+        p.put("status", e.getStatus().name());
+        p.put("call_count", e.getCallCount());
+        p.put("at", Instant.now(clock).toString());
+        if (e.getServicePointId() != null) {
+            ServicePoint sp = stations.servicePoint(e.getServicePointId());
+            p.put("service_point", Map.of("id", sp.getId(), "label", sp.getLabel()));
+        }
+        return p;
+    }
+
+    private void announce(QueueEntry e, ServicePoint sp, Station station, String type) {
+        Map<String, Object> payload = basePayload(e);
+        outbox.publish(DomainEvent.of(type, "entry", e.getId().toString(), payload).at(station.getId(), sp.getId(), e.getVisitId()));
+        Map<String, Object> announce = new HashMap<>();
+        announce.put("ticket", e.getTicketNo());
+        announce.put("service_point_label", sp.getLabel());
+        announce.put("station_id", station.getId());
+        announce.put("station_name", Map.of("ms", station.getNameBm(), "en", station.getNameEn()));
+        announce.put("priority", e.isPriority());
+        announce.put("series", e.getSeriesCode());
+        numbering.series(e.getSeriesCode()).ifPresent(s -> {
+            announce.put("series_name", Map.of("ms", s.getNameBm(), "en", s.getNameEn()));
+            if (s.getCountersBm() != null && s.getCountersEn() != null) {
+                announce.put("counters", Map.of("ms", s.getCountersBm(), "en", s.getCountersEn()));
+            }
+        });
+        announce.put("clip_ids", List.of());
+        outbox.publish(DomainEvent.of(EventTypes.DISPLAY_ANNOUNCE, "entry", e.getId().toString(), announce).at(station.getId(), sp.getId(), null));
+        Map<String, Object> tracker = new HashMap<>();
+        tracker.put("ticket", e.getTicketNo());
+        tracker.put("service_point_label", sp.getLabel());
+        tracker.put("station_name", Map.of("ms", station.getNameBm(), "en", station.getNameEn()));
+        outbox.publish(DomainEvent.of(EventTypes.TRACKER_CALLED, "visit", e.getVisitId().toString(), tracker).at(null, null, e.getVisitId()));
+    }
+
+    private void publishNoShow(QueueEntry e, Station station) {
+        outbox.publish(DomainEvent.of(EventTypes.ENTRY_NO_SHOW, "entry", e.getId().toString(), basePayload(e)).at(station.getId(), e.getServicePointId(), e.getVisitId()));
+        publishQueueUpdated(station.getId(), e.getVisitId());
+        publishPosition(e.getVisitId());
+    }
+
+    private void publishQueueUpdated(String stationId, UUID visitId) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("station_id", stationId);
+        payload.put("waiting", entries.countWaiting(stationId));
+        payload.put("at", Instant.now(clock).toString());
+        outbox.publish(DomainEvent.of(EventTypes.QUEUE_UPDATED, "station", stationId, payload).at(stationId, null, null));
+        if (visitId != null) {
+            publishPosition(visitId);
+        }
+    }
+
+    private void publishPosition(UUID visitId) {
+        queries.positionOf(visitId).ifPresent(pos -> {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("station", Map.of("id", pos.station().id(), "name", pos.station().name()));
+            payload.put("entry_status", pos.entryStatus());
+            payload.put("ahead", pos.ahead());
+            payload.put("estimate_min", pos.estimateMin());
+            payload.put("now_calling", pos.nowCalling());
+            payload.put("held", pos.held());
+            payload.put("pharmacy_stage", pos.pharmacyStage());
+            outbox.publish(DomainEvent.of(EventTypes.TRACKER_POSITION, "visit", visitId.toString(), payload).at(null, null, visitId));
+        });
+    }
+
+    /** FIVE_LEFT fires once per entry when at most {@code FIVE_LEFT_THRESHOLD} eligible entries are ahead (docs/spec/02 §5). */
+    private void evaluateFiveLeft(Station station, List<QueueEntry> orderedRemaining) {
+        int threshold = props.getQueue().getFiveLeftThreshold();
+        for (int i = 0; i < orderedRemaining.size() && i <= threshold; i++) {
+            QueueEntry e = orderedRemaining.get(i);
+            if (!e.isFiveLeftSent() && !e.isHeld()) {
+                e.markFiveLeftSent();
+                Map<String, Object> payload = basePayload(e);
+                payload.put("ahead", i);
+                payload.put("estimate_min", queries.estimateMinutes(station, i));
+                outbox.publish(DomainEvent.of(EventTypes.FIVE_LEFT, "visit", e.getVisitId().toString(), payload).at(station.getId(), null, e.getVisitId()));
+            }
+        }
+    }
+
+    /** Steps the journey engine marks DONE should keep the live entry consistent; nothing to do in the skeleton. */
+    public boolean hasLiveEntry(JourneyStep step) {
+        return entries.findByStepId(step.getId()).map(QueueEntry::isLive).orElse(false);
+    }
+}

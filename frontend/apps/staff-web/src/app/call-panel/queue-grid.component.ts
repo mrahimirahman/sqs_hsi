@@ -1,0 +1,155 @@
+import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { QueueEntryView } from '@hqs/api';
+import { I18nService } from '@hqs/i18n';
+import { JourneyTicksComponent } from '../queue/journey-ticks.component';
+import { categoryTone, entryCategoryLabel, isMissed, patientName, seriesCode, servicePointLabel } from '../queue/labels';
+
+/** Entry rows as the backend sends them; `presence` is not in the view yet, shown when it arrives. */
+type GridEntry = QueueEntryView & { presence?: 'PHYSICAL' | 'VIRTUAL' | string };
+
+/**
+ * The station queue as an HIS grid (SCR-11): ticket, category, status, presence, patient,
+ * appointment, waiting "(n min)", journey ticks and the row commands for skipped/no-show entries.
+ */
+@Component({
+  selector: 'app-queue-grid',
+  imports: [JourneyTicksComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="his-grid-wrap">
+      <table class="his-grid">
+        <thead>
+          <tr>
+            <th>{{ t('staff.grid.col.no') }}</th>
+            <th>{{ t('staff.grid.col.ticket') }}</th>
+            <th>{{ t('staff.grid.col.category') }}</th>
+            <th>{{ t('staff.grid.col.status') }}</th>
+            <th>{{ t('staff.grid.col.presence') }}</th>
+            <th>{{ t('staff.grid.col.patient') }}</th>
+            <th>{{ t('staff.grid.col.appointment') }}</th>
+            <th>{{ t('staff.grid.col.waiting') }}</th>
+            <th>{{ t('staff.grid.col.journey') }}</th>
+            <th>{{ t('staff.grid.col.actions') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (e of entries(); track e.entry_id; let i = $index) {
+            <tr
+              [class.is-current]="e.service_point?.id === servicePointId() && (e.status === 'CALLED' || e.status === 'SERVING')"
+              [class.is-ineligible]="!e.eligible && e.status === 'WAITING'"
+            >
+              <td>{{ i + 1 }}</td>
+              <td class="ticket">{{ e.ticket }}</td>
+              <td>
+                <span [class]="'cat cat--' + tone(e)" data-testid="category">
+                  @if (series(e); as s) {
+                    <span class="cat__code" [title]="t('staff.series.title', { code: s })">{{ s }}</span>
+                  }
+                  {{ categoryLabel(e) }}
+                </span>
+              </td>
+              <td>
+                <span class="hqs-chip" [class]="'hqs-chip status-' + e.status">
+                  {{ t('staff.status.' + e.status) }}
+                  @if (e.status !== 'WAITING' && e.call_count) {
+                    <span>{{ e.call_count }}×</span>
+                  }
+                </span>
+                @if (e.status === 'CALLED' || e.status === 'SERVING') {
+                  <span class="reason">{{ spLabel(e) }}</span>
+                } @else if (e.reason && e.status === 'WAITING') {
+                  <span class="reason">{{ reasonLabel(e.reason) }}</span>
+                }
+              </td>
+              <td>{{ e.presence ? t('staff.presence.' + e.presence) : '—' }}</td>
+              <td>
+                <div class="patient">
+                  <span class="patient__name">{{ name(e) || '—' }}</span>
+                  <span class="patient__meta">{{ patientMeta(e) }}</span>
+                </div>
+              </td>
+              <td>{{ i18n.formatTime(e.appointment_at) || '—' }}</td>
+              <td class="wait">
+                @if (e.waiting_min !== null && e.waiting_min !== undefined) {
+                  {{ t('staff.grid.minutes', { n: e.waiting_min }) }}
+                }
+              </td>
+              <td><app-journey-ticks [steps]="e.journey" /></td>
+              <td>
+                <div class="row-actions">
+                  @if (missed(e)) {
+                    <button type="button" class="his-btn his-btn--blue" [disabled]="busy()" (click)="recall.emit(e)">
+                      {{ t('staff.call.recall') }}
+                    </button>
+                    @if (e.status === 'SKIPPED') {
+                      <button type="button" class="his-btn" [disabled]="busy()" (click)="noShow.emit(e)">
+                        {{ t('staff.call.no_show') }}
+                      </button>
+                    }
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="10" class="empty">{{ t('staff.grid.empty') }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  `,
+})
+export class QueueGridComponent {
+  protected readonly i18n = inject(I18nService);
+  protected readonly t = this.i18n.t;
+
+  readonly entries = input.required<readonly GridEntry[]>();
+  readonly servicePointId = input<string>('');
+  readonly busy = input<boolean>(false);
+
+  readonly recall = output<QueueEntryView>();
+  readonly noShow = output<QueueEntryView>();
+
+  /** Series letter from the entry (A, B, C …); never derived from the ticket text. */
+  protected series(e: QueueEntryView): string {
+    return seriesCode(e);
+  }
+
+  protected tone(e: QueueEntryView): string {
+    return categoryTone(e);
+  }
+
+  protected categoryLabel(e: QueueEntryView): string {
+    return entryCategoryLabel(this.t, e);
+  }
+
+  protected name(e: QueueEntryView): string {
+    return patientName(e);
+  }
+
+  /** "45 yrs | F | HSI10255" as the HIS patient cell. */
+  protected patientMeta(e: QueueEntryView): string {
+    const p = e.patient;
+    if (!p) return '';
+    const parts: string[] = [];
+    if (p.age !== null && p.age !== undefined) parts.push(this.t('staff.grid.years', { n: p.age }));
+    if (p.sex) parts.push(p.sex);
+    if (p.mrn) parts.push(p.mrn);
+    return parts.join(' | ');
+  }
+
+  protected spLabel(e: QueueEntryView): string {
+    return servicePointLabel(e.service_point);
+  }
+
+  protected reasonLabel(reason: string): string {
+    const key = `staff.reason.${reason}`;
+    const text = this.t(key);
+    return text === key ? reason : text;
+  }
+
+  protected missed(e: QueueEntryView): boolean {
+    return isMissed(e.status);
+  }
+}

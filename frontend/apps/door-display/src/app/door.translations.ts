@@ -1,0 +1,41 @@
+import { Translations } from '@hqs/i18n';
+
+/** Strings of the room door display (SCR-15). The panel shows BM first with EN underneath. */
+export const DOOR_TRANSLATIONS: Translations = {
+  ms: {
+    'door.title': 'Paparan pintu',
+    'door.enter': 'Sila masuk',
+    'door.serving': 'Sedang dirawat',
+    'door.free': 'Kosong',
+    'door.next': 'Seterusnya',
+    'door.waiting': 'Menunggu',
+    'door.staff': 'Doktor bertugas',
+    'door.conn.live': 'Langsung',
+    'door.conn.polling': 'Mod terhad',
+    'door.conn.polling.note': 'Dikemas kini setiap {s} saat',
+    'door.conn.connecting': 'Menyambung…',
+    'door.conn.stale': 'Tiada isyarat',
+    'door.conn.closed': 'Dihentikan',
+    'door.error': 'Tidak dapat memuatkan paparan. Mencuba semula…',
+    'door.room': 'Bilik {n}',
+    'door.counter': 'Kaunter {n}',
+  },
+  en: {
+    'door.title': 'Door display',
+    'door.enter': 'Please enter',
+    'door.serving': 'In consultation',
+    'door.free': 'Free',
+    'door.next': 'Next',
+    'door.waiting': 'Waiting',
+    'door.staff': 'Doctor on duty',
+    'door.conn.live': 'Live',
+    'door.conn.polling': 'Limited mode',
+    'door.conn.polling.note': 'Refreshing every {s} seconds',
+    'door.conn.connecting': 'Connecting…',
+    'door.conn.stale': 'No signal',
+    'door.conn.closed': 'Stopped',
+    'door.error': 'Could not load the display. Retrying…',
+    'door.room': 'Room {n}',
+    'door.counter': 'Counter {n}',
+  },
+};

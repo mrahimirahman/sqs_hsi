@@ -1,0 +1,82 @@
+# 09 · Keperluan bukan fungsian dan operasi
+
+> Terjemahan versi Inggeris (master) bertarikh 6 Dis 2026. Jika terdapat perbezaan, versi Inggeris di `docs/spec` atau `docs/plan` diguna pakai.
+
+**Skop:** keperluan bukan fungsian sementara (`NFR-nn`, akan dipetakan kepada SRS), tahap perkhidmatan, kelakuan luar talian, kebolehcerapan, backup dan senarai runbook operasi. Kawalan keselamatan ada dalam [08](08-security-pdpa.md); persekitaran dan pipeline dalam [plan/04](../plan/04-environments-cicd.md).
+
+## 1. Keperluan bukan fungsian (sementara)
+
+| Id | Bidang | Keperluan | Sasaran (pilot) | Sasaran (seluruh hospital) | Disahkan melalui |
+|---|---|---|---|---|---|
+| NFR-01 | Ketersediaan | Teras QMS dan paparan tersedia semasa waktu operasi fasiliti (07:00–18:00) | 99.0 % sebulan | 99.5 % sebulan | Uptime daripada semakan sintetik |
+| NFR-02 | Kependaman: perintah staf | call-next, recall, serve-complete | p95 ≤ 300 ms di sisi pelayan, ≤ 1 s hujung ke hujung dalam skrin HIS | sama | Load test T-07; APM |
+| NFR-03 | Kependaman: perambatan | Panggilan muncul pada TV, pintu dan tracker | ≤ 2 s selepas perintah (SSE); ≤ 10 s pada fallback polling | sama | T-09, T-10 |
+| NFR-04 | Kependaman: check-in | Respons kiosk atau check-in kendiri | p95 ≤ 2 s | sama | T-04 |
+| NFR-05 | Daya pemprosesan | Check-in dan perintah staf | 1,500 check-in/hari, puncak 250/jam, 5 stesen, 30 titik servis serentak | 10,000/hari, puncak 1,200/jam, 40 stesen | Load test dengan senario kanonik ×N |
+| NFR-06 | Keserentakan | Strim SSE terbuka | 500 (tracker + peranti) | 5,000 | Ujian soak |
+| NFR-07 | Ketahanan data | Tiada peralihan keadaan hilang setelah diakui | RPO 15 min (PITR), RTO 4 h | RPO 5 min, RTO 2 h | Latihan restore setiap suku tahun |
+| NFR-08 | Luar talian: kiosk | Apabila API tidak dapat dicapai, kiosk memaparkan "Sila ke kaunter" dalam masa 5 s dan pulih secara automatik | diperlukan | diperlukan | Chaos test |
+| NFR-09 | Luar talian: paparan | TV dan pintu beralih (fallback) kepada polling edge node; edge menyediakan keadaan terakhir yang diketahui dan audio cache hingga 4 h | diperlukan (edge dalam pilot) | diperlukan | Chaos test |
+| NFR-10 | Luar talian: skrin staf | Skrin Vaadin memaparkan sepanduk sambungan dan mengekalkan senarai giliran terakhir sebagai baca sahaja apabila API tergendala | diperlukan | diperlukan | Chaos test |
+| NFR-11 | Luar talian: HIS | Giliran berterusan tanpa HIS; acara keluar ditimbal (EC-04) | diperlukan | diperlukan | Varian T-03 |
+| NFR-12 | Kebolehcerapan | Jejak (trace), metrik dan log berstruktur bagi setiap perkhidmatan dengan korelasi permintaan; dashboard bagi kesihatan giliran, sambungan HIS, notifikasi | diperlukan | diperlukan | Semakan |
+| NFR-13 | Amaran | Amaran bagi pertumbuhan DLQ, HIS senyap > 10 min dalam waktu operasi, lag fan-out SSE > 5 s, penghunian stesen ≥ `HOLD_ON`, notifikasi gagal > 5 % | diperlukan | diperlukan | Ujian amaran |
+| NFR-14 | Kebolehcapaian | Aplikasi pesakit memenuhi WCAG 2.1 AA; sasaran sentuh kiosk ≥ 44 px; kontras ≥ 4.5:1; label pembaca skrin | diperlukan | diperlukan | Audit axe, manual |
+| NFR-15 | Bahasa | BM dan EN di mana-mana; Mandarin dan Tamil pada kiosk, PWA dan audio | diperlukan | diperlukan | Semakan |
+| NFR-16 | Sokongan pelayar | PWA: iOS 16.4+ Safari, Android Chrome dan Samsung Internet (2 tahun terakhir), desktop evergreen; kiosk dan paparan: mod kiosk Chromium | diperlukan | diperlukan | Makmal peranti |
+| NFR-17 | Keserasian HIS | `qms-client` dikompil dan berjalan pada Java 8 tanpa kebergantungan transitif pada `jakarta.*`, Spring atau Vaadin | diperlukan | diperlukan | Binaan CI pada JDK 8 |
+| NFR-18 | Masa | Semua pelayan dan peranti disegerakkan melalui NTP; masa pelayan menjadi rujukan muktamad (EC-16); zon waktu fasiliti Asia/Kuala_Lumpur | diperlukan | diperlukan | Pemantauan |
+| NFR-19 | Kebolehselenggaraan | Sempadan Spring Modulith disahkan dalam CI; liputan ujian unit dan integrasi ≥ 70 % pada `qms-core`; ujian kontrak bagi adapter HIS dan spesifikasi OpenAPI | diperlukan | diperlukan | Gate CI |
+| NFR-20 | Data kapasiti | Pertanyaan KPI merangkumi 12 bulan dikembalikan dalam ≤ 5 s | diperlukan | diperlukan | Ujian pertanyaan |
+| NFR-21 | Keselamatan | Kawalan dalam [08](08-security-pdpa.md); OWASP ASVS tahap 2 bagi API awam | diperlukan | diperlukan | Semakan keselamatan, Trivy, Sonar |
+| NFR-22 | Kebolehsokongan | Hypercare 4 minggu selepas cutover dengan kehadiran di tapak; runbook bagi setiap amaran | diperlukan | diperlukan | Semakan |
+
+## 2. Tahap perkhidmatan dan bajet ralat
+
+| Perkhidmatan | SLI | SLO (pilot) |
+|---|---|---|
+| API perintah staf | Kadar kejayaan 2xx/4xx berbanding 5xx | 99.9 % |
+| Fan-out SSE | Acara dihantar dalam masa 2 s | 99 % |
+| Halaman tracker | Dimuatkan dalam masa 3 s pada 4G | 95 % |
+| HIS masuk | Mesej digunakan dalam masa 60 s selepas diterima | 99 % dalam waktu operasi |
+| Notifikasi | Push atau SMS dihantar dalam masa 90 s selepas pencetus | 98 % |
+
+## 3. Mod terhad
+
+| Kegagalan | Kelakuan | Pemulihan |
+|---|---|---|
+| Awan tidak dapat dicapai dari hospital | Kiosk: mod kaunter (NFR-08). TV/pintu: edge node menyediakan keadaan terakhir dan memainkan klip cache (NFR-09). Staf: sepanduk baca sahaja (NFR-10). Tracker: masih berfungsi dari luar hospital. | Automatik apabila sambungan pulih; edge menyegerak semula daripada outbox |
+| Redis tergendala | Susunan masih dikira dalam teras; unjuran dibina semula semasa mula semula; klien SSE menerima snapshot EV-01 | Automatik |
+| RabbitMQ tergendala | Outbox menyimpan acara; relay disambung semula; acara HIS beratur di sisi vendor | Automatik |
+| PostgreSQL utama tergendala | Failover ke replika (RTO 4 h pilot, diautomasikan kemudian) | Runbook RB-03 |
+| HIS tergendala | EC-04 | Amaran monitor; penambahan stesen secara manual |
+| Gateway SMS tergendala | Notifikasi FAILED; amaran; TV dan pintu kekal | Cuba semula apabila gateway pulih |
+
+## 4. Kebolehcerapan
+
+- SDK OpenTelemetry dalam setiap perkhidmatan Java dan aplikasi Angular (web vitals, ralat API); jejak disampel 10 % (100 % bagi ralat); dieksport ke pengumpul platform → Prometheus dan Grafana (jejak ke Tempo atau Jaeger).
+- Dashboard: *Kesihatan giliran* (entri mengikut keadaan bagi setiap stesen, kependaman panggilan, penghunian, tahanan), *Sambungan HIS* (metrik [05 §10](05-his-integration.md)), *Notifikasi* ([07 §6](07-notifications.md)), *Platform* (JVM, DB, Redis, MQ), *Peranti* (heartbeat, minit luar talian).
+- Log: JSON, dengan `request_id`, `facility`, `station_id`, `actor` (ID sahaja); tidak sekali-kali IC, nama atau telefon ([08 §6](08-security-pdpa.md)).
+- Metrik perniagaan diterbitkan daripada CallEvent, bukan daripada log.
+
+## 5. Backup dan pemulihan
+
+- PostgreSQL: pengarkiban WAL berterusan dengan pemulihan titik masa (point-in-time recovery); dump logik setiap malam disimpan 30 hari; latihan restore setiap suku tahun ke dalam persekitaran UAT.
+- Redis ialah unjuran dan tidak memerlukan backup; baris gilir RabbitMQ tahan lasak tetapi berumur pendek (outbox ialah sumber kebenaran).
+- Konfigurasi (stesen, peraturan, templat) dieksport ke repositori selepas setiap perubahan melalui API-A01..A05 supaya sesuatu persekitaran boleh dibina semula daripada kod.
+
+## 6. Runbook (akan ditulis semasa fasa pembinaan)
+
+| Id | Runbook |
+|---|---|
+| RB-01 | Antara muka HIS senyap atau DLQ bertumbuh |
+| RB-02 | Stesen melebihi kapasiti, tahanan maya (virtual hold) diaktifkan |
+| RB-03 | Failover dan restore pangkalan data |
+| RB-04 | Peranti luar talian (kiosk, TV, pintu, edge) |
+| RB-05 | Kegagalan notifikasi dan isu gateway SMS |
+| RB-06 | Memutar kunci peranti, kunci JWT, kunci VAPID, kelayakan gateway |
+| RB-07 | Sapuan akhir hari tidak berjalan; lawatan dibiarkan terbuka |
+| RB-08 | Rollback ke iQMS bagi satu klinik ([12](12-migration-iqms.md)) |
+
+---
+*Keperluan diliputi: REQ-27 (luar talian), REQ-31 (kapasiti pertanyaan KPI), NFR-01..NFR-22 (definisi).*

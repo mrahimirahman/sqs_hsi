@@ -1,0 +1,40 @@
+# Build outputs
+target/
+dist/
+build/
+out/
+*.class
+*.jar
+*.war
+!backend/.mvn/wrapper/*.jar
+
+# Node
+node_modules/
+.angular/
+.nx/
+npm-debug.log*
+yarn-error.log*
+
+# IDE
+.idea/
+*.iml
+.vscode/
+!.vscode/extensions.json
+.project
+.classpath
+.settings/
+
+# Environment and secrets
+.env
+infra/.env
+*.pem
+*.p12
+*.jks
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local data
+infra/data/
+*.log

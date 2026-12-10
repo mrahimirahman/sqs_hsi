@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: notification-worker
+  profiles:
+    default: log
+  rabbitmq:
+    host: ${QMS_RABBIT_HOST:localhost}
+    port: ${QMS_RABBIT_PORT:5672}
+    username: ${QMS_RABBIT_USER:qms}
+    password: ${QMS_RABBIT_PASSWORD:qms}
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 8082
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+
+hqs:
+  facility: ${QMS_FACILITY:HSI}
+  timezone: Asia/Kuala_Lumpur
+  events:
+    exchange: qms.events
+    queue: notification-worker.qms-events
+  notifications:
+    sms-fallback-sec: 60
+    sms-max-chars: 160
+    reminder-hour: "09:00"

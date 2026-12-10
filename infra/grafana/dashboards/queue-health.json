@@ -1,0 +1,60 @@
+{
+  "title": "QMS · Queue health",
+  "uid": "hqs-queue-health",
+  "tags": ["hqs", "qms"],
+  "timezone": "Asia/Kuala_Lumpur",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Open SSE / HTTP requests per second",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 5 },
+      "targets": [{ "refId": "A", "expr": "sum(rate(http_server_requests_seconds_count{application=\"qms-core\"}[1m]))" }],
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 1 } }
+    },
+    {
+      "id": 2, "type": "stat", "title": "call-next p95 latency (NFR-02 ≤ 300 ms)",
+      "gridPos": { "x": 8, "y": 0, "w": 8, "h": 5 },
+      "targets": [{ "refId": "A", "expr": "histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{application=\"qms-core\", uri=~\"/api/v1/staff/service-points/.*/call-next\"}[5m])) by (le))" }],
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 3, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 0.3 }, { "color": "red", "value": 1 } ] } } }
+    },
+    {
+      "id": 3, "type": "stat", "title": "5xx responses (last 5 min)",
+      "gridPos": { "x": 16, "y": 0, "w": 8, "h": 5 },
+      "targets": [{ "refId": "A", "expr": "sum(increase(http_server_requests_seconds_count{application=\"qms-core\", status=~\"5..\"}[5m]))" }],
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } } }
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "Requests by endpoint",
+      "gridPos": { "x": 0, "y": 5, "w": 12, "h": 9 },
+      "targets": [{ "refId": "A", "expr": "sum by (uri) (rate(http_server_requests_seconds_count{application=\"qms-core\", uri=~\"/api/v1/.*\"}[1m]))", "legendFormat": "{{uri}}" }],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Latency p50 / p95 (staff commands)",
+      "gridPos": { "x": 12, "y": 5, "w": 12, "h": 9 },
+      "targets": [
+        { "refId": "A", "expr": "histogram_quantile(0.50, sum(rate(http_server_requests_seconds_bucket{application=\"qms-core\", uri=~\"/api/v1/staff/.*\"}[5m])) by (le))", "legendFormat": "p50" },
+        { "refId": "B", "expr": "histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{application=\"qms-core\", uri=~\"/api/v1/staff/.*\"}[5m])) by (le))", "legendFormat": "p95" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "JVM heap used",
+      "gridPos": { "x": 0, "y": 14, "w": 12, "h": 8 },
+      "targets": [{ "refId": "A", "expr": "sum by (application) (jvm_memory_used_bytes{area=\"heap\"})", "legendFormat": "{{application}}" }],
+      "fieldConfig": { "defaults": { "unit": "bytes" } }
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "RabbitMQ messages (published / consumed)",
+      "gridPos": { "x": 12, "y": 14, "w": 12, "h": 8 },
+      "targets": [
+        { "refId": "A", "expr": "sum by (application) (rate(rabbitmq_published_total[1m]))", "legendFormat": "published {{application}}" },
+        { "refId": "B", "expr": "sum by (application) (rate(rabbitmq_consumed_total[1m]))", "legendFormat": "consumed {{application}}" }
+      ]
+    }
+  ]
+}

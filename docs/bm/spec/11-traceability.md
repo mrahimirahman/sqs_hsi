@@ -1,0 +1,121 @@
+# 11 · Kebolehjejakan
+
+> Terjemahan versi Inggeris (master) bertarikh 6 Dis 2026. Jika terdapat perbezaan, versi Inggeris di `docs/spec` atau `docs/plan` diguna pakai.
+
+**Skop:** pertautan antara keperluan, seksyen spek, skrin, endpoint, event dan ujian penerimaan. Setiap id di sini ditakrifkan di tempat lain ([docs/README.md](../../README.md) menyenaraikan prefiksnya). Lajur *FR* diisi semasa penyelarasan dengan SRS ([source/README.md](../../source/README.md)); *Penghantaran* mengulangi tag daripada daftar untuk tujuan penapisan.
+
+## 1. Keperluan fungsian
+
+| REQ | FR | Spek | Skrin | Endpoint | Event / mesej | Ujian | Penghantaran |
+|---|---|---|---|---|---|---|---|
+| [REQ-01](00-overview.md) | | 01 §2.3, INV-1; 02 §8 | SCR-02, SCR-04 | API-P02, API-D02, API-S11 | EV-09 | T-04 | Skeleton |
+| [REQ-02](00-overview.md) | | 07 §3; 01 §3.3 | SCR-03, SCR-09 | API-P08, API-P09, API-P10 | — | — | Pilot |
+| [REQ-03](00-overview.md) | | 03 §5; 06 §2 | SCR-01, SCR-02 | API-D01, API-D02, API-D03 | — | T-04, T-09 | Skeleton (QR, MRN); Pilot (MyKad) |
+| [REQ-04](00-overview.md) | | 03 §5, §6 | SCR-12 | API-S11, API-S15, API-S16 | — | — | Pilot |
+| [REQ-05](00-overview.md) | | 03 §5; 08 §4; 02 §1 | SCR-10 | API-P01, API-P02, API-S14 | — | — | Pilot |
+| [REQ-06](00-overview.md) | | 01 §3.3 | SCR-09 | API-P08 | — | — | Pilot |
+| [REQ-07](00-overview.md) | | 02 §3, §7 | SCR-04 | API-P03, API-P04 | EV-09 | T-09 | Skeleton |
+| [REQ-08](00-overview.md) | | 02 §4, §5; 07 §3 | SCR-04 | API-P05 | EV-09 | T-07 | Skeleton (kedudukan); Pilot (notifikasi) |
+| [REQ-09](00-overview.md) | | 02 §6; 07 §3 | SCR-05, SCR-14, SCR-15 | API-P06 | EV-03, EV-08, EV-10 | T-10 | Skeleton (paparan); Pilot (push) |
+| [REQ-10](00-overview.md) | | 01 §5 | SCR-06 | API-P11 | EV-11 | — | Pilot |
+| [REQ-11](00-overview.md) | | 08 §4 | SCR-07 | API-P12, API-P13 | — | — | Pilot |
+| [REQ-12](00-overview.md) | | 06 §2 | SCR-08 | API-P14 | — | — | Kemudian |
+| [REQ-13](00-overview.md) | | 08 §3; 01 INV-7 | SCR-06 | semua `/public/**` | — | T-08 | Skeleton |
+| [REQ-14](00-overview.md) | | 07 §5; 09 NFR-15 | SCR-01, SCR-14 | `Accept-Language` | EV-08 | — | Pilot (BM, EN dalam skeleton) |
+| [REQ-15](00-overview.md) | | 03 §3 | SCR-19 | API-A03 | — | T-05 | Skeleton (DEPENDENCY, LAST) |
+| [REQ-16](00-overview.md) | | 03 §3.2; 01 INV-4; 05 §2 | SCR-13 | API-S17 | MSG-06 | T-12 | Skeleton |
+| [REQ-17](00-overview.md) | | 03 §3.3; 05 §2 | — | — | MSG-07, MSG-08 | — | Pilot (OQ-06) |
+| [REQ-18](00-overview.md) | | 02 §3, §8.5; 01 INV-6 | SCR-20, SCR-12 | API-A04, API-S10 | — | T-07 | Skeleton |
+| [REQ-19](00-overview.md) | | 02 §8; 01 INV-3 | SCR-02 | — | — | T-04 | Skeleton |
+| [REQ-20](00-overview.md) | | 02 §6; 01 §3.2 | SCR-11, SCR-05 | API-S04, API-S05, API-S06 | EV-07 | T-07 | Skeleton |
+| [REQ-21](00-overview.md) | | 06 §3; 04 §5.2 | SCR-11 | API-S01 hingga API-S09 | EV-01 hingga EV-07 | T-11 | Skeleton (staff-web); Pilot (Vaadin 7) |
+| [REQ-22](00-overview.md) | | 06 §3 | SCR-12 | API-S11 hingga API-S16 | — | — | Pilot |
+| [REQ-23](00-overview.md) | | 02 §2; 06 §3 | SCR-13 | API-S17, API-S03 | — | T-11, T-12 | Skeleton (peringkat, call); Pilot (penuh) |
+| [REQ-24](00-overview.md) | | 08 §2, §6 | — | API-S19, API-A15 | — | T-08 | Pilot (dev login dalam skeleton) |
+| [REQ-25](00-overview.md) | | 06 §4; 07 §2 | SCR-14 | API-D04, API-D05, API-D08 | EV-03, EV-08 | T-10 | Skeleton (visual); Pilot (audio) |
+| [REQ-26](00-overview.md) | | 06 §4 | SCR-15 | API-D06, API-D07 | EV-03 hingga EV-06 | T-10 | Skeleton |
+| [REQ-27](00-overview.md) | | 09 §3, NFR-08, NFR-09 | SCR-01, SCR-14 | API-D05, API-D09 | — | — | Pilot |
+| [REQ-28](00-overview.md) | | 03; 01 §2.1 | SCR-19 | API-A02, API-A03 | — | T-02 | Pilot (seed dalam skeleton) |
+| [REQ-29](00-overview.md) | | 07 §5 | SCR-20 | API-A05, API-A04 | — | — | Pilot |
+| [REQ-30](00-overview.md) | | 05 §10 | SCR-18 | API-A07, API-A08, API-A09 | — | T-14 | Pilot (API-A09 dalam skeleton) |
+| [REQ-31](00-overview.md) | | 01 §5; 09 | SCR-16 | API-A10, API-A11, API-A12 | — | T-14 | Skeleton (ringkasan); Pilot |
+| [REQ-32](00-overview.md) | | 06 §5 | SCR-17 | API-A13, API-A14 | — | — | Pilot |
+| [REQ-33](00-overview.md) | | 05 §2, §6 | SCR-18 | — | MSG-01 hingga MSG-08 | T-03 | Skeleton (mock); Pilot |
+| [REQ-34](00-overview.md) | | 05 §3; 01 INV-8 | SCR-18 | — | MSG-10 hingga MSG-13 | T-12 | Skeleton (mock); Pilot |
+| [REQ-35](00-overview.md) | | 08 §2 | SCR-11 | `/staff/**` | — | — | Pilot |
+| [REQ-36](00-overview.md) | | 07 §2, §4 | SCR-03, SCR-04 | API-P07 | — | T-13 | Pilot |
+| [REQ-37](00-overview.md) | | 08 §5; 01 INV-9 | SCR-10, SCR-14, SCR-15 | API-P12 | EV-03 | T-10 | Skeleton |
+| [REQ-38](00-overview.md) | | 02 §8; 01 §2 | SCR-01, SCR-02, SCR-12, SCR-14, SCR-19 | API-D01, API-D02, API-S11, API-A02..A04, API-A16..A19 | — | — | Pilot |
+| [REQ-39](00-overview.md) | | 13 §1–§5 | SCR-01, SCR-02, SCR-03 | API-D01, API-P01, HIS-01 | MSG-02 | — | Pilot |
+| [REQ-40](00-overview.md) | | 13 §5–§9 | SCR-02, SCR-03 | HIS-02 | MSG-07, MSG-08 | — | Pilot |
+| [REQ-41](00-overview.md) | | 13 §6; 02 §8 | SCR-02, SCR-03 | API-D02 | — | — | Pilot |
+| [REQ-42](00-overview.md) | | 13 §4; 10 EC-26..31 | SCR-11 | — | — | — | Pilot |
+
+## 2. Keperluan bukan fungsian dan migrasi
+
+| Kumpulan | Id | Ditakrifkan dalam | Disahkan oleh |
+|---|---|---|---|
+| Bukan fungsian | NFR-01 hingga NFR-22 | [09 §1](09-nfr-operations.md) | Lajur *Disahkan oleh* dalam jadual tersebut; load test dan chaos test dalam pelan ujian pilot |
+| Migrasi | MG-01 hingga MG-08 | [12 §2](12-migration-iqms.md) | Lajur *Penerimaan* dalam jadual tersebut; runbook [plan/03](../plan/03-migration-cutover.md) |
+
+## 3. Skrin kepada keperluan (indeks songsang)
+
+| Skrin | Keperluan |
+|---|---|
+| [SCR-01](06-screens.md), [SCR-02](06-screens.md) | REQ-01, REQ-03, REQ-07, REQ-14, REQ-19, REQ-27 |
+| [SCR-03](06-screens.md) | REQ-02, REQ-36 |
+| [SCR-04](06-screens.md) | REQ-07, REQ-08, REQ-36 |
+| [SCR-05](06-screens.md) | REQ-09, REQ-20 |
+| [SCR-06](06-screens.md) | REQ-10, REQ-13 |
+| [SCR-07](06-screens.md) | REQ-11 |
+| [SCR-08](06-screens.md) | REQ-12 |
+| [SCR-09](06-screens.md) | REQ-02, REQ-06 |
+| [SCR-10](06-screens.md) | REQ-05, REQ-37 |
+| [SCR-11](06-screens.md) | REQ-20, REQ-21, REQ-35 |
+| [SCR-12](06-screens.md) | REQ-04, REQ-18, REQ-22 |
+| [SCR-13](06-screens.md) | REQ-16, REQ-23 |
+| [SCR-14](06-screens.md) | REQ-09, REQ-14, REQ-25, REQ-27, REQ-37 |
+| [SCR-15](06-screens.md) | REQ-09, REQ-26, REQ-37 |
+| [SCR-16](06-screens.md) | REQ-31 |
+| [SCR-17](06-screens.md) | REQ-32 |
+| [SCR-18](06-screens.md) | REQ-30, REQ-33, REQ-34 |
+| [SCR-19](06-screens.md) | REQ-15, REQ-28 |
+| [SCR-20](06-screens.md) | REQ-18, REQ-29 |
+
+## 4. Keputusan kepada keperluan
+
+| ADR | Menyokong |
+|---|---|
+| ADR-0001 | REQ-33, REQ-36, NFR-19 |
+| ADR-0002 | REQ-35, NFR-17 |
+| ADR-0003 | REQ-21, REQ-22, REQ-23, REQ-35 |
+| ADR-0004 | REQ-33, REQ-34 |
+| ADR-0005 | REQ-07, REQ-25, REQ-34, REQ-36, NFR-07 |
+| ADR-0006 | REQ-07, REQ-18, NFR-02 |
+| ADR-0007 | REQ-07, REQ-25, REQ-26, NFR-03 |
+| ADR-0008 | REQ-11, REQ-13 |
+| ADR-0009 | REQ-24, REQ-35 |
+| ADR-0010 | REQ-01, REQ-34 |
+| ADR-0011 | REQ-18 |
+| ADR-0012 | REQ-01, REQ-19 |
+| ADR-0013 | REQ-03, REQ-07, REQ-25, REQ-26 |
+| ADR-0014 | REQ-37 |
+| ADR-0015 | NFR-01, NFR-07 |
+| ADR-0016 | proses dokumentasi |
+| ADR-0017 | REQ-17, REQ-33, REQ-34 (HIS dalaman, dicadangkan) |
+| ADR-0018 | REQ-18, REQ-19, REQ-38 |
+| ADR-0019 | REQ-34, REQ-39, REQ-40, REQ-41, REQ-42 (proposed) |
+
+## 5. Status penyelarasan
+
+| Langkah | Selesai |
+|---|---|
+| SRS dieksport ke `docs/source/` | ☐ |
+| Pemetaan REQ → FR diisi dalam §1 | ☐ |
+| Penomboran NFR diselaraskan | ☐ |
+| Perkataan MG disemak terhadap SRS §6 | ☐ |
+| Senarai mesej integrasi dibandingkan | ☐ |
+| ADR penyelarasan ditulis | ☐ |
+
+---
+*Keperluan diliputi: rujukan silang sahaja; tiada takrifan.*

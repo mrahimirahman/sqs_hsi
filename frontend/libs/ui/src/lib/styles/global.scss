@@ -1,0 +1,288 @@
+// Global styles shared by every HQS app. Each app's styles.scss does `@use '../../../libs/ui/src/lib/styles/global';`
+// The Inter font is loaded with a <link> in each app's index.html (a CSS @import after other rules would be ignored).
+
+@use './tokens';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--hqs-font);
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--hqs-text);
+  background: var(--hqs-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+// Cards, chips, notes, tiles
+
+.hqs-card {
+  background: var(--hqs-surface);
+  border: 1px solid var(--hqs-line);
+  border-radius: var(--hqs-radius-lg);
+  padding: 16px;
+  box-shadow: var(--hqs-shadow);
+}
+
+.hqs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--hqs-radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--hqs-teal-soft);
+  color: var(--hqs-teal-dark);
+
+  &--success {
+    background: var(--hqs-success-bg);
+    color: var(--hqs-success-text);
+  }
+
+  &--amber {
+    background: var(--hqs-amber-bg);
+    color: var(--hqs-amber-text);
+  }
+
+  &--neutral {
+    background: var(--hqs-bg);
+    color: var(--hqs-muted);
+    border: 1px solid var(--hqs-line);
+  }
+
+  &--danger {
+    background: var(--hqs-danger-bg);
+    color: var(--hqs-danger-text);
+  }
+}
+
+.hqs-note {
+  border-radius: var(--hqs-radius);
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.4;
+
+  &--warning {
+    background: var(--hqs-warning-bg);
+    border: 1px solid var(--hqs-warning-border);
+    color: var(--hqs-warning-text);
+  }
+
+  &--info {
+    background: var(--hqs-teal-soft);
+    border: 1px solid transparent;
+    color: var(--hqs-teal-dark);
+  }
+
+  &--danger {
+    background: var(--hqs-danger-bg);
+    border: 1px solid transparent;
+    color: var(--hqs-danger-text);
+  }
+}
+
+.hqs-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.hqs-tile {
+  background: var(--hqs-bg);
+  border: 1px solid var(--hqs-line);
+  border-radius: var(--hqs-radius);
+  padding: 12px 14px;
+
+  &__value {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+
+  &__label {
+    margin-top: 4px;
+    font-size: 13px;
+    color: var(--hqs-muted);
+  }
+}
+
+.hqs-muted {
+  color: var(--hqs-muted);
+}
+
+// Buttons
+
+.hqs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--hqs-btn-h);
+  min-width: var(--hqs-touch);
+  padding: 0 20px;
+  border-radius: var(--hqs-radius);
+  border: 1px solid transparent;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    transform 80ms ease;
+  -webkit-tap-highlight-color: transparent;
+
+  &:active {
+    transform: translateY(1px);
+  }
+
+  &:focus-visible {
+    outline: 3px solid rgba(15, 118, 110, 0.4);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+    transform: none;
+  }
+
+  &--primary {
+    background: var(--hqs-teal);
+    color: var(--hqs-on-dark);
+
+    &:hover:not(:disabled) {
+      background: var(--hqs-teal-dark);
+    }
+  }
+
+  &--secondary {
+    background: var(--hqs-surface);
+    color: var(--hqs-text);
+    border-color: var(--hqs-border-strong);
+
+    &:hover:not(:disabled) {
+      background: var(--hqs-bg);
+    }
+  }
+
+  &--amber {
+    background: var(--hqs-amber-bg);
+    color: var(--hqs-amber-text);
+  }
+
+  &--on-teal {
+    background: var(--hqs-surface);
+    color: var(--hqs-teal-dark);
+  }
+
+  &--lg {
+    min-height: var(--hqs-btn-h-lg);
+    font-size: 22px;
+    border-radius: var(--hqs-radius-lg);
+  }
+
+  &--block {
+    display: flex;
+    width: 100%;
+  }
+}
+
+// Language toggle (small pills on dark or light headers)
+
+.hqs-lang {
+  display: inline-flex;
+  border-radius: var(--hqs-radius-pill);
+  padding: 2px;
+  background: rgba(255, 255, 255, 0.14);
+
+  button {
+    min-width: var(--hqs-touch);
+    min-height: 36px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--hqs-radius-pill);
+    background: transparent;
+    color: var(--hqs-on-dark);
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+
+    &[aria-pressed='true'] {
+      background: var(--hqs-surface);
+      color: var(--hqs-navy);
+    }
+  }
+
+  &--light {
+    background: var(--hqs-bg);
+    border: 1px solid var(--hqs-line);
+
+    button {
+      color: var(--hqs-muted);
+
+      &[aria-pressed='true'] {
+        background: var(--hqs-navy);
+        color: var(--hqs-on-dark);
+      }
+    }
+  }
+}
+
+// Toast
+
+.hqs-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  max-width: min(92vw, 480px);
+  padding: 12px 18px;
+  border-radius: var(--hqs-radius);
+  background: var(--hqs-navy);
+  color: var(--hqs-on-dark);
+  font-size: 15px;
+  font-weight: 500;
+  box-shadow: var(--hqs-shadow);
+  z-index: 1000;
+}
+
+.hqs-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

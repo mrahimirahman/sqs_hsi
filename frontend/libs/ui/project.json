@@ -1,0 +1,12 @@
+{
+  "name": "ui",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/ui/src",
+  "prefix": "lib",
+  "projectType": "library",
+  "tags": [
+    "type:lib"
+  ],
+  "// targets": "to see all targets run: nx show project ui --web",
+  "targets": {}
+}

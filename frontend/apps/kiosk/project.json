@@ -1,0 +1,107 @@
+{
+  "name": "kiosk",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "app",
+  "sourceRoot": "apps/kiosk/src",
+  "tags": [
+    "type:app"
+  ],
+  "targets": {
+    "build": {
+      "executor": "@angular/build:application",
+      "outputs": [
+        "{options.outputPath}"
+      ],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/apps/kiosk",
+        "browser": "apps/kiosk/src/main.ts",
+        "tsConfig": "apps/kiosk/tsconfig.app.json",
+        "inlineStyleLanguage": "scss",
+        "assets": [
+          {
+            "glob": "**/*",
+            "input": "apps/kiosk/public"
+          }
+        ],
+        "styles": [
+          "apps/kiosk/src/styles.scss"
+        ],
+        "allowedCommonJsDependencies": [
+          "qrcode"
+        ]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "500kb",
+              "maximumError": "1mb"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kb",
+              "maximumError": "8kb"
+            }
+          ],
+          "outputHashing": "all",
+          "baseHref": "/kiosk/",
+          "fileReplacements": [
+            {
+              "replace": "apps/kiosk/src/environments/environment.ts",
+              "with": "apps/kiosk/src/environments/environment.prod.ts"
+            }
+          ]
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      }
+    },
+    "serve": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "executor": "@angular/build:dev-server",
+      "defaultConfiguration": "development",
+      "configurations": {
+        "production": {
+          "buildTarget": "kiosk:build:production"
+        },
+        "development": {
+          "buildTarget": "kiosk:build:development"
+        }
+      },
+      "options": {
+        "port": 4201,
+        "proxyConfig": "apps/kiosk/proxy.conf.mjs"
+      }
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "options": {
+        "watch": false
+      }
+    },
+    "serve-static": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "dependsOn": [
+        "build"
+      ],
+      "executor": "@nx/web:file-server",
+      "options": {
+        "buildTarget": "kiosk:build",
+        "staticFilePath": "dist/apps/kiosk/browser",
+        "spa": true
+      }
+    }
+  }
+}

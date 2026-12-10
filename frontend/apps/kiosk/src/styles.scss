@@ -1,0 +1,78 @@
+// Shared tokens and base styles of the QMS screens (libs/ui).
+@use '../../../libs/ui/src/lib/styles/global';
+
+html,
+body {
+  height: 100%;
+  overflow: hidden; // kiosk: no page scroll, no pull-to-refresh
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+body {
+  font-size: 18px;
+}
+
+// Simple print view: only the ticket block of the ticket screen is printed.
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+
+  .kiosk-shell > *:not(app-ticket-screen) {
+    display: none !important;
+  }
+
+  app-ticket-screen > *:not(.print-ticket) {
+    display: none !important;
+  }
+
+  .print-ticket {
+    display: block !important;
+    width: 72mm;
+    margin: 0 auto;
+    padding: 6mm 2mm;
+    text-align: center;
+    font-family: var(--hqs-font);
+    color: #000;
+  }
+
+  .print-ticket__hospital {
+    font-size: 12pt;
+    font-weight: 600;
+  }
+
+  .print-ticket__number {
+    font-size: 44pt;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 4mm 0;
+  }
+
+  .print-ticket__series {
+    font-size: 13pt;
+    font-weight: 700;
+    margin-bottom: 2mm;
+  }
+
+  .print-ticket__qr {
+    margin: 2mm 0;
+  }
+
+  .print-ticket__url {
+    font-size: 8pt;
+    word-break: break-all;
+    margin-bottom: 3mm;
+  }
+
+  .print-ticket__journey {
+    text-align: left;
+    font-size: 10pt;
+    padding-left: 6mm;
+    margin: 0;
+  }
+}

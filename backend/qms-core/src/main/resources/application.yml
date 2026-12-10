@@ -1,0 +1,101 @@
+spring:
+  application:
+    name: qms-core
+  profiles:
+    default: dev
+  datasource:
+    url: ${QMS_DB_URL:jdbc:postgresql://localhost:5432/qms}
+    username: ${QMS_DB_USER:qms}
+    password: ${QMS_DB_PASSWORD:qms}
+    hikari:
+      maximum-pool-size: 20
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${QMS_REDIS_HOST:localhost}
+      port: ${QMS_REDIS_PORT:6379}
+  rabbitmq:
+    host: ${QMS_RABBIT_HOST:localhost}
+    port: ${QMS_RABBIT_PORT:5672}
+    username: ${QMS_RABBIT_USER:qms}
+    password: ${QMS_RABBIT_PASSWORD:qms}
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+
+server:
+  port: 8080
+  compression:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+  metrics:
+    tags:
+      application: qms-core
+
+# QMS settings. Constants mirror docs/spec/02 §1, 07 §1 and 08 §1; facility defaults are seeded by Flyway.
+hqs:
+  facility: ${QMS_FACILITY:HSI}
+  timezone: Asia/Kuala_Lumpur
+  public-base-url: ${QMS_PUBLIC_BASE_URL:http://localhost:4200}
+  security:
+    jwt-secret: ${QMS_JWT_SECRET:dev-only-change-me-dev-only-change-me-dev-only}
+    staff-jwt-ttl: 8h
+    dev-login-enabled: false
+    device-keys:
+      # device id -> key, dev only; the pilot keeps keys hashed in the device registry (API-A06)
+      kiosk-1: ${QMS_DEVICE_KEY_KIOSK_1:dev-kiosk-1}
+      tv-1: ${QMS_DEVICE_KEY_TV_1:dev-tv-1}
+      door-1: ${QMS_DEVICE_KEY_DOOR_1:dev-door-1}
+  queue:
+    weight-standard: 1.0
+    weight-priority: 2.0
+    max-calls: 3
+    call-timeout-min: 3
+    five-left-threshold: 5
+    hold-on: 0.90
+    hold-off: 0.85
+    max-hold-min: 20
+    check-in-window-min: 60
+    estimate-alpha: 0.3
+    estimate-window: 20
+    projection-tick-sec: 30
+  events:
+    outbound-exchange: qms.events
+    inbound-exchange: his.events
+    inbound-queue: qms-core.his-events
+    sse-retention-hours: 24
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+hqs:
+  security:
+    dev-login-enabled: true
+logging:
+  level:
+    my.gov.moh.hqs: DEBUG

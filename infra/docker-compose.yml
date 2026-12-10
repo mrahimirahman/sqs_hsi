@@ -1,0 +1,165 @@
+# Local development and pilot infrastructure for the QMS (see docs/plan/04-environments-cicd.md).
+# Infrastructure services run by default. Application services are in the "apps" profile:
+#   docker compose up -d                 -> PostgreSQL, Redis, RabbitMQ, Prometheus, Grafana
+#   docker compose --profile apps up -d  -> also qms-core, his-adapter (mock), notification-worker, frontends
+name: hqs
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hqs-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-qms}
+      POSTGRES_USER: ${POSTGRES_USER:-qms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qms}
+      TZ: Asia/Kuala_Lumpur
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-qms} -d ${POSTGRES_DB:-qms}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    container_name: hqs-redis
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: hqs-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-qms}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-qms}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: hqs-prometheus
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    container_name: hqs-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  # ---- application services (profile "apps"; images built by the CI or `docker compose --profile apps build`) ----
+  qms-core:
+    profiles: ["apps"]
+    build:
+      context: ../backend
+      dockerfile: qms-core/Dockerfile
+    image: hqs/qms-core:${TAG:-dev}
+    container_name: hqs-qms-core
+    environment:
+      SPRING_PROFILES_ACTIVE: ${QMS_PROFILE:-dev}
+      QMS_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-qms}
+      QMS_DB_USER: ${POSTGRES_USER:-qms}
+      QMS_DB_PASSWORD: ${POSTGRES_PASSWORD:-qms}
+      QMS_REDIS_HOST: redis
+      QMS_RABBIT_HOST: rabbitmq
+      QMS_RABBIT_USER: ${RABBITMQ_USER:-qms}
+      QMS_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD:-qms}
+      QMS_JWT_SECRET: ${QMS_JWT_SECRET:-dev-only-change-me-dev-only-change-me-dev-only}
+      # tracker links (kiosk QR, SMS) point at the nginx frontend of this stack unless overridden
+      QMS_PUBLIC_BASE_URL: ${QMS_PUBLIC_BASE_URL:-http://localhost:${FRONTEND_PORT:-4200}}
+      TZ: Asia/Kuala_Lumpur
+    ports:
+      - "${QMS_CORE_PORT:-8080}:8080"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  his-adapter:
+    profiles: ["apps"]
+    build:
+      context: ../backend
+      dockerfile: his-adapter/Dockerfile
+    image: hqs/his-adapter:${TAG:-dev}
+    container_name: hqs-his-adapter
+    environment:
+      SPRING_PROFILES_ACTIVE: ${HIS_ADAPTER_PROFILE:-mock}
+      QMS_RABBIT_HOST: rabbitmq
+      QMS_RABBIT_USER: ${RABBITMQ_USER:-qms}
+      QMS_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD:-qms}
+      TZ: Asia/Kuala_Lumpur
+    ports:
+      - "${HIS_ADAPTER_PORT:-8081}:8081"
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+
+  notification-worker:
+    profiles: ["apps"]
+    build:
+      context: ../backend
+      dockerfile: notification-worker/Dockerfile
+    image: hqs/notification-worker:${TAG:-dev}
+    container_name: hqs-notification-worker
+    environment:
+      SPRING_PROFILES_ACTIVE: ${NOTIFICATION_PROFILE:-log}
+      QMS_RABBIT_HOST: rabbitmq
+      QMS_RABBIT_USER: ${RABBITMQ_USER:-qms}
+      QMS_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD:-qms}
+      TZ: Asia/Kuala_Lumpur
+    ports:
+      - "${NOTIFICATION_PORT:-8082}:8082"
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+
+  frontend:
+    profiles: ["apps"]
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    image: hqs/frontend:${TAG:-dev}
+    container_name: hqs-frontend
+    environment:
+      QMS_API_UPSTREAM: http://qms-core:8080
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    depends_on:
+      - qms-core
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  prometheus-data:
+  grafana-data:

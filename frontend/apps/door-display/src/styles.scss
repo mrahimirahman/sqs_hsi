@@ -1,0 +1,303 @@
+// Shared tokens and base styles of the QMS screens (libs/ui).
+@use '../../../libs/ui/src/lib/styles/global';
+
+// Room door display (SCR-15): a small panel, landscape (~1280×800) or portrait (~800×1280).
+// The whole panel changes colour with the room state: teal while a ticket is called ("Sila
+// masuk"), navy while in consultation, light when the room is free.
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: none;
+}
+
+.door-shell {
+  display: block;
+  height: 100vh;
+}
+
+.door {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  background: var(--hqs-bg);
+  color: var(--hqs-navy);
+  transition: background-color 300ms ease;
+
+  &[data-status='called'] {
+    background: var(--hqs-teal);
+    color: var(--hqs-on-dark);
+  }
+
+  &[data-status='serving'] {
+    background: var(--hqs-navy);
+    color: var(--hqs-on-dark);
+  }
+}
+
+// Header
+
+.door-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(14px, 2.5vh, 32px) clamp(16px, 3vw, 40px);
+  background: var(--hqs-navy);
+  color: var(--hqs-on-dark);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.door-header__label {
+  font-size: clamp(28px, 4.6vw, 64px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.door-header__station {
+  margin-top: 6px;
+  font-size: clamp(16px, 2vw, 28px);
+  font-weight: 500;
+  color: var(--hqs-on-dark-muted);
+}
+
+.door-header__staff {
+  margin-top: 10px;
+  font-size: clamp(15px, 1.8vw, 24px);
+  font-weight: 500;
+}
+
+.door-header__staff-en,
+.door-chip__en,
+.door-next__en {
+  font-weight: 500;
+  color: var(--hqs-on-dark-muted);
+}
+
+.door-header__right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.door-header__time {
+  font-size: clamp(28px, 4vw, 56px);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.door-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: var(--hqs-radius-pill);
+  background: rgba(255, 255, 255, 0.12);
+  font-size: clamp(13px, 1.5vw, 20px);
+  font-weight: 600;
+  white-space: nowrap;
+
+  &__dot {
+    width: 0.7em;
+    height: 0.7em;
+    border-radius: 999px;
+    background: #9ca3af;
+  }
+
+  &[data-state='live'] &__dot {
+    background: #34d399;
+    box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.25);
+  }
+
+  &[data-state='polling'],
+  &[data-state='stale'] {
+    background: rgba(251, 191, 36, 0.2);
+  }
+
+  &[data-state='polling'] &__dot,
+  &[data-state='stale'] &__dot {
+    background: #fbbf24;
+  }
+
+  &[data-state='closed'] &__dot {
+    background: #f87171;
+  }
+}
+
+// Main: the ticket and the status word
+
+.door-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2vh, 24px);
+  min-height: 0;
+  padding: clamp(16px, 3vh, 40px);
+  text-align: center;
+}
+
+.door-ticket {
+  padding: clamp(8px, 2vh, 24px) clamp(16px, 4vw, 48px);
+  border-radius: 28px;
+}
+
+.door-ticket--none {
+  opacity: 0.35;
+}
+
+.door-ticket--flash {
+  animation: door-flash 3s ease-out 1;
+}
+
+@keyframes door-flash {
+  0% {
+    transform: scale(1.06);
+    background: rgba(255, 255, 255, 0.28);
+  }
+  25% {
+    background: rgba(255, 255, 255, 0);
+  }
+  50% {
+    background: rgba(255, 255, 255, 0.22);
+  }
+  75% {
+    background: rgba(255, 255, 255, 0);
+  }
+  100% {
+    transform: none;
+    background: rgba(255, 255, 255, 0);
+  }
+}
+
+.door-status__primary {
+  font-size: clamp(32px, 6vw, 80px);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.door-status__secondary {
+  margin-top: 4px;
+  font-size: clamp(18px, 3vw, 40px);
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.door[data-status='free'] .door-status__primary {
+  color: var(--hqs-muted);
+}
+
+.door-message {
+  display: grid;
+  gap: 6px;
+  padding: 24px 32px;
+  border-radius: var(--hqs-radius-lg);
+  background: var(--hqs-surface);
+  border: 1px solid var(--hqs-line);
+  font-size: clamp(18px, 2.4vw, 28px);
+  font-weight: 600;
+  color: var(--hqs-navy);
+}
+
+.door-message__en {
+  font-weight: 500;
+  color: var(--hqs-muted);
+}
+
+// Footer: next tickets, waiting count, device id
+
+.door-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: clamp(12px, 2vh, 24px) clamp(16px, 3vw, 40px);
+  background: rgba(0, 0, 0, 0.14);
+  font-size: clamp(16px, 2vw, 28px);
+}
+
+.door[data-status='free'] .door-footer {
+  background: var(--hqs-surface);
+  border-top: 1px solid var(--hqs-line);
+}
+
+.door-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.door-next__label {
+  font-weight: 600;
+}
+
+.door-next__ticket {
+  padding: 4px 18px;
+  border-radius: var(--hqs-radius-pill);
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 1.2em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.door-next__ticket--none {
+  opacity: 0.6;
+}
+
+.door[data-status='free'] {
+  .door-next__ticket {
+    background: var(--hqs-teal-soft);
+    color: var(--hqs-teal-dark);
+  }
+
+  .door-next__en,
+  .door-header__staff-en {
+    color: var(--hqs-muted);
+  }
+}
+
+.door-waiting,
+.door-note {
+  font-weight: 600;
+}
+
+.door-footer__device {
+  width: 100%;
+  font-family: var(--hqs-font-mono);
+  font-size: 0.55em;
+  opacity: 0.5;
+}
+
+@media (orientation: portrait) {
+  .door-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .door-header__right {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .door-ticket--flash {
+    animation: none;
+  }
+
+  .door {
+    transition: none;
+  }
+}

@@ -1,0 +1,820 @@
+<title>Ujian Skeleton QMS HSI</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;600;700&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+/* Layout: one-column evidence report; header strip, verdict tiles, scope note, then one card per step with its screenshot. Palette follows the HSI proposal deck (teal, navy, amber). */
+:root {
+  --bg: #f6f8f8; --surface: #ffffff; --ink: #122230; --muted: #58697a; --line: #d9e2e4;
+  --teal: #0f766e; --teal-ink: #0b5b55; --navy: #0f2a3d; --amber: #b45309; --amber-bg: #fdf3e3;
+  --pass: #0f766e; --pass-bg: #e3f3f0; --fail: #b42318; --fail-bg: #fde8e6; --info: #1d4ed8; --info-bg: #e7eefc;
+  --display: 'Rubik', 'Segoe UI', system-ui, sans-serif; --body: 'Public Sans', 'Segoe UI', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e171d; --surface: #152129; --ink: #e6edf1; --muted: #9fb0bd; --line: #26353f;
+  --teal: #2dd4bf; --teal-ink: #5eead4; --navy: #0b1b26; --amber: #fbbf24; --amber-bg: #2b2210;
+  --pass: #2dd4bf; --pass-bg: #0f2f2c; --fail: #f87171; --fail-bg: #3a1513; --info: #93c5fd; --info-bg: #15233a; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e171d; --surface: #152129; --ink: #e6edf1; --muted: #9fb0bd; --line: #26353f;
+  --teal: #2dd4bf; --teal-ink: #5eead4; --navy: #0b1b26; --amber: #fbbf24; --amber-bg: #2b2210;
+  --pass: #2dd4bf; --pass-bg: #0f2f2c; --fail: #f87171; --fail-bg: #3a1513; --info: #93c5fd; --info-bg: #15233a; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--body); margin: 0; }
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 0 48px; padding-inline: 16px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
+.hdr { background: var(--navy); color: #fff; margin: 0 -16px; padding: 28px 16px 24px; }
+.hdr .in { max-width: 948px; margin: 0 auto; }
+.hdr .eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: 12px; opacity: .8; }
+.hdr h1 { font-size: 30px; margin-top: 6px; }
+.hdr p { margin: 10px 0 0; max-width: 70ch; opacity: .92; }
+.hdr .meta { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 14px; font-size: 13px; opacity: .85; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 20px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.tile .k { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.tile .v { display: block; font: 600 28px/1.1 var(--display); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.tile .s { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.tile--verdict .v { color: var(--pass); }
+section.note { margin-top: 22px; background: var(--amber-bg); border-left: 4px solid var(--amber); padding: 12px 16px; border-radius: 6px; }
+section.note h2 { font-size: 16px; }
+section.note p { margin: 6px 0 0; }
+.scope { margin-top: 26px; }
+.scope h2, .steps h2, .env h2 { font-size: 20px; margin-bottom: 10px; }
+.scope table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.scope th, .scope td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.scope th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.tbl { overflow-x: auto; }
+.steps { margin-top: 30px; display: grid; gap: 18px; }
+.step { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; break-inside: avoid; }
+.step--fail { border-color: var(--fail); }
+.step__head { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; }
+.step__n { font: 600 14px/1 var(--display); color: var(--teal-ink); background: var(--pass-bg); border-radius: 6px; padding: 7px 8px; font-variant-numeric: tabular-nums; }
+.step--fail .step__n { color: var(--fail); background: var(--fail-bg); }
+.step--info .step__n { color: var(--info); background: var(--info-bg); }
+.step__titles h3 { font-size: 17px; font-weight: 600; }
+.step__titles .en { margin: 2px 0 0; color: var(--muted); font-size: 13px; font-style: italic; }
+.chip { font: 600 12px/1 var(--display); border-radius: 999px; padding: 6px 10px; white-space: nowrap; }
+.chip small { font-weight: 400; opacity: .8; }
+.chip--pass { background: var(--pass-bg); color: var(--pass); }
+.chip--fail { background: var(--fail-bg); color: var(--fail); }
+.chip--info { background: var(--info-bg); color: var(--info); }
+.step__meta { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 12.5px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.shot { margin: 14px 0 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #0f2a3d10; }
+.shot img { display: block; width: 100%; max-width: 100%; height: auto; }
+.shot--phone { max-width: 340px; }
+.checks { margin: 12px 0 0; padding-left: 20px; font-size: 14px; }
+.checks li { margin: 3px 0; }
+.checks li::marker { color: var(--teal); }
+.error { background: var(--fail-bg); color: var(--fail); font-size: 12.5px; padding: 10px 12px; border-radius: 6px; overflow-x: auto; margin: 12px 0 0; white-space: pre-wrap; }
+.env { margin-top: 32px; }
+.env ul { margin: 0; padding-left: 20px; font-size: 14px; }
+.env code { font-size: 13px; }
+footer { margin-top: 30px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 12px; }
+@media (max-width: 600px) { .step__head { grid-template-columns: auto 1fr; } .chip { grid-column: 2; justify-self: start; } .hdr h1 { font-size: 24px; } }
+@media print {
+  body { background: #fff; font-size: 11.5px; }
+  .hdr { margin: 0; border-radius: 6px; }
+  .step { break-inside: avoid; page-break-inside: avoid; box-shadow: none; }
+  .steps { gap: 12px; }
+  .shot img { max-height: 560px; width: auto; max-width: 100%; margin: 0 auto; }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+<div class="wrap">
+  <header class="hdr"><div class="in">
+    <div class="eyebrow">Hospital Sultan Ismail · Sistem Pengurusan Giliran · Laporan ujian hujung ke hujung</div>
+    <h1>Walking skeleton: ujian di pelayar dengan HIS tiruan</h1>
+    <p>Setiap skrin pesakit, paparan dan staf dipandu secara automatik oleh Playwright (Chromium) terhadap timbunan Docker yang lengkap. Tiada sebarang pembangunan di pihak HIS atau HSI diperlukan: semua event HIS datang daripada <em>his-adapter</em> dalam profil tiruan, mengikut kontrak event yang sama yang akan digunakan oleh jadual outbox HIS.</p>
+    <div class="meta"><span>Tarikh: <b>6 Disember 2026</b></span><span>Mula 16:35:05 · tamat 16:35:33</span><span>Pelayar: Chromium (headless) · Playwright 1.65.2</span></div>
+  </div></header>
+
+  <div class="tiles">
+    <div class="tile tile--verdict"><span class="k">Keputusan</span><span class="v">LULUS</span><span class="s">Semua langkah yang disemak lulus</span></div>
+    <div class="tile"><span class="k">Langkah disemak</span><span class="v">37 / 37</span><span class="s">lulus (pass / checked)</span></div>
+    <div class="tile"><span class="k">Bukti tambahan</span><span class="v">4</span><span class="s">log, baris integrasi, KPI, Grafana</span></div>
+    <div class="tile"><span class="k">Aplikasi diuji</span><span class="v">6</span><span class="s">kiosk, penjejak, TV, pintu, konsol staf dan farmasi</span></div>
+  </div>
+
+  <section class="note">
+    <h2>Skop ujian ini</h2>
+    <p>Aliran demo pelan walking skeleton (docs/plan/01 §6): tiga pesakit daripada HIS tiruan mendaftar masuk di kiosk, dipanggil mengikut susunan berwajaran (pesakit keutamaan dahulu), preskripsi daripada HIS mencipta giliran farmasi secara automatik, dan setiap lawatan ditutup dengan rekod pautan ID Lawatan untuk HIS. Semakan visual bahasa Mandarin dan Tamil, pembaca MyKad, SMS dan notifikasi tolak berada di luar skop skeleton dan akan diuji dalam fasa pilot.</p>
+  </section>
+
+  <section class="scope">
+    <h2>Rumusan mengikut aplikasi</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Aplikasi</th><th>Langkah</th><th>Lulus</th><th>Gagal</th><th>Bukti</th></tr></thead>
+      <tbody><tr><td>HIS tiruan</td><td><a href="#langkah-1">01</a></td><td>1</td><td>0</td><td>0</td></tr><tr><td>Kiosk</td><td><a href="#langkah-2">02</a> <a href="#langkah-3">03</a> <a href="#langkah-4">04</a> <a href="#langkah-5">05</a> <a href="#langkah-6">06</a> <a href="#langkah-7">07</a> <a href="#langkah-8">08</a> <a href="#langkah-24">24</a> <a href="#langkah-25">25</a> <a href="#langkah-26">26</a></td><td>10</td><td>0</td><td>0</td></tr><tr><td>Penjejak pesakit</td><td><a href="#langkah-9">09</a> <a href="#langkah-18">18</a> <a href="#langkah-20">20</a> <a href="#langkah-23">23</a> <a href="#langkah-29">29</a> <a href="#langkah-34">34</a> <a href="#langkah-36">36</a></td><td>7</td><td>0</td><td>0</td></tr><tr><td>Paparan TV</td><td><a href="#langkah-10">10</a> <a href="#langkah-16">16</a> <a href="#langkah-22">22</a> <a href="#langkah-37">37</a></td><td>4</td><td>0</td><td>0</td></tr><tr><td>Paparan pintu</td><td><a href="#langkah-11">11</a> <a href="#langkah-17">17</a></td><td>2</td><td>0</td><td>0</td></tr><tr><td>Konsol staf</td><td><a href="#langkah-12">12</a> <a href="#langkah-13">13</a> <a href="#langkah-14">14</a> <a href="#langkah-15">15</a> <a href="#langkah-19">19</a> <a href="#langkah-21">21</a> <a href="#langkah-27">27</a> <a href="#langkah-28">28</a> <a href="#langkah-30">30</a></td><td>9</td><td>0</td><td>0</td></tr><tr><td>Konsol farmasi</td><td><a href="#langkah-31">31</a> <a href="#langkah-32">32</a> <a href="#langkah-33">33</a> <a href="#langkah-35">35</a></td><td>4</td><td>0</td><td>0</td></tr><tr><td>his-adapter (tiruan)</td><td><a href="#langkah-38">38</a></td><td>0</td><td>0</td><td>1</td></tr><tr><td>qms-core</td><td><a href="#langkah-39">39</a></td><td>0</td><td>0</td><td>1</td></tr><tr><td>notification-worker</td><td><a href="#langkah-40">40</a></td><td>0</td><td>0</td><td>1</td></tr><tr><td>Grafana</td><td><a href="#langkah-41">41</a></td><td>0</td><td>0</td><td>1</td></tr></tbody>
+    </table></div>
+  </section>
+
+  <section class="steps">
+    <h2>Langkah dan tangkapan skrin</h2>
+    
+  <article class="step step--pass" id="langkah-1">
+    <header class="step__head">
+      <span class="step__n">01</span>
+      <div class="step__titles">
+        <h3>HIS tiruan menerbitkan pesakit dan temujanji hari ini ke RabbitMQ</h3>
+        <p class="en">HIS mock publishes today&#39;s patients and appointments to RabbitMQ</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>HIS tiruan</span><span>16:35:06</span><span>1.5 s</span>
+    </div>
+    
+    <ul class="checks"><li>13 event diterbitkan ke exchange his.events (patient.upserted, appointment.upserted)</li><li>qms-core memproses event: HSI10255 mempunyai temujanji hari ini (idempoten pada control id)</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-2">
+    <header class="step__head">
+      <span class="step__n">02</span>
+      <div class="step__titles">
+        <h3>Kiosk: skrin selamat datang (768×1024)</h3>
+        <p class="en">Kiosk: welcome screen (768×1024)</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Kiosk</span><span>768×1024 px</span><span>16:35:07</span><span>309 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/02-kiosk-welcome.png" alt="Kiosk: welcome screen (768×1024)" loading="lazy"></figure>
+    <ul class="checks"><li>Pilihan bahasa BM / EN / 中文 / தமிழ், dua cara daftar masuk, nota &quot;Tiada temujanji hari ini? Sila ke kaunter 1–4&quot;</li><li>Dihidangkan oleh imej nginx frontend di /kiosk/; /api diproksi ke qms-core</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-3">
+    <header class="step__head">
+      <span class="step__n">03</span>
+      <div class="step__titles">
+        <h3>Kiosk: Nur Aina memasukkan MRN HSI10255</h3>
+        <p class="en">Kiosk: Nur Aina enters MRN HSI10255</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Kiosk</span><span>768×1024 px</span><span>16:35:08</span><span>65 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/03-kiosk-nur-identify.png" alt="Kiosk: Nur Aina enters MRN HSI10255" loading="lazy"></figure>
+    <ul class="checks"><li>Skrin &quot;Masukkan nombor pendaftaran (MRN)&quot; dipaparkan; MRN HSI10255 dimasukkan melalui papan kekunci skrin</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-4">
+    <header class="step__head">
+      <span class="step__n">04</span>
+      <div class="step__titles">
+        <h3>Kiosk: pengesahan identiti Nur Aina (nama disamarkan)</h3>
+        <p class="en">Kiosk: identity confirmation for Nur Aina (masked name)</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Kiosk</span><span>768×1024 px</span><span>16:35:08</span><span>150 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/04-kiosk-nur-result.png" alt="Kiosk: identity confirmation for Nur Aina (masked name)" loading="lazy"></figure>
+    <ul class="checks"><li>Nama dipaparkan bersamar (huruf pertama setiap perkataan), tiada nama penuh pada skrin</li><li>Temujanji hari ini disenaraikan daripada event HIS tiruan (SIU)</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-5">
+    <header class="step__head">
+      <span class="step__n">05</span>
+      <div class="step__titles">
+        <h3>Kiosk: tiket A0001 dikeluarkan untuk Nur Aina</h3>
+        <p class="en">Kiosk: ticket A0001 issued to Nur Aina</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Kiosk</span><span>768×1024 px</span><span>16:35:09</span><span>72 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/05-kiosk-nur-ticket.png" alt="Kiosk: ticket A0001 issued to Nur Aina" loading="lazy"></figure>
+    <ul class="checks"><li>Nombor giliran A0001 (awalan A) dipaparkan besar</li><li>Kod QR pautan penjejak dijana; perjalanan hari ini disenaraikan dengan petunjuk &quot;pergi sekarang&quot;</li><li>HTTP 201 daripada API-D02 dengan tracker_url http://localhost:4300/t/pt_1XNHTFOAak16HrpJbrEITRhrZUGkHG6d</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-6">
+    <header class="step__head">
+      <span class="step__n">06</span>
+      <div class="step__titles">
+        <h3>Kiosk: Ahmad Sabri (68 tahun) memasukkan MRN HSI10241</h3>
+        <p class="en">Kiosk: Ahmad Sabri (68 tahun) enters MRN HSI10241</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Kiosk</span><span>768×1024 px</span><span>16:35:09</span><span>89 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/06-kiosk-ahmad-identify.png" alt="Kiosk: Ahmad Sabri (68 tahun) enters MRN HSI10241" loading="lazy"></figure>
+    <ul class="checks"><li>Skrin &quot;Masukkan nombor pendaftaran (MRN)&quot; dipaparkan; MRN HSI10241 dimasukkan melalui papan kekunci skrin</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-7">
+    <header class="step__head">
+      <span class="step__n">07</span>
+      <div class="step__titles">
+        <h3>Kiosk: pengesahan identiti Ahmad Sabri (68 tahun) (nama disamarkan)</h3>
+        <p class="en">Kiosk: identity confirmation for Ahmad Sabri (68 tahun) (masked name)</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Kiosk</span><span>768×1024 px</span><span>16:35:09</span><span>103 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/07-kiosk-ahmad-result.png" alt="Kiosk: identity confirmation for Ahmad Sabri (68 tahun) (masked name)" loading="lazy"></figure>
+    <ul class="checks"><li>Nama dipaparkan bersamar (huruf pertama setiap perkataan), tiada nama penuh pada skrin</li><li>Temujanji hari ini disenaraikan daripada event HIS tiruan (SIU)</li><li>Kategori keutamaan &quot;Warga emas&quot; diterbitkan automatik daripada umur HIS (≥ 60), awalan P</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-8">
+    <header class="step__head">
+      <span class="step__n">08</span>
+      <div class="step__titles">
+        <h3>Kiosk: tiket P0001 dikeluarkan untuk Ahmad Sabri (68 tahun)</h3>
+        <p class="en">Kiosk: ticket P0001 issued to Ahmad Sabri (68 tahun)</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Kiosk</span><span>768×1024 px</span><span>16:35:09</span><span>81 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/08-kiosk-ahmad-ticket.png" alt="Kiosk: ticket P0001 issued to Ahmad Sabri (68 tahun)" loading="lazy"></figure>
+    <ul class="checks"><li>Nombor giliran P0001 (awalan P) dipaparkan besar</li><li>Kod QR pautan penjejak dijana; perjalanan hari ini disenaraikan dengan petunjuk &quot;pergi sekarang&quot;</li><li>HTTP 201 daripada API-D02 dengan tracker_url http://localhost:4300/t/pt_WZ69GqWhAuQ2myYUtRmxbWc8ImpJReEj</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-9">
+    <header class="step__head">
+      <span class="step__n">09</span>
+      <div class="step__titles">
+        <h3>Telefon Nur Aina: penjejak giliran, sedang menunggu (390 px)</h3>
+        <p class="en">Nur Aina&#39;s phone: queue tracker while waiting (390 px)</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Penjejak pesakit</span><span>390×844 px</span><span>16:35:09</span><span>354 ms</span>
+    </div>
+    <figure class="shot shot--phone"><img src="shots/09-tracker-nur-waiting.png" alt="Nur Aina&#39;s phone: queue tracker while waiting (390 px)" loading="lazy"></figure>
+    <ul class="checks"><li>Token pt_… daripada QR kiosk dibuka di /t/…; tiket A0001, stesen Klinik Ortopedik</li><li>Kedudukan &quot;di depan&quot; dan anggaran menunggu dipaparkan; strim SSE &quot;Langsung&quot;</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-10">
+    <header class="step__head">
+      <span class="step__n">10</span>
+      <div class="step__titles">
+        <h3>TV ruang menunggu (1920×1080): dua pesakit menunggu, belum ada panggilan</h3>
+        <p class="en">Waiting-area TV (1920×1080): two waiting, no call yet</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Paparan TV</span><span>1920×1080 px</span><span>16:35:10</span><span>316 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/10-tv-before-call.png" alt="Waiting-area TV (1920×1080): two waiting, no call yet" loading="lazy"></figure>
+    <ul class="checks"><li>Satu lajur setiap stesen yang dilayan peranti tv-1 (kunci peranti dev-tv-1 melalui X-Device-Key)</li><li>Tiada nama pesakit atau MRN pada paparan awam (REQ privasi, spec/08)</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-11">
+    <header class="step__head">
+      <span class="step__n">11</span>
+      <div class="step__titles">
+        <h3>Paparan pintu Bilik 3 (1280×800): kosong</h3>
+        <p class="en">Door display Room 3 (1280×800): free</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Paparan pintu</span><span>1280×800 px</span><span>16:35:10</span><span>260 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/11-door-free.png" alt="Door display Room 3 (1280×800): free" loading="lazy"></figure>
+    <ul class="checks"><li>Peranti door-1 terikat pada titik servis ORT-R3; status &quot;Kosong&quot; sebelum panggilan</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-12">
+    <header class="step__head">
+      <span class="step__n">12</span>
+      <div class="step__titles">
+        <h3>Konsol staf sementara: log masuk pembangunan (CAS dalam pilot)</h3>
+        <p class="en">Temporary staff console: dev login (CAS in the pilot)</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol staf</span><span>1440×900 px</span><span>16:35:10</span><span>303 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/12-staff-login.png" alt="Temporary staff console: dev login (CAS in the pilot)" loading="lazy"></figure>
+    <ul class="checks"><li>Borang: drsiti, peranan CLINIC, stesen CLN-ORT, lokasi bertugas ORT-R3 (API-S20)</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-13">
+    <header class="step__head">
+      <span class="step__n">13</span>
+      <div class="step__titles">
+        <h3>Konsol staf: JWT dev diterima, identiti dipaparkan</h3>
+        <p class="en">Staff console: dev JWT accepted, identity shown</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol staf</span><span>1440×900 px</span><span>16:35:11</span><span>317 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/13-staff-identity.png" alt="Staff console: dev JWT accepted, identity shown" loading="lazy"></figure>
+    <ul class="checks"><li>POST /auth/dev-login → access_token; GET /staff/me dengan Authorization dan X-Acting-User</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-14">
+    <header class="step__head">
+      <span class="step__n">14</span>
+      <div class="step__titles">
+        <h3>Panel panggilan Klinik Ortopedik · Bilik 3: dua pesakit menunggu</h3>
+        <p class="en">Call panel Orthopaedic clinic · Room 3: two patients waiting</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol staf</span><span>1440×900 px</span><span>16:35:11</span><span>279 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/14-staff-call-panel.png" alt="Call panel Orthopaedic clinic · Room 3: two patients waiting" loading="lazy"></figure>
+    <ul class="checks"><li>Grid rupa HIS: A0001 (Standard) dan P0001 (Keutamaan) dengan masa menunggu dan perjalanan</li><li>Kiraan: Menunggu 2; strim staf API-S02 &quot;Langsung&quot;</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-15">
+    <header class="step__head">
+      <span class="step__n">15</span>
+      <div class="step__titles">
+        <h3>Panggil seterusnya: P0001 (keutamaan) dipanggil dahulu walaupun A0001 mendaftar lebih awal</h3>
+        <p class="en">Call next: P0001 (priority) is called first although A0001 checked in earlier</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol staf</span><span>1440×900 px</span><span>16:35:13</span><span>271 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/15-staff-call-next-priority.png" alt="Call next: P0001 (priority) is called first although A0001 checked in earlier" loading="lazy"></figure>
+    <ul class="checks"><li>API-S03 memulangkan P0001 (ELDERLY); susunan berwajaran: 2.0 × tunggu P melebihi 1.0 × tunggu A</li><li>Kad &quot;Sedang dipanggil&quot; menunjukkan tiket, Panggilan 1/3, butang Panggil semula / Langkau / Tidak hadir / Selesai aktif</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-16">
+    <header class="step__head">
+      <span class="step__n">16</span>
+      <div class="step__titles">
+        <h3>TV: &quot;Sila ke&quot; P0001 → Bilik 3 dalam masa 2 saat</h3>
+        <p class="en">TV: now calling P0001 → Room 3 within 2 s</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Paparan TV</span><span>1920×1080 px</span><span>16:35:13</span><span>154 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/16-tv-now-calling.png" alt="TV: now calling P0001 → Room 3 within 2 s" loading="lazy"></figure>
+    <ul class="checks"><li>Event entry.called tiba melalui strim SSE peranti (API-D04) tanpa muat semula</li><li>Nombor berkelip 3 saat; ticker &quot;Sila ke&quot; di bahagian bawah</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-17">
+    <header class="step__head">
+      <span class="step__n">17</span>
+      <div class="step__titles">
+        <h3>Pintu Bilik 3: &quot;Sila masuk&quot; P0001</h3>
+        <p class="en">Door Room 3: &quot;Please enter&quot; P0001</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Paparan pintu</span><span>1280×800 px</span><span>16:35:14</span><span>111 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/17-door-enter.png" alt="Door Room 3: &quot;Please enter&quot; P0001" loading="lazy"></figure>
+    <ul class="checks"><li>Panel bertukar warna mengikut status; strim API-D06 bagi titik servis ORT-R3</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-18">
+    <header class="step__head">
+      <span class="step__n">18</span>
+      <div class="step__titles">
+        <h3>Telefon Ahmad: &quot;Giliran anda sekarang&quot;, sila ke Bilik 3</h3>
+        <p class="en">Ahmad&#39;s phone: &quot;Your turn now&quot;, go to Room 3</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Penjejak pesakit</span><span>390×844 px</span><span>16:35:14</span><span>387 ms</span>
+    </div>
+    <figure class="shot shot--phone"><img src="shots/18-tracker-ahmad-called.png" alt="Ahmad&#39;s phone: &quot;Your turn now&quot;, go to Room 3" loading="lazy"></figure>
+    <ul class="checks"><li>Skrin penuh warna teal dengan nombor 88 px; butang &quot;Saya dalam perjalanan&quot;</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-19">
+    <header class="step__head">
+      <span class="step__n">19</span>
+      <div class="step__titles">
+        <h3>Selesai P0001, kemudian Panggil seterusnya → A0001</h3>
+        <p class="en">Done P0001, then Call next → A0001</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol staf</span><span>1440×900 px</span><span>16:35:14</span><span>621 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/19-staff-done-and-next.png" alt="Done P0001, then Call next → A0001" loading="lazy"></figure>
+    <ul class="checks"><li>API-S08 serve-complete merekod SERVE_START tersirat dan SERVE_END; A0001 dipanggil seterusnya</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-20">
+    <header class="step__head">
+      <span class="step__n">20</span>
+      <div class="step__titles">
+        <h3>Telefon Nur Aina: giliran anda sekarang (A0001)</h3>
+        <p class="en">Nur Aina&#39;s phone: your turn now (A0001)</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Penjejak pesakit</span><span>390×844 px</span><span>16:35:15</span><span>267 ms</span>
+    </div>
+    <figure class="shot shot--phone"><img src="shots/20-tracker-nur-called.png" alt="Nur Aina&#39;s phone: your turn now (A0001)" loading="lazy"></figure>
+    <ul class="checks"><li>Penjejak bertukar daripada menunggu kepada dipanggil melalui event tracker.called</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-21">
+    <header class="step__head">
+      <span class="step__n">21</span>
+      <div class="step__titles">
+        <h3>Selesai A0001: kedua-dua konsultasi tamat</h3>
+        <p class="en">Done A0001: both consultations complete</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol staf</span><span>1440×900 px</span><span>16:35:15</span><span>388 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/21-staff-done-nur.png" alt="Done A0001: both consultations complete" loading="lazy"></figure>
+    <ul class="checks"><li>Grid kosong; kiraan Selesai 2; lawatan tanpa langkah lain ditandakan COMPLETED</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-22">
+    <header class="step__head">
+      <span class="step__n">22</span>
+      <div class="step__titles">
+        <h3>TV: senarai &quot;Baru dipanggil&quot; menunjukkan dua nombor terakhir</h3>
+        <p class="en">TV: &quot;Recently called&quot; lists the last two numbers</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Paparan TV</span><span>1920×1080 px</span><span>16:35:15</span><span>225 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/22-tv-recent.png" alt="TV: &quot;Recently called&quot; lists the last two numbers" loading="lazy"></figure>
+    <ul class="checks"><li>Maksimum tiga nombor terkini setiap stesen, terbaru di atas</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-23">
+    <header class="step__head">
+      <span class="step__n">23</span>
+      <div class="step__titles">
+        <h3>Telefon Ahmad: &quot;Lawatan selesai&quot; dengan ringkasan masa</h3>
+        <p class="en">Ahmad&#39;s phone: &quot;Visit complete&quot; with the time summary</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Penjejak pesakit</span><span>390×844 px</span><span>16:35:16</span><span>315 ms</span>
+    </div>
+    <figure class="shot shot--phone"><img src="shots/23-tracker-ahmad-done.png" alt="Ahmad&#39;s phone: &quot;Visit complete&quot; with the time summary" loading="lazy"></figure>
+    <ul class="checks"><li>Ringkasan setiap stesen, jumlah minit, penilaian 1–5, nota &quot;Link ini tamat 11:59 malam&quot;</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-24">
+    <header class="step__head">
+      <span class="step__n">24</span>
+      <div class="step__titles">
+        <h3>Kiosk: Khairul Anuar memasukkan MRN HSI10266</h3>
+        <p class="en">Kiosk: Khairul Anuar enters MRN HSI10266</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Kiosk</span><span>768×1024 px</span><span>16:35:16</span><span>90 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/24-kiosk-khairul-identify.png" alt="Kiosk: Khairul Anuar enters MRN HSI10266" loading="lazy"></figure>
+    <ul class="checks"><li>Skrin &quot;Masukkan nombor pendaftaran (MRN)&quot; dipaparkan; MRN HSI10266 dimasukkan melalui papan kekunci skrin</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-25">
+    <header class="step__head">
+      <span class="step__n">25</span>
+      <div class="step__titles">
+        <h3>Kiosk: pengesahan identiti Khairul Anuar (nama disamarkan)</h3>
+        <p class="en">Kiosk: identity confirmation for Khairul Anuar (masked name)</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Kiosk</span><span>768×1024 px</span><span>16:35:16</span><span>132 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/25-kiosk-khairul-result.png" alt="Kiosk: identity confirmation for Khairul Anuar (masked name)" loading="lazy"></figure>
+    <ul class="checks"><li>Nama dipaparkan bersamar (huruf pertama setiap perkataan), tiada nama penuh pada skrin</li><li>Temujanji hari ini disenaraikan daripada event HIS tiruan (SIU)</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-26">
+    <header class="step__head">
+      <span class="step__n">26</span>
+      <div class="step__titles">
+        <h3>Kiosk: tiket A0002 dikeluarkan untuk Khairul Anuar</h3>
+        <p class="en">Kiosk: ticket A0002 issued to Khairul Anuar</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Kiosk</span><span>768×1024 px</span><span>16:35:17</span><span>159 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/26-kiosk-khairul-ticket.png" alt="Kiosk: ticket A0002 issued to Khairul Anuar" loading="lazy"></figure>
+    <ul class="checks"><li>Nombor giliran A0002 (awalan A) dipaparkan besar</li><li>Kod QR pautan penjejak dijana; perjalanan hari ini disenaraikan dengan petunjuk &quot;pergi sekarang&quot;</li><li>HTTP 201 daripada API-D02 dengan tracker_url http://localhost:4300/t/pt_4Qb-RHucbDBqgdfgSceaxQ_3RO1lUosb</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-27">
+    <header class="step__head">
+      <span class="step__n">27</span>
+      <div class="step__titles">
+        <h3>Bilik 3 memanggil A0002; HIS tiruan menghantar preskripsi (RDE) semasa konsultasi</h3>
+        <p class="en">Room 3 calls A0002; the HIS mock sends a prescription (RDE) during the consultation</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol staf</span><span>1440×900 px</span><span>16:35:17</span><span>1.4 s</span>
+    </div>
+    <figure class="shot "><img src="shots/27-staff-call-khairul.png" alt="Room 3 calls A0002; the HIS mock sends a prescription (RDE) during the consultation" loading="lazy"></figure>
+    <ul class="checks"><li>MSG-06 prescription.issued → langkah PHARMACY ditambah selepas CLINIC; entri farmasi dicipta dalam peringkat SARINGAN</li><li>Perjalanan A0002 melalui API-P03: Klinik Ortopedik (ACTIVE) → Farmasi pesakit luar (PLANNED)</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-28">
+    <header class="step__head">
+      <span class="step__n">28</span>
+      <div class="step__titles">
+        <h3>Selesai A0002 di klinik → langkah farmasi aktif</h3>
+        <p class="en">Done A0002 at the clinic → pharmacy step active</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol staf</span><span>1440×900 px</span><span>16:35:18</span><span>404 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/28-staff-done-khairul.png" alt="Done A0002 at the clinic → pharmacy step active" loading="lazy"></figure>
+    <ul class="checks"><li>Enjin perjalanan mengaktifkan langkah farmasi; nombor giliran kekal sama (skop tiket FACILITY)</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-29">
+    <header class="step__head">
+      <span class="step__n">29</span>
+      <div class="step__titles">
+        <h3>Telefon Khairul: &quot;Ubat anda sedang disediakan&quot;</h3>
+        <p class="en">Khairul&#39;s phone: &quot;Your medicine is being prepared&quot;</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Penjejak pesakit</span><span>390×844 px</span><span>16:35:19</span><span>225 ms</span>
+    </div>
+    <figure class="shot shot--phone"><img src="shots/29-tracker-khairul-pharmacy.png" alt="Khairul&#39;s phone: &quot;Your medicine is being prepared&quot;" loading="lazy"></figure>
+    <ul class="checks"><li>Peringkat SARINGAN / PENYEDIAAN dipaparkan sebagai mesej mesra pesakit; tiada kedudukan sehingga SEDIA</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-30">
+    <header class="step__head">
+      <span class="step__n">30</span>
+      <div class="step__titles">
+        <h3>Ahli farmasi ph1 log masuk (peranan PHARMACY, stesen PHM-OP, Kaunter 2)</h3>
+        <p class="en">Pharmacist ph1 logs in (role PHARMACY, station PHM-OP, Counter 2)</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol staf</span><span>1440×900 px</span><span>16:35:19</span><span>518 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/30-staff-pharmacy-login.png" alt="Pharmacist ph1 logs in (role PHARMACY, station PHM-OP, Counter 2)" loading="lazy"></figure>
+    <ul class="checks"><li>Peranan dan stesen menentukan hak operasi: PHARMACY boleh memanggil ke kaunter PHM-C1..C4 sahaja</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-31">
+    <header class="step__head">
+      <span class="step__n">31</span>
+      <div class="step__titles">
+        <h3>Konsol farmasi: A0002 dalam lajur Saringan, belum layak dipanggil</h3>
+        <p class="en">Pharmacy console: A0002 in the Screening column, not yet callable</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol farmasi</span><span>1440×900 px</span><span>16:35:19</span><span>305 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/31-pharmacy-screening.png" alt="Pharmacy console: A0002 in the Screening column, not yet callable" loading="lazy"></figure>
+    <ul class="checks"><li>Lajur Saringan → Penyediaan → Sedia → Dipanggil / dilayan → Didispens (SCR-13)</li><li>&quot;Panggil seterusnya&quot; ditekan semasa SARINGAN: pelayan menjawab 204 dan konsol memaparkan &quot;Tiada pesakit menunggu&quot;; hanya preskripsi SEDIA layak (REQ-16)</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-32">
+    <header class="step__head">
+      <span class="step__n">32</span>
+      <div class="step__titles">
+        <h3>A0002: Mula sediakan → Tanda sedia; kini layak dipanggil</h3>
+        <p class="en">A0002: Start preparing → Mark ready; now callable</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol farmasi</span><span>1440×900 px</span><span>16:35:20</span><span>482 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/32-pharmacy-ready.png" alt="A0002: Start preparing → Mark ready; now callable" loading="lazy"></figure>
+    <ul class="checks"><li>API-S17 menukar peringkat SCREENING → PREPARATION → READY; kad berpindah lajur melalui event pharmacy.stage_changed</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-33">
+    <header class="step__head">
+      <span class="step__n">33</span>
+      <div class="step__titles">
+        <h3>Kaunter 2 memanggil A0002</h3>
+        <p class="en">Counter 2 calls A0002</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol farmasi</span><span>1440×900 px</span><span>16:35:20</span><span>192 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/33-pharmacy-call-counter.png" alt="Counter 2 calls A0002" loading="lazy"></figure>
+    <ul class="checks"><li>API-S03 pada PHM-C2 memulangkan A0002; butang &quot;Mula dispens&quot; dan &quot;Selesai dispens&quot; aktif</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-34">
+    <header class="step__head">
+      <span class="step__n">34</span>
+      <div class="step__titles">
+        <h3>Telefon Khairul: giliran anda, sila ke Kaunter 2 · Farmasi Pesakit Luar</h3>
+        <p class="en">Khairul&#39;s phone: your turn, go to Counter 2 · Outpatient pharmacy</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Penjejak pesakit</span><span>390×844 px</span><span>16:35:20</span><span>115 ms</span>
+    </div>
+    <figure class="shot shot--phone"><img src="shots/34-tracker-khairul-called.png" alt="Khairul&#39;s phone: your turn, go to Counter 2 · Outpatient pharmacy" loading="lazy"></figure>
+    <ul class="checks"><li>Event tracker.called dengan titik servis Kaunter 2</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-35">
+    <header class="step__head">
+      <span class="step__n">35</span>
+      <div class="step__titles">
+        <h3>Mula dispens → Selesai dispens: A0002 didispens, lawatan tamat</h3>
+        <p class="en">Start dispensing → Finish dispensing: A0002 dispensed, visit complete</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Konsol farmasi</span><span>1440×900 px</span><span>16:35:21</span><span>388 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/35-pharmacy-dispensed.png" alt="Start dispensing → Finish dispensing: A0002 dispensed, visit complete" loading="lazy"></figure>
+    <ul class="checks"><li>Serve-start eksplisit di farmasi (tiada serve-start tersirat); peringkat DISPENSED; qms.visit.completed diterbitkan</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-36">
+    <header class="step__head">
+      <span class="step__n">36</span>
+      <div class="step__titles">
+        <h3>Telefon Khairul: &quot;Lawatan selesai&quot; (klinik + farmasi)</h3>
+        <p class="en">Khairul&#39;s phone: &quot;Visit complete&quot; (clinic + pharmacy)</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Penjejak pesakit</span><span>390×844 px</span><span>16:35:21</span><span>80 ms</span>
+    </div>
+    <figure class="shot shot--phone"><img src="shots/36-tracker-khairul-done.png" alt="Khairul&#39;s phone: &quot;Visit complete&quot; (clinic + pharmacy)" loading="lazy"></figure>
+    <ul class="checks"><li>Dua langkah selesai dalam ringkasan; pautan tamat pada 23:59</li></ul>
+    
+  </article>
+
+  <article class="step step--pass" id="langkah-37">
+    <header class="step__head">
+      <span class="step__n">37</span>
+      <div class="step__titles">
+        <h3>Ketahanan: strim SSE disekat → TV bertukar ke &quot;Mod terhad&quot; (polling) dan masih memaparkan data</h3>
+        <p class="en">Resilience: SSE stream blocked → TV switches to &quot;Limited mode&quot; (polling) and still shows data</p>
+      </div>
+      <span class="chip chip--pass">Lulus <small>Pass</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Paparan TV</span><span>1920×1080 px</span><span>16:35:21</span><span>293 ms</span>
+    </div>
+    <figure class="shot "><img src="shots/37-tv-polling-fallback.png" alt="Resilience: SSE stream blocked → TV switches to &quot;Limited mode&quot; (polling) and still shows data" loading="lazy"></figure>
+    <ul class="checks"><li>Sandaran polling snapshot setiap 3 saat apabila strim gagal (ujian penerimaan T-10)</li></ul>
+    
+  </article>
+
+  <article class="step step--info" id="langkah-38">
+    <header class="step__head">
+      <span class="step__n">38</span>
+      <div class="step__titles">
+        <h3>Baris qms_visit_link yang akan ditulis ke HIS: ID Lawatan, tiket, cap masa</h3>
+        <p class="en">qms_visit_link rows that would be written to the HIS: visit id, ticket, timestamps</p>
+      </div>
+      <span class="chip chip--info">Bukti <small>Evidence</small></span>
+    </header>
+    <div class="step__meta">
+      <span>his-adapter (tiruan)</span><span>16:35:21</span><span>17 ms</span>
+    </div>
+    
+    <ul class="checks"><li>84 baris direkod (84 dengan qms_visit_id); jenis: qms.visit.checked_in, qms.visit.step_completed, qms.visit.completed</li><li>qms.visit.step_completed · tiket A0001 · stesen CLN-ORT · lawatan a4f9e1cc…</li><li>qms.visit.completed · tiket A0001 · stesen — · lawatan a4f9e1cc…</li><li>qms.visit.checked_in · tiket A0002 · stesen — · lawatan eefc7d1e…</li><li>qms.visit.step_completed · tiket A0002 · stesen CLN-ORT · lawatan eefc7d1e…</li><li>qms.visit.step_completed · tiket A0002 · stesen PHM-OP · lawatan eefc7d1e…</li><li>qms.visit.completed · tiket A0002 · stesen — · lawatan eefc7d1e…</li></ul>
+    
+  </article>
+
+  <article class="step step--info" id="langkah-39">
+    <header class="step__head">
+      <span class="step__n">39</span>
+      <div class="step__titles">
+        <h3>Ringkasan KPI hari ini (API-A10) dengan JWT ADMIN</h3>
+        <p class="en">Today&#39;s KPI summary (API-A10) with an ADMIN JWT</p>
+      </div>
+      <span class="chip chip--info">Bukti <small>Evidence</small></span>
+    </header>
+    <div class="step__meta">
+      <span>qms-core</span><span>16:35:21</span><span>113 ms</span>
+    </div>
+    
+    <ul class="checks"><li>checked_in 3 · in_hospital 0 · done 3 · door_to_doctor_median_min 0 · pharmacy_tat_median_min 0</li><li>Orthopaedic clinic: menunggu 0, median 0 min, P90 0 min</li><li>Outpatient pharmacy: menunggu 0, median 0 min, P90 0 min</li></ul>
+    
+  </article>
+
+  <article class="step step--info" id="langkah-40">
+    <header class="step__head">
+      <span class="step__n">40</span>
+      <div class="step__titles">
+        <h3>Log notifikasi: satu baris setiap panggilan, ID lawatan sahaja (tiada PII)</h3>
+        <p class="en">Notification log: one line per call, visit id only (no PII)</p>
+      </div>
+      <span class="chip chip--info">Bukti <small>Evidence</small></span>
+    </header>
+    <div class="step__meta">
+      <span>notification-worker</span><span>16:35:22</span><span>205 ms</span>
+    </div>
+    
+    <ul class="checks"><li>64 baris &quot;notify&quot; dalam log bekas hqs-notification-worker</li><li>notify kind=CALLED visit=6daad8e0-8cac-4190-8410-0305e25c003e ticket=A0001 channel=LOG service_point=Room 3</li><li>notify kind=VISIT_DONE visit=a4f9e1cc-ea3b-4e0f-9d9a-226a2dec6207 ticket=A0001 channel=LOG </li><li>notify kind=CALLED visit=adb5878c-88ae-4617-a3f9-8e935b81686d ticket=A0002 channel=LOG service_point=Room 3</li><li>notify kind=CALLED visit=7416db01-cfe4-4152-9cd8-e8e6135d1661 ticket=A0002 channel=LOG service_point=Counter 2</li><li>notify kind=VISIT_DONE visit=eefc7d1e-6255-4957-9d81-800d6b121175 ticket=A0002 channel=LOG </li></ul>
+    
+  </article>
+
+  <article class="step step--info" id="langkah-41">
+    <header class="step__head">
+      <span class="step__n">41</span>
+      <div class="step__titles">
+        <h3>Grafana: papan pemuka &quot;QMS · Queue health&quot; dibekalkan automatik</h3>
+        <p class="en">Grafana: provisioned &quot;QMS · Queue health&quot; dashboard</p>
+      </div>
+      <span class="chip chip--info">Bukti <small>Evidence</small></span>
+    </header>
+    <div class="step__meta">
+      <span>Grafana</span><span>1600×900 px</span><span>16:35:22</span><span>10.2 s</span>
+    </div>
+    <figure class="shot "><img src="shots/41-grafana-dashboard.png" alt="Grafana: provisioned &quot;QMS · Queue health&quot; dashboard" loading="lazy"></figure>
+    <ul class="checks"><li>Prometheus mengutip qms-core, his-adapter dan notification-worker dalam rangkaian Compose</li></ul>
+    
+  </article>
+  </section>
+
+  <section class="env">
+    <h2>Persekitaran</h2>
+    <ul>
+      <li>Frontend (imej nginx): <code>http://localhost:4300</code> · qms-core: <code>http://localhost:8090/api/v1</code> · his-adapter (tiruan): <code>http://localhost:8091</code></li>
+      <li>Timbunan Docker Compose dengan profil <code>apps</code>: tidak direkod</li>
+      <li>Kunci peranti dev: dev-kiosk-1, dev-tv-1, dev-door-1; log masuk dev: drsiti (CLINIC), ph1 (PHARMACY), admin1 (ADMIN)</li>
+      <li>Skrip: <code>e2e/tests/walking-skeleton.spec.ts</code>; laporan dijana oleh <code>e2e/build-report.mjs</code></li>
+    </ul>
+  </section>
+
+  <footer>Dijana secara automatik daripada hasil Playwright pada 6 Disember 2026, 16:35:33 (Asia/Kuala_Lumpur). Nama pesakit dalam tangkapan skrin ialah data ujian daripada HIS tiruan dan sentiasa disamarkan pada skrin pesakit dan awam.</footer>
+</div>

@@ -1,0 +1,29 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Spring Boot services expose Prometheus metrics at /actuator/prometheus.
+  # When the apps run on the host (mvn spring-boot:run), host.docker.internal reaches them;
+  # when they run in the "apps" profile, the service names resolve.
+  - job_name: qms-core
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:8080", "qms-core:8080"]
+        labels: { service: qms-core }
+
+  - job_name: his-adapter
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:8081", "his-adapter:8081"]
+        labels: { service: his-adapter }
+
+  - job_name: notification-worker
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:8082", "notification-worker:8082"]
+        labels: { service: notification-worker }

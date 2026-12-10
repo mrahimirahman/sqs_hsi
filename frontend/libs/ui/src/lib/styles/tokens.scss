@@ -1,0 +1,51 @@
+// Design tokens of the HQS queue screens (approved prototypes). Consumed as CSS custom properties
+// so apps and components can use them without SCSS imports. Keep this file free of selectors
+// other than :root.
+
+:root {
+  // Brand
+  --hqs-teal: #0f766e;
+  --hqs-teal-dark: #0f5f58;
+  --hqs-teal-soft: #ddf1ee;
+  --hqs-navy: #0f2a3d;
+
+  // Surfaces and text
+  --hqs-bg: #f7f8fa;
+  --hqs-surface: #ffffff;
+  --hqs-text: #111827;
+  --hqs-muted: #4b5563;
+  --hqs-line: #e3e6ea;
+  --hqs-border-strong: #c7cdd4;
+  --hqs-on-dark: #ffffff;
+  --hqs-on-dark-muted: rgba(255, 255, 255, 0.72);
+
+  // Feedback
+  --hqs-warning-bg: #fff7e8;
+  --hqs-warning-border: #f3d9a4;
+  --hqs-warning-text: #6b4a07;
+  --hqs-success-bg: #ddf1ee;
+  --hqs-success-text: #0f5f58;
+  --hqs-amber-bg: #fdebd2;
+  --hqs-amber-text: #7a3e00;
+  --hqs-danger-bg: #fdecec;
+  --hqs-danger-text: #8a1c1c;
+
+  // Shape
+  --hqs-radius: 12px;
+  --hqs-radius-lg: 16px;
+  --hqs-radius-pill: 999px;
+  --hqs-shadow: 0 1px 2px rgba(15, 42, 61, 0.06), 0 4px 16px rgba(15, 42, 61, 0.06);
+
+  // Type
+  --hqs-font:
+    'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --hqs-font-mono:
+    ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  // Sizing
+  --hqs-touch: 44px;
+  --hqs-btn-h: 48px;
+  --hqs-btn-h-lg: 72px;
+  --hqs-gutter: 16px;
+}

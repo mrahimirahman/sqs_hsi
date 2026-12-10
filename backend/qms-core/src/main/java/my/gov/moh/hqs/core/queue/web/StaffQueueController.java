@@ -1,0 +1,135 @@
+package my.gov.moh.hqs.core.queue.web;
+
+import jakarta.validation.constraints.NotNull;
+import my.gov.moh.hqs.core.admin.Station;
+import my.gov.moh.hqs.core.admin.StationService;
+import my.gov.moh.hqs.core.queue.QueueEntry;
+import my.gov.moh.hqs.core.queue.QueueQueries;
+import my.gov.moh.hqs.core.queue.QueueService;
+import my.gov.moh.hqs.core.queue.QueueViews;
+import my.gov.moh.hqs.core.shared.security.Actor;
+import my.gov.moh.hqs.core.shared.web.IdempotencyGuard;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+/** API-S01, API-S03..S08, API-S17 (docs/spec/04 §5.2). */
+@RestController
+@RequestMapping("/api/v1/staff")
+public class StaffQueueController {
+
+    private final QueueService queue;
+    private final QueueQueries queries;
+    private final StationService stations;
+    private final IdempotencyGuard idempotency;
+    private final Clock clock;
+
+    public StaffQueueController(QueueService queue, QueueQueries queries, StationService stations, IdempotencyGuard idempotency, Clock clock) {
+        this.queue = queue;
+        this.queries = queries;
+        this.stations = stations;
+        this.idempotency = idempotency;
+        this.clock = clock;
+    }
+
+    @GetMapping("/stations/{stationId}/queue")
+    public QueueViews.StationQueue stationQueue(@PathVariable String stationId, Actor actor,
+                                                @RequestHeader(value = "Accept-Language", required = false) String language) {
+        return queries.stationQueue(stationId, lang(language));
+    }
+
+    @PostMapping("/service-points/{servicePointId}/call-next")
+    public ResponseEntity<String> callNext(@PathVariable String servicePointId, Actor actor,
+                                           @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return respond(key, "call-next:" + servicePointId + ":" + actor.effectiveUser(), () -> {
+            Optional<QueueEntry> e = queue.callNext(servicePointId, actor);
+            return e.map(entry -> Map.of("entry", view(entry))).orElse(null);
+        });
+    }
+
+    public record CategoryRequest(String category, String reason) {
+    }
+
+    /** API-S21 (EC-23): change the visit's priority category, e.g. to STANDARD when no card is shown. */
+    @PostMapping("/visits/{visitId}/category")
+    public ResponseEntity<String> category(@PathVariable UUID visitId, @RequestBody CategoryRequest req, Actor actor,
+                                           @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return respond(key, "category:" + visitId + ":" + req.category(), () -> {
+            var v = queue.changeCategory(visitId, req.category(), req.reason(), actor);
+            return Map.of("visit_id", v.getId().toString(), "ticket", String.valueOf(v.getTicketNo()),
+                    "series", String.valueOf(v.getSeriesCode()), "category", v.getPriorityCategory());
+        });
+    }
+
+    @PostMapping("/entries/{entryId}/recall")
+    public ResponseEntity<String> recall(@PathVariable UUID entryId, Actor actor, @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return respond(key, "recall:" + entryId, () -> Map.of("entry", view(queue.recall(entryId, actor))));
+    }
+
+    @PostMapping("/entries/{entryId}/skip")
+    public ResponseEntity<String> skip(@PathVariable UUID entryId, Actor actor, @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return respond(key, "skip:" + entryId, () -> Map.of("entry", view(queue.skip(entryId, actor))));
+    }
+
+    @PostMapping("/entries/{entryId}/no-show")
+    public ResponseEntity<String> noShow(@PathVariable UUID entryId, Actor actor, @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return respond(key, "no-show:" + entryId, () -> Map.of("entry", view(queue.noShow(entryId, actor))));
+    }
+
+    @PostMapping("/entries/{entryId}/serve-start")
+    public ResponseEntity<String> serveStart(@PathVariable UUID entryId, Actor actor, @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return respond(key, "serve-start:" + entryId, () -> Map.of("entry", view(queue.serveStart(entryId, actor))));
+    }
+
+    @PostMapping("/entries/{entryId}/serve-complete")
+    public ResponseEntity<String> serveComplete(@PathVariable UUID entryId, Actor actor, @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return respond(key, "serve-complete:" + entryId, () -> {
+            QueueEntry e = queue.serveComplete(entryId, actor);
+            var next = queries.journeyView(e.getVisitId(), "ms").stream().filter(s -> "ACTIVE".equals(s.status())).findFirst().orElse(null);
+            Map<String, Object> body = new java.util.HashMap<>();
+            body.put("entry", view(e));
+            body.put("next_step", next);
+            return body;
+        });
+    }
+
+    public record StageRequest(@NotNull QueueEntry.PharmacyStage stage) {
+    }
+
+    @PostMapping("/pharmacy/entries/{entryId}/stage")
+    public ResponseEntity<String> stage(@PathVariable UUID entryId, @RequestBody StageRequest req, Actor actor,
+                                        @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return respond(key, "stage:" + entryId + ":" + req.stage(), () -> Map.of("entry", view(queue.setPharmacyStage(entryId, req.stage(), actor))));
+    }
+
+    private QueueViews.EntryView view(QueueEntry e) {
+        Station station = stations.station(e.getStationId());
+        return queries.view(e, station, false, null, e.isUrgentCategory(), "ms", Instant.now(clock));
+    }
+
+    private ResponseEntity<String> respond(String key, String fingerprint, Supplier<Object> action) {
+        IdempotencyGuard.Stored stored = idempotency.run(key, fingerprint, HttpStatus.OK.value(), action);
+        if (stored.body() == null) {
+            return ResponseEntity.noContent().build();
+        }
+        return ResponseEntity.status(stored.status()).contentType(MediaType.APPLICATION_JSON).body(stored.body());
+    }
+
+    private static String lang(String acceptLanguage) {
+        return acceptLanguage != null && acceptLanguage.toLowerCase().startsWith("en") ? "en" : "ms";
+    }
+}

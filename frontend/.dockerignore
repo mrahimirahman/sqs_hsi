@@ -1,0 +1,11 @@
+node_modules
+dist
+.nx
+.angular
+tmp
+out-tsc
+coverage
+*.log
+.git
+Dockerfile
+.dockerignore

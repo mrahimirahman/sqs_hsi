@@ -1,0 +1,12 @@
+// Shared tokens and base styles of the QMS screens (libs/ui).
+@use '../../../libs/ui/src/lib/styles/global';
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  // Phone first (390 px); wider screens centre the content via the page components.
+  overscroll-behavior-y: none;
+}

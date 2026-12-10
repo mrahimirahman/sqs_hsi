@@ -1,0 +1,98 @@
+# HQS frontend. Rendered by the nginx image's envsubst from /etc/nginx/templates.
+# ${QMS_API_UPSTREAM} e.g. http://qms-core:8080
+
+map $sent_http_content_type $hqs_cache_control {
+    default                         "no-cache";
+    ~text/html                      "no-cache";
+    ~application/javascript         "public, max-age=31536000, immutable";
+    ~text/css                       "public, max-age=31536000, immutable";
+    ~image/                         "public, max-age=86400";
+    ~font/                          "public, max-age=31536000, immutable";
+}
+
+server {
+    listen 80;
+    server_name _;
+    absolute_redirect off;   # keep redirects relative so the published port survives (e.g. :4200 -> /patient/)
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    gzip on;
+    gzip_types text/plain text/css application/javascript application/json application/manifest+json image/svg+xml;
+    gzip_min_length 1024;
+
+    add_header Cache-Control $hqs_cache_control always;
+    add_header X-Content-Type-Options nosniff always;
+
+    # A types block at server level replaces the inherited map, so re-include the standard one first;
+    # without it every file is served as application/octet-stream and browsers download the apps.
+    include /etc/nginx/mime.types;
+    types {
+        application/manifest+json webmanifest;
+    }
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # REST and SSE to qms-core. Streams need no buffering and a long read timeout.
+    location /api/ {
+        proxy_pass ${QMS_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+        chunked_transfer_encoding on;
+    }
+
+    # Tracker links printed on tickets: /t/<token> is a patient-app route.
+    location /t/ {
+        try_files /patient/index.html =404;
+    }
+
+    location /patient/ {
+        try_files $uri $uri/ /patient/index.html;
+    }
+
+    # The Angular service worker must never be cached by the browser.
+    location = /patient/ngsw.json {
+        add_header Cache-Control "no-store" always;
+    }
+    location = /patient/ngsw-worker.js {
+        add_header Cache-Control "no-store" always;
+    }
+
+    location /kiosk/ {
+        try_files $uri $uri/ /kiosk/index.html;
+    }
+
+    location /tv/ {
+        try_files $uri $uri/ /tv/index.html;
+    }
+
+    location /door/ {
+        try_files $uri $uri/ /door/index.html;
+    }
+
+    location /staff/ {
+        try_files $uri $uri/ /staff/index.html;
+    }
+
+    # Bare prefixes without the trailing slash.
+    location ~ ^/(patient|kiosk|tv|door|staff)$ {
+        return 301 $uri/;
+    }
+
+    location = / {
+        return 302 /patient/;
+    }
+}

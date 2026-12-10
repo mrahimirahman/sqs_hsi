@@ -1,0 +1,14 @@
+{
+  "name": "hqs-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Playwright end-to-end run of the QMS walking skeleton with a screenshot report (BM) and PDF",
+  "scripts": {
+    "test": "playwright test",
+    "report": "node build-report.mjs",
+    "e2e": "playwright test && node build-report.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}

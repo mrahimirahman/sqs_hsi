@@ -1,0 +1,13 @@
+hqs:
+  security:
+    dev-login-enabled: true
+    jwt-secret: test-secret-test-secret-test-secret-test-secret
+spring:
+  data:
+    redis:
+      host: localhost
+      port: 1
+logging:
+  level:
+    my.gov.moh.hqs: INFO
+    org.springframework.amqp: WARN

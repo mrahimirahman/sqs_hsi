@@ -1,0 +1,843 @@
+openapi: 3.1.0
+info:
+  title: QMS API
+  version: 0.1.0
+  description: |
+    Queue Management System for Hospital Sultan Ismail. Walking-skeleton subset of docs/spec/04-api.md.
+    Identifiers in `x-api-id` are the spec's `API-xx` ids. Errors are RFC 9457 problem details with a `code`.
+servers:
+  - url: /api/v1
+tags:
+  - { name: public, description: Patient endpoints (opaque same-day token) }
+  - { name: device, description: Kiosk, TV and door endpoints (X-Device-Key) }
+  - { name: staff, description: Staff commands (JWT; X-Acting-User from the HIS) }
+  - { name: admin, description: Administration and KPIs }
+  - { name: integration, description: Health and integration status }
+
+paths:
+  /public/check-in:
+    post:
+      x-api-id: API-P02
+      tags: [public]
+      summary: Check in with an appointment token or kiosk QR payload
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckInRequest' }
+      responses:
+        '201': { description: Visit created, content: { application/json: { schema: { $ref: '#/components/schemas/CheckInResponse' } } } }
+        '409': { $ref: '#/components/responses/AlreadyCheckedIn' }
+        '422': { description: 'REDIRECT: the department does not take a number at this location (EC-24); problem carries message_ms and message_en', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '425': { $ref: '#/components/responses/BeforeWindow' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /public/visits/{token}:
+    get:
+      x-api-id: API-P03
+      tags: [public]
+      summary: Tracker snapshot for a visit
+      security: []
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
+      responses:
+        '200': { description: Snapshot, content: { application/json: { schema: { $ref: '#/components/schemas/VisitView' } } } }
+        '410': { $ref: '#/components/responses/TokenExpired' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /public/visits/{token}/stream:
+    get:
+      x-api-id: API-P04
+      tags: [public]
+      summary: Tracker live updates (Server-Sent Events EV-09, EV-10, EV-11, EV-13)
+      security: []
+      parameters:
+        - { $ref: '#/components/parameters/PatientToken' }
+        - { $ref: '#/components/parameters/LastEventId' }
+      responses:
+        '200': { description: Event stream, content: { text/event-stream: { schema: { type: string } } } }
+        '410': { $ref: '#/components/responses/TokenExpired' }
+
+  /device/kiosk/identify:
+    post:
+      x-api-id: API-D01
+      tags: [device]
+      summary: Identify a patient at the kiosk by MRN or QR payload (MyKad in the pilot)
+      security: [ { deviceKey: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IdentifyRequest' }
+      responses:
+        '200': { description: Patient and today's appointments, content: { application/json: { schema: { $ref: '#/components/schemas/IdentifyResponse' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /device/kiosk/check-in:
+    post:
+      x-api-id: API-D02
+      tags: [device]
+      summary: Create the visit from the kiosk
+      security: [ { deviceKey: [] } ]
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KioskCheckInRequest' }
+      responses:
+        '201': { description: Visit created, content: { application/json: { schema: { $ref: '#/components/schemas/CheckInResponse' } } } }
+        '409': { $ref: '#/components/responses/AlreadyCheckedIn' }
+        '425': { $ref: '#/components/responses/BeforeWindow' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /device/displays/{deviceId}/stream:
+    get:
+      x-api-id: API-D04
+      tags: [device]
+      summary: TV live feed (EV-01, EV-02, EV-03, EV-04, EV-07, EV-08, EV-12, EV-13)
+      security: [ { deviceKey: [] } ]
+      parameters:
+        - { name: deviceId, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/LastEventId' }
+      responses:
+        '200': { description: Event stream, content: { text/event-stream: { schema: { type: string } } } }
+
+  /device/displays/{deviceId}/snapshot:
+    get:
+      x-api-id: API-D05
+      tags: [device]
+      summary: TV polling fallback
+      security: [ { deviceKey: [] } ]
+      parameters: [ { name: deviceId, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200': { description: Snapshot, content: { application/json: { schema: { $ref: '#/components/schemas/DisplaySnapshot' } } } }
+
+  /device/doors/{servicePointId}/stream:
+    get:
+      x-api-id: API-D06
+      tags: [device]
+      summary: Door display live feed (EV-03 to EV-06, EV-13)
+      security: [ { deviceKey: [] } ]
+      parameters:
+        - { name: servicePointId, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/LastEventId' }
+      responses:
+        '200': { description: Event stream, content: { text/event-stream: { schema: { type: string } } } }
+
+  /device/doors/{servicePointId}/snapshot:
+    get:
+      x-api-id: API-D07
+      tags: [device]
+      summary: Door display polling fallback
+      security: [ { deviceKey: [] } ]
+      parameters: [ { name: servicePointId, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200': { description: Snapshot, content: { application/json: { schema: { $ref: '#/components/schemas/DoorSnapshot' } } } }
+
+  /auth/dev-login:
+    post:
+      x-api-id: API-S20
+      tags: [staff]
+      summary: Development login (profile dev only); issues a staff JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DevLoginRequest' }
+      responses:
+        '200': { description: Token, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '404': { description: Not available outside the dev profile }
+
+  /staff/me:
+    get:
+      x-api-id: API-S18
+      tags: [staff]
+      summary: Identity, roles and stations of the acting user
+      responses:
+        '200': { description: Identity, content: { application/json: { schema: { $ref: '#/components/schemas/StaffIdentity' } } } }
+
+  /staff/stations/{stationId}/queue:
+    get:
+      x-api-id: API-S01
+      tags: [staff]
+      summary: Ordered queue of a station with eligibility and labels
+      parameters: [ { $ref: '#/components/parameters/StationId' } ]
+      responses:
+        '200': { description: Queue, content: { application/json: { schema: { $ref: '#/components/schemas/StationQueueView' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /staff/stations/{stationId}/stream:
+    get:
+      x-api-id: API-S02
+      tags: [staff]
+      summary: Live queue (EV-01 to EV-07, EV-12, EV-13)
+      parameters:
+        - { $ref: '#/components/parameters/StationId' }
+        - { $ref: '#/components/parameters/LastEventId' }
+      responses:
+        '200': { description: Event stream, content: { text/event-stream: { schema: { type: string } } } }
+
+  /staff/service-points/{servicePointId}/call-next:
+    post:
+      x-api-id: API-S03
+      tags: [staff]
+      summary: Call the first eligible entry to this service point
+      parameters:
+        - { name: servicePointId, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: Entry called, content: { application/json: { schema: { $ref: '#/components/schemas/EntryResponse' } } } }
+        '204': { description: Nobody eligible }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /staff/visits/{visitId}/category:
+    post:
+      x-api-id: API-S21
+      tags: [staff]
+      summary: Change the visit's priority category (EC-23), e.g. to STANDARD when no card is shown; number and series stay
+      parameters:
+        - { name: visitId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, reason]
+              properties:
+                category: { type: string, examples: [STANDARD] }
+                reason: { type: string, examples: [NO_CARD] }
+      responses:
+        '200': { description: Visit, content: { application/json: { schema: { type: object, properties: { visit_id: { type: string }, ticket: { type: string }, series: { type: string }, category: { type: string } } } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /staff/entries/{entryId}/recall:
+    post: { x-api-id: API-S04, tags: [staff], summary: Recall, parameters: [ { $ref: '#/components/parameters/EntryId' }, { $ref: '#/components/parameters/IdempotencyKey' } ], responses: { '200': { description: Entry, content: { application/json: { schema: { $ref: '#/components/schemas/EntryResponse' } } } }, '409': { $ref: '#/components/responses/Problem' } } }
+  /staff/entries/{entryId}/skip:
+    post: { x-api-id: API-S05, tags: [staff], summary: Skip, parameters: [ { $ref: '#/components/parameters/EntryId' }, { $ref: '#/components/parameters/IdempotencyKey' } ], responses: { '200': { description: Entry, content: { application/json: { schema: { $ref: '#/components/schemas/EntryResponse' } } } }, '409': { $ref: '#/components/responses/Problem' } } }
+  /staff/entries/{entryId}/no-show:
+    post: { x-api-id: API-S06, tags: [staff], summary: Mark no-show, parameters: [ { $ref: '#/components/parameters/EntryId' }, { $ref: '#/components/parameters/IdempotencyKey' } ], responses: { '200': { description: Entry, content: { application/json: { schema: { $ref: '#/components/schemas/EntryResponse' } } } }, '409': { $ref: '#/components/responses/Problem' } } }
+  /staff/entries/{entryId}/serve-start:
+    post: { x-api-id: API-S07, tags: [staff], summary: Start serving, parameters: [ { $ref: '#/components/parameters/EntryId' }, { $ref: '#/components/parameters/IdempotencyKey' } ], responses: { '200': { description: Entry, content: { application/json: { schema: { $ref: '#/components/schemas/EntryResponse' } } } }, '409': { $ref: '#/components/responses/Problem' } } }
+  /staff/entries/{entryId}/serve-complete:
+    post: { x-api-id: API-S08, tags: [staff], summary: Done; the journey advances, parameters: [ { $ref: '#/components/parameters/EntryId' }, { $ref: '#/components/parameters/IdempotencyKey' } ], responses: { '200': { description: Entry and next step, content: { application/json: { schema: { $ref: '#/components/schemas/EntryResponse' } } } }, '409': { $ref: '#/components/responses/Problem' } } }
+
+  /staff/pharmacy/entries/{entryId}/stage:
+    post:
+      x-api-id: API-S17
+      tags: [staff]
+      summary: Move a prescription to SCREENING, PREPARATION or READY
+      parameters: [ { $ref: '#/components/parameters/EntryId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stage]
+              properties:
+                stage: { type: string, enum: [SCREENING, PREPARATION, READY] }
+      responses:
+        '200': { description: Entry, content: { application/json: { schema: { $ref: '#/components/schemas/EntryResponse' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /admin/config:
+    get:
+      x-api-id: API-A16
+      tags: [admin]
+      summary: 'Numbering and queue configuration in one read: facility, locations, series, series rules, categories, stations with service points, journey rules'
+      responses:
+        '200': { description: Snapshot, content: { application/json: { schema: { $ref: '#/components/schemas/ConfigSnapshot' } } } }
+
+  /admin/facility:
+    put:
+      x-api-id: API-A01
+      tags: [admin]
+      summary: Default issuing location and ticket scope (ADMIN)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { default_location: { type: string }, ticket_scope: { type: string, enum: [FACILITY, STATION] } } } } } }
+      responses:
+        '200': { description: Facility numbering, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/issuing-locations:
+    get:
+      x-api-id: API-A16
+      tags: [admin]
+      summary: Places that issue numbers (REQ-38)
+      responses:
+        '200': { description: Locations, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/IssuingLocation' } } } } }
+
+  /admin/issuing-locations/{code}:
+    put:
+      x-api-id: API-A16
+      tags: [admin]
+      summary: Create or update an issuing location (ADMIN)
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/IssuingLocation' } } } }
+      responses:
+        '200': { description: Location, content: { application/json: { schema: { $ref: '#/components/schemas/IssuingLocation' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/ticket-series:
+    get:
+      x-api-id: API-A17
+      tags: [admin]
+      summary: Ticket series with the service points that call them
+      responses:
+        '200': { description: Series, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TicketSeries' } } } } }
+
+  /admin/ticket-series/{code}:
+    put:
+      x-api-id: API-A17
+      tags: [admin]
+      summary: Create or update a ticket series (ADMIN); issued tickets keep their series
+      parameters: [ { name: code, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9]{0,3}$' } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TicketSeries' } } } }
+      responses:
+        '200': { description: Series, content: { application/json: { schema: { $ref: '#/components/schemas/TicketSeries' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/ticket-series/preview:
+    post:
+      x-api-id: API-A19
+      tags: [admin]
+      summary: Which series a patient (by MRN) or a category and department would get at a location
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                location_code: { type: string }
+                mrn: { type: string }
+                category: { type: string }
+                department: { type: string, description: Station id, HIS code or department name }
+                declared_categories: { type: array, items: { type: string } }
+      responses:
+        '200': { description: Outcome, content: { application/json: { schema: { $ref: '#/components/schemas/SeriesPreview' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/ticket-series-rules:
+    get:
+      x-api-id: API-A18
+      tags: [admin]
+      summary: Series selection rules of every location, by rank
+      responses:
+        '200': { description: Rules, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TicketSeriesRule' } } } } }
+    post:
+      x-api-id: API-A18
+      tags: [admin]
+      summary: Add a series rule (ADMIN)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TicketSeriesRule' } } } }
+      responses:
+        '201': { description: Rule, content: { application/json: { schema: { $ref: '#/components/schemas/TicketSeriesRule' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/ticket-series-rules/{id}:
+    put:
+      x-api-id: API-A18
+      tags: [admin]
+      summary: Change a series rule (ADMIN)
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TicketSeriesRule' } } } }
+      responses:
+        '200': { description: Rule, content: { application/json: { schema: { $ref: '#/components/schemas/TicketSeriesRule' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      x-api-id: API-A18
+      tags: [admin]
+      summary: Remove a series rule (ADMIN)
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '204': { description: Removed }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/priority-categories:
+    get:
+      x-api-id: API-A04
+      tags: [admin]
+      summary: Priority categories with their derivation rules and weights
+      responses:
+        '200': { description: Categories, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PriorityCategory' } } } } }
+
+  /admin/priority-categories/{code}:
+    put:
+      x-api-id: API-A04
+      tags: [admin]
+      summary: Create or update a priority category (ADMIN)
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PriorityCategory' } } } }
+      responses:
+        '200': { description: Category, content: { application/json: { schema: { $ref: '#/components/schemas/PriorityCategory' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/stations:
+    get:
+      x-api-id: API-A02
+      tags: [admin]
+      summary: Stations with their service points and the series each point calls
+      responses:
+        '200': { description: Stations, content: { application/json: { schema: { type: array, items: { type: object } } } } }
+
+  /admin/stations/{stationId}/service-points/{servicePointId}:
+    put:
+      x-api-id: API-A02
+      tags: [admin]
+      summary: Label, open or closed, implicit serve-start and the series a point calls (ADMIN)
+      parameters:
+        - { $ref: '#/components/parameters/StationId' }
+        - { name: servicePointId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label: { type: string }
+                status: { type: string, enum: [OPEN, CLOSED] }
+                series: { type: array, items: { type: string }, description: Empty = any series }
+                implicit_serve_start: { type: boolean }
+      responses:
+        '200': { description: Service point, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/rules:
+    get:
+      x-api-id: API-A03
+      tags: [admin]
+      summary: Journey rules (DEPENDENCY, LAST, CONDITIONAL, LOAD_BALANCE, VIRTUAL_QUEUE, FIRST)
+      responses:
+        '200': { description: Rules, content: { application/json: { schema: { type: array, items: { type: object } } } } }
+
+  /admin/rules/{id}:
+    put:
+      x-api-id: API-A03
+      tags: [admin]
+      summary: Switch a journey rule on or off, change its priority or config (ADMIN)
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { active: { type: boolean }, priority: { type: integer }, config: { type: object }, note: { type: string } } } } } }
+      responses:
+        '200': { description: Rule, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/integration/health:
+    get:
+      x-api-id: API-A09
+      tags: [admin]
+      summary: Connection, counts and dead-letter size of the HIS link
+      responses:
+        '200': { description: Health, content: { application/json: { schema: { $ref: '#/components/schemas/IntegrationHealth' } } } }
+
+  /admin/kpi/summary:
+    get:
+      x-api-id: API-A10
+      tags: [admin]
+      summary: KPI tiles for a day
+      parameters:
+        - { name: date, in: query, required: false, schema: { type: string, format: date } }
+        - { name: department, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: Summary, content: { application/json: { schema: { $ref: '#/components/schemas/KpiSummary' } } } }
+
+  /integration/health:
+    get:
+      x-api-id: API-I01
+      tags: [integration]
+      summary: Liveness for the adapter and gateway
+      security: []
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
+
+components:
+  securitySchemes:
+    staffJwt: { type: http, scheme: bearer, bearerFormat: JWT }
+    deviceKey: { type: apiKey, in: header, name: X-Device-Key }
+  parameters:
+    PatientToken: { name: token, in: path, required: true, schema: { type: string }, description: Opaque same-day patient token }
+    StationId: { name: stationId, in: path, required: true, schema: { type: string } }
+    EntryId: { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: false, schema: { type: string } }
+    LastEventId: { name: Last-Event-ID, in: header, required: false, schema: { type: string } }
+  responses:
+    Problem:
+      description: Error (RFC 9457)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    AlreadyCheckedIn:
+      description: A visit already exists today; the body carries the existing tracker token
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    BeforeWindow:
+      description: Check-in before the window; `opens_at` in the body
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    TokenExpired:
+      description: Token past expiry or visit terminal
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+  schemas:
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string, description: Machine-readable code (spec/04 §7) }
+        instance: { type: string }
+        opens_at: { type: string, format: date-time }
+        tracker_token: { type: string }
+      required: [title, status, code]
+
+    CheckInRequest:
+      type: object
+      properties:
+        token: { type: string, description: Appointment-scoped token }
+        qr_payload: { type: string }
+        presence: { type: string, enum: [PHYSICAL, VIRTUAL], default: PHYSICAL }
+        language: { type: string, enum: [ms, en, zh, ta], default: ms }
+    IdentifyRequest:
+      type: object
+      properties:
+        mrn: { type: string }
+        qr_payload: { type: string }
+        mykad: { type: object, properties: { ic: { type: string }, name: { type: string } } }
+    IdentifyResponse:
+      type: object
+      required: [identify_ref, patient, appointments_today, eligible]
+      properties:
+        identify_ref: { type: string }
+        patient:
+          type: object
+          properties:
+            masked_name: { type: string }
+            mrn: { type: string }
+        appointments_today:
+          type: array
+          items: { $ref: '#/components/schemas/AppointmentView' }
+        eligible: { type: boolean }
+        opens_at: { type: string, format: date-time }
+        already_checked_in: { type: boolean }
+        priority_flags: { type: array, items: { type: string }, description: HIS flags plus the derived category }
+        priority_category: { type: string, examples: [ELDERLY] }
+        series: { $ref: '#/components/schemas/SeriesRef' }
+        redirect: { $ref: '#/components/schemas/RedirectRef' }
+        declarable_categories: { type: array, items: { $ref: '#/components/schemas/CategoryRef' } }
+    KioskCheckInRequest:
+      type: object
+      required: [identify_ref]
+      properties:
+        identify_ref: { type: string }
+        language: { type: string, enum: [ms, en, zh, ta], default: ms }
+        print: { type: boolean, default: false }
+        declared_categories: { type: array, items: { type: string }, description: 'Self-declared categories, e.g. BLOOD_DONOR; verified at the counter (EC-23)' }
+    CheckInResponse:
+      type: object
+      required: [visit_id, ticket, journey, tracker_token]
+      properties:
+        visit_id: { type: string, format: uuid }
+        ticket: { type: string, examples: [A1024] }
+        journey: { type: array, items: { $ref: '#/components/schemas/JourneyStepView' } }
+        tracker_token: { type: string }
+        tracker_url: { type: string }
+        print_payload: { $ref: '#/components/schemas/PrintPayload' }
+        series: { $ref: '#/components/schemas/SeriesRef' }
+        priority_category: { type: string }
+    SeriesRef:
+      type: object
+      properties:
+        code: { type: string, examples: [B] }
+        name_ms: { type: string, examples: [Pangkal 2] }
+        name_en: { type: string }
+        counters_ms: { type: string, examples: ['Kaunter 5–7'] }
+        counters_en: { type: string }
+    RedirectRef:
+      type: object
+      properties:
+        message_ms: { type: string }
+        message_en: { type: string }
+    CategoryRef:
+      type: object
+      properties:
+        code: { type: string, examples: [BLOOD_DONOR] }
+        label_ms: { type: string }
+        label_en: { type: string }
+        requires_proof: { type: boolean }
+    IssuingLocation:
+      type: object
+      properties:
+        code: { type: string, readOnly: true }
+        name_bm: { type: string }
+        name_en: { type: string }
+        own_numbering: { type: boolean }
+        active: { type: boolean }
+    TicketSeries:
+      type: object
+      properties:
+        code: { type: string, readOnly: true }
+        location_code: { type: string }
+        name_bm: { type: string }
+        name_en: { type: string }
+        counters_bm: { type: string }
+        counters_en: { type: string }
+        digits: { type: integer, minimum: 2, maximum: 6, default: 4 }
+        ordering: { type: string, enum: [WEIGHTED, FIFO] }
+        active: { type: boolean }
+        sort_order: { type: integer }
+        service_points: { type: array, items: { type: string }, readOnly: true }
+    TicketSeriesRule:
+      type: object
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        location_code: { type: string }
+        kind: { type: string, enum: [CATEGORY, DEPARTMENT, REDIRECT, DEFAULT] }
+        series_code: { type: string }
+        values: { type: array, items: { type: string } }
+        rank: { type: integer }
+        message_bm: { type: string }
+        message_en: { type: string }
+        active: { type: boolean }
+        note: { type: string }
+    PriorityCategory:
+      type: object
+      properties:
+        code: { type: string, readOnly: true }
+        weight: { type: number }
+        source: { type: string }
+        min_age: { type: integer }
+        citizen_only: { type: boolean }
+        his_flag: { type: string }
+        declarable: { type: boolean }
+        requires_proof: { type: boolean }
+        rank: { type: integer }
+        label_bm: { type: string }
+        label_en: { type: string }
+        active: { type: boolean }
+    SeriesPreview:
+      type: object
+      properties:
+        location_code: { type: string }
+        category: { type: string }
+        series: { $ref: '#/components/schemas/SeriesRef' }
+        redirect: { $ref: '#/components/schemas/RedirectRef' }
+        rule: { type: object, properties: { id: { type: string }, kind: { type: string }, rank: { type: integer }, note: { type: string } } }
+    ConfigSnapshot:
+      type: object
+      properties:
+        facility: { type: object }
+        locations: { type: array, items: { $ref: '#/components/schemas/IssuingLocation' } }
+        series: { type: array, items: { $ref: '#/components/schemas/TicketSeries' } }
+        series_rules: { type: array, items: { $ref: '#/components/schemas/TicketSeriesRule' } }
+        priority_categories: { type: array, items: { $ref: '#/components/schemas/PriorityCategory' } }
+        stations: { type: array, items: { type: object } }
+        rules: { type: array, items: { type: object } }
+    PrintPayload:
+      type: object
+      properties:
+        ticket: { type: string }
+        qr: { type: string }
+        issued_at: { type: string, format: date-time }
+        journey: { type: array, items: { $ref: '#/components/schemas/JourneyStepView' } }
+    AppointmentView:
+      type: object
+      properties:
+        his_appt_id: { type: string }
+        station: { $ref: '#/components/schemas/StationRef' }
+        scheduled_at: { type: string, format: date-time }
+        status: { type: string }
+    StationRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, examples: [CLN-ORT] }
+        name: { type: string }
+        type: { type: string, enum: [LAB, CLINIC, BILLING, PHARMACY, REGISTRATION] }
+    JourneyStepView:
+      type: object
+      required: [seq, station, status]
+      properties:
+        seq: { type: integer }
+        station: { $ref: '#/components/schemas/StationRef' }
+        status: { type: string, enum: [PLANNED, READY, ACTIVE, DONE, SKIPPED, CANCELLED] }
+        hint: { type: string }
+        appointment_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: string, format: date-time }
+    VisitView:
+      type: object
+      required: [visit_id, ticket, status, journey]
+      properties:
+        visit_id: { type: string, format: uuid }
+        ticket: { type: string }
+        status: { type: string, enum: [PLANNED, CHECKED_IN, IN_PROGRESS, COMPLETED, ABANDONED, CANCELLED] }
+        current: { $ref: '#/components/schemas/TrackerPosition' }
+        journey: { type: array, items: { $ref: '#/components/schemas/JourneyStepView' } }
+        presence: { type: string, enum: [PHYSICAL, VIRTUAL] }
+        summary: { $ref: '#/components/schemas/VisitSummary' }
+    TrackerPosition:
+      type: object
+      properties:
+        station: { $ref: '#/components/schemas/StationRef' }
+        entry_status: { type: string }
+        position: { type: integer }
+        ahead: { type: integer }
+        estimate_min: { type: integer }
+        now_calling: { type: string }
+        service_point: { type: string }
+        held: { type: boolean }
+        pharmacy_stage: { type: string }
+    VisitSummary:
+      type: object
+      properties:
+        total_min: { type: integer }
+        completed_at: { type: string, format: date-time }
+    PatientRef:
+      type: object
+      properties:
+        name: { type: string }
+        masked_name: { type: string }
+        age: { type: integer }
+        sex: { type: string }
+        mrn: { type: string }
+    QueueEntryView:
+      type: object
+      required: [entry_id, ticket, status, eligible]
+      properties:
+        entry_id: { type: string, format: uuid }
+        ticket: { type: string }
+        series: { type: string, description: Ticket series code (docs/spec/02 §8) }
+        status: { type: string, enum: [WAITING, CALLED, SKIPPED, NO_SHOW, SERVING, DONE, TRANSFERRED, CANCELLED] }
+        eligible: { type: boolean }
+        reason: { type: string }
+        category: { type: string, description: Priority category code (configurable, API-A04), examples: [ELDERLY] }
+        urgent: { type: boolean }
+        call_count: { type: integer }
+        waiting_min: { type: integer }
+        joined_at: { type: string, format: date-time }
+        appointment_at: { type: string, format: date-time }
+        pharmacy_stage: { type: string, enum: [SCREENING, PREPARATION, READY, DISPENSED] }
+        presence: { type: string, enum: [PHYSICAL, VIRTUAL] }
+        patient: { $ref: '#/components/schemas/PatientRef' }
+        service_point: { $ref: '#/components/schemas/ServicePointRef' }
+        journey: { type: array, items: { $ref: '#/components/schemas/JourneyStepView' } }
+        called_at: { type: string, format: date-time }
+    ServicePointRef:
+      type: object
+      properties:
+        id: { type: string }
+        label: { type: string }
+    StationQueueView:
+      type: object
+      required: [station, counts, entries]
+      properties:
+        station:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
+            type: { type: string }
+            status: { type: string }
+            occupancy: { type: number }
+            virtual_hold: { type: boolean }
+        counts:
+          type: object
+          properties:
+            waiting: { type: integer }
+            called: { type: integer }
+            done: { type: integer }
+            no_show: { type: integer }
+            priority: { type: integer }
+        entries: { type: array, items: { $ref: '#/components/schemas/QueueEntryView' } }
+        now_calling: { type: array, items: { $ref: '#/components/schemas/QueueEntryView' } }
+        updated_at: { type: string, format: date-time }
+    EntryResponse:
+      type: object
+      required: [entry]
+      properties:
+        entry: { $ref: '#/components/schemas/QueueEntryView' }
+        next_step: { $ref: '#/components/schemas/JourneyStepView' }
+    DisplaySnapshot:
+      type: object
+      properties:
+        now_calling: { type: array, items: { $ref: '#/components/schemas/DisplayCall' } }
+        recent: { type: array, items: { $ref: '#/components/schemas/DisplayCall' } }
+        stations: { type: array, items: { $ref: '#/components/schemas/StationRef' } }
+        updated_at: { type: string, format: date-time }
+    DisplayCall:
+      type: object
+      required: [ticket, service_point_label]
+      properties:
+        ticket: { type: string }
+        station_id: { type: string }
+        station_name: { type: object, additionalProperties: { type: string } }
+        service_point_label: { type: string }
+        priority: { type: boolean }
+        at: { type: string, format: date-time }
+        series: { type: string, examples: [C] }
+        series_name: { type: object, additionalProperties: { type: string }, examples: [{ ms: Pangkal 3, en: Series 3 }] }
+        counters: { type: object, additionalProperties: { type: string }, examples: [{ ms: 'Kaunter 8–10', en: 'Counters 8–10' }] }
+    DoorSnapshot:
+      type: object
+      properties:
+        service_point: { $ref: '#/components/schemas/ServicePointRef' }
+        station: { $ref: '#/components/schemas/StationRef' }
+        current: { type: string }
+        next: { type: array, items: { type: string }, maxItems: 3 }
+        updated_at: { type: string, format: date-time }
+    DevLoginRequest:
+      type: object
+      required: [username]
+      properties:
+        username: { type: string }
+        roles: { type: array, items: { type: string, enum: [COUNTER, CLINIC, PHARMACY, ADMIN, MANAGEMENT] } }
+        station_ids: { type: array, items: { type: string } }
+    TokenResponse:
+      type: object
+      required: [access_token, expires_at]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, default: Bearer }
+        expires_at: { type: string, format: date-time }
+    StaffIdentity:
+      type: object
+      properties:
+        user_id: { type: string }
+        roles: { type: array, items: { type: string } }
+        station_ids: { type: array, items: { type: string } }
+        facility: { type: string }
+        acting_user: { type: string }
+        acting_location: { type: string }
+    IntegrationHealth:
+      type: object
+      properties:
+        status: { type: string, enum: [CONNECTED, DISCONNECTED, UNKNOWN] }
+        last_message_at: { type: string, format: date-time }
+        messages_today: { type: object, additionalProperties: { type: integer } }
+        dead_letter: { type: integer }
+    KpiSummary:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        checked_in: { type: integer }
+        in_hospital: { type: integer }
+        done: { type: integer }
+        no_show_rate: { type: number }
+        door_to_doctor_median_min: { type: integer }
+        pharmacy_tat_median_min: { type: integer }
+        satisfaction: { type: number }
+        notifications: { type: object, properties: { push_share: { type: number }, sms_share: { type: number }, failed_share: { type: number } } }
+        stations:
+          type: array
+          items:
+            type: object
+            properties:
+              station: { $ref: '#/components/schemas/StationRef' }
+              waiting: { type: integer }
+              median_min: { type: integer }
+              p90_min: { type: integer }
+              status: { type: string, enum: [NORMAL, NEAR_TARGET, OVER_TARGET] }
+security:
+  - staffJwt: []

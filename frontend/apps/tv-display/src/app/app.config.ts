@@ -1,0 +1,25 @@
+import {
+  ApplicationConfig,
+  provideBrowserGlobalErrorListeners,
+} from '@angular/core';
+import { provideQmsApi } from '@hqs/api';
+import { COMMON_TRANSLATIONS, provideTranslations } from '@hqs/i18n';
+import { resolveTvConfig, TV_CONFIG } from './tv-config';
+import { TV_TRANSLATIONS } from './tv.translations';
+
+/** Environment plus `?device=&key=&poll=&lang=` overrides, resolved once at bootstrap. */
+const config = resolveTvConfig();
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideBrowserGlobalErrorListeners(),
+    provideQmsApi({
+      baseUrl: config.apiBase,
+      deviceKey: config.deviceKey,
+      deviceId: config.deviceId,
+    }),
+    { provide: TV_CONFIG, useValue: config },
+    provideTranslations(COMMON_TRANSLATIONS),
+    provideTranslations(TV_TRANSLATIONS),
+  ],
+};

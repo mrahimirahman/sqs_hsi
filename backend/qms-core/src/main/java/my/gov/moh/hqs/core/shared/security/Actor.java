@@ -1,0 +1,33 @@
+package my.gov.moh.hqs.core.shared.security;
+
+import java.util.List;
+
+/**
+ * Who is performing a request (spec/08 §2). For staff calls from the HIS, {@code id} is the service account and
+ * {@code actingUser} / {@code actingLocation} come from the {@code X-Acting-User} / {@code X-Acting-Location} headers.
+ */
+public record Actor(Type type, String id, String actingUser, String actingLocation, List<String> roles, List<String> stationIds, String requestId) {
+
+    public enum Type { STAFF, DEVICE, PATIENT_TOKEN, SYSTEM, HIS }
+
+    public static Actor system() {
+        return new Actor(Type.SYSTEM, "system", null, null, List.of(), List.of(), null);
+    }
+
+    public static Actor his(String controlId) {
+        return new Actor(Type.HIS, "his-adapter", null, null, List.of(), List.of(), controlId);
+    }
+
+    public boolean hasRole(String role) {
+        return roles != null && (roles.contains(role) || roles.contains("ADMIN"));
+    }
+
+    /** The user to attribute an action to: the acting HIS user when present, else the principal itself. */
+    public String effectiveUser() {
+        return actingUser != null && !actingUser.isBlank() ? actingUser : id;
+    }
+
+    public boolean mayOperate(String stationId) {
+        return hasRole("ADMIN") || stationIds == null || stationIds.isEmpty() || stationIds.contains(stationId);
+    }
+}

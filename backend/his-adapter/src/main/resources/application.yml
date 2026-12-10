@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: his-adapter
+  profiles:
+    default: mock
+  rabbitmq:
+    host: ${QMS_RABBIT_HOST:localhost}
+    port: ${QMS_RABBIT_PORT:5672}
+    username: ${QMS_RABBIT_USER:qms}
+    password: ${QMS_RABBIT_PASSWORD:qms}
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 8081
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+
+hqs:
+  facility: ${QMS_FACILITY:HSI}
+  timezone: Asia/Kuala_Lumpur
+  events:
+    inbound-exchange: his.events
+    outbound-exchange: qms.events
+    outbound-queue: his-adapter.qms-events

@@ -1,0 +1,24 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  ApplicationConfig,
+  provideBrowserGlobalErrorListeners,
+} from '@angular/core';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideQmsApi } from '@hqs/api';
+import { COMMON_TRANSLATIONS, provideTranslations } from '@hqs/i18n';
+import { environment } from '../environments/environment';
+import { appRoutes } from './app.routes';
+import { staffHeadersInterceptor } from './auth/staff-headers.interceptor';
+import { STAFF_TRANSLATIONS } from './staff.translations';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideBrowserGlobalErrorListeners(),
+    provideRouter(appRoutes, withComponentInputBinding()),
+    provideQmsApi({ baseUrl: environment.apiBase }),
+    // Registered after provideQmsApi so the HIS acting headers ride on every staff request.
+    provideHttpClient(withInterceptors([staffHeadersInterceptor])),
+    provideTranslations(COMMON_TRANSLATIONS),
+    provideTranslations(STAFF_TRANSLATIONS),
+  ],
+};

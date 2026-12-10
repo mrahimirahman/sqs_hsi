@@ -1,0 +1,111 @@
+package my.gov.moh.hqs.core.shared.config;
+
+import jakarta.validation.constraints.NotBlank;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
+
+import java.time.Duration;
+import java.time.ZoneId;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Settings and named constants (docs/spec/02 §1, 07 §1, 08 §1). Bound from {@code hqs.*}. */
+@ConfigurationProperties(prefix = "hqs")
+@Validated
+public class HqsProperties {
+
+    @NotBlank
+    private String facility = "HSI";
+    private String timezone = "Asia/Kuala_Lumpur";
+    private String publicBaseUrl = "http://localhost:4200";
+    private final Security security = new Security();
+    private final Queue queue = new Queue();
+    private final Events events = new Events();
+
+    public ZoneId zone() {
+        return ZoneId.of(timezone);
+    }
+
+    public String getFacility() { return facility; }
+    public void setFacility(String facility) { this.facility = facility; }
+    public String getTimezone() { return timezone; }
+    public void setTimezone(String timezone) { this.timezone = timezone; }
+    public String getPublicBaseUrl() { return publicBaseUrl; }
+    public void setPublicBaseUrl(String publicBaseUrl) { this.publicBaseUrl = publicBaseUrl; }
+    public Security getSecurity() { return security; }
+    public Queue getQueue() { return queue; }
+    public Events getEvents() { return events; }
+
+    public static class Security {
+        private String jwtSecret;
+        private Duration staffJwtTtl = Duration.ofHours(8);
+        private boolean devLoginEnabled = false;
+        private Map<String, String> deviceKeys = new LinkedHashMap<>();
+
+        public String getJwtSecret() { return jwtSecret; }
+        public void setJwtSecret(String jwtSecret) { this.jwtSecret = jwtSecret; }
+        public Duration getStaffJwtTtl() { return staffJwtTtl; }
+        public void setStaffJwtTtl(Duration staffJwtTtl) { this.staffJwtTtl = staffJwtTtl; }
+        public boolean isDevLoginEnabled() { return devLoginEnabled; }
+        public void setDevLoginEnabled(boolean devLoginEnabled) { this.devLoginEnabled = devLoginEnabled; }
+        public Map<String, String> getDeviceKeys() { return deviceKeys; }
+        public void setDeviceKeys(Map<String, String> deviceKeys) { this.deviceKeys = deviceKeys; }
+    }
+
+    /** Queue constants; names follow docs/spec/02 §1. */
+    public static class Queue {
+        private double weightStandard = 1.0;      // WEIGHT_STANDARD
+        private double weightPriority = 2.0;      // WEIGHT_PRIORITY
+        private int maxCalls = 3;                 // MAX_CALLS
+        private int callTimeoutMin = 3;           // CALL_TIMEOUT_MIN
+        private int fiveLeftThreshold = 5;        // FIVE_LEFT_THRESHOLD
+        private double holdOn = 0.90;             // HOLD_ON
+        private double holdOff = 0.85;            // HOLD_OFF
+        private int maxHoldMin = 20;              // MAX_HOLD_MIN
+        private int checkInWindowMin = 60;        // CHECK_IN_WINDOW_MIN
+        private double estimateAlpha = 0.3;       // ESTIMATE_ALPHA
+        private int estimateWindow = 20;          // ESTIMATE_WINDOW
+        private int projectionTickSec = 30;       // PROJECTION_TICK_SEC
+
+        public double getWeightStandard() { return weightStandard; }
+        public void setWeightStandard(double v) { this.weightStandard = v; }
+        public double getWeightPriority() { return weightPriority; }
+        public void setWeightPriority(double v) { this.weightPriority = v; }
+        public int getMaxCalls() { return maxCalls; }
+        public void setMaxCalls(int v) { this.maxCalls = v; }
+        public int getCallTimeoutMin() { return callTimeoutMin; }
+        public void setCallTimeoutMin(int v) { this.callTimeoutMin = v; }
+        public int getFiveLeftThreshold() { return fiveLeftThreshold; }
+        public void setFiveLeftThreshold(int v) { this.fiveLeftThreshold = v; }
+        public double getHoldOn() { return holdOn; }
+        public void setHoldOn(double v) { this.holdOn = v; }
+        public double getHoldOff() { return holdOff; }
+        public void setHoldOff(double v) { this.holdOff = v; }
+        public int getMaxHoldMin() { return maxHoldMin; }
+        public void setMaxHoldMin(int v) { this.maxHoldMin = v; }
+        public int getCheckInWindowMin() { return checkInWindowMin; }
+        public void setCheckInWindowMin(int v) { this.checkInWindowMin = v; }
+        public double getEstimateAlpha() { return estimateAlpha; }
+        public void setEstimateAlpha(double v) { this.estimateAlpha = v; }
+        public int getEstimateWindow() { return estimateWindow; }
+        public void setEstimateWindow(int v) { this.estimateWindow = v; }
+        public int getProjectionTickSec() { return projectionTickSec; }
+        public void setProjectionTickSec(int v) { this.projectionTickSec = v; }
+    }
+
+    public static class Events {
+        private String outboundExchange = "qms.events";
+        private String inboundExchange = "his.events";
+        private String inboundQueue = "qms-core.his-events";
+        private int sseRetentionHours = 24;
+
+        public String getOutboundExchange() { return outboundExchange; }
+        public void setOutboundExchange(String v) { this.outboundExchange = v; }
+        public String getInboundExchange() { return inboundExchange; }
+        public void setInboundExchange(String v) { this.inboundExchange = v; }
+        public String getInboundQueue() { return inboundQueue; }
+        public void setInboundQueue(String v) { this.inboundQueue = v; }
+        public int getSseRetentionHours() { return sseRetentionHours; }
+        public void setSseRetentionHours(int v) { this.sseRetentionHours = v; }
+    }
+}

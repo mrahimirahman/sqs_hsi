@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>my.gov.moh.hqs</groupId>
+        <artifactId>hqs-backend</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>qms-api</artifactId>
+    <packaging>jar</packaging>
+    <name>qms-api</name>
+    <description>The QMS API contract: OpenAPI document and canonical event schemas (docs/spec/04, docs/spec/05)</description>
+
+    <!--
+      Resources only. qms-core serves openapi.yaml at /api/v1/openapi.yaml and proves in a contract test that every
+      documented operation is implemented; the Angular client in frontend/libs/api is generated from the same file.
+    -->
+    <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+        </resources>
+    </build>
+</project>
