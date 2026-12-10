@@ -1,11 +1,22 @@
 package my.gov.moh.hqs.core.api;
 
+import jakarta.servlet.http.HttpServletRequest;
+import my.gov.moh.hqs.core.admin.IssuingLocation;
+import my.gov.moh.hqs.core.admin.NumberingService;
+import my.gov.moh.hqs.core.admin.PosterCodes;
+import my.gov.moh.hqs.core.payment.PaymentIntent;
+import my.gov.moh.hqs.core.payment.PaymentService;
+import my.gov.moh.hqs.core.payment.PaymentViews;
 import my.gov.moh.hqs.core.queue.QueueQueries;
+import my.gov.moh.hqs.core.shared.config.HqsProperties;
 import my.gov.moh.hqs.core.shared.security.Actor;
 import my.gov.moh.hqs.core.shared.web.ApiException;
+import my.gov.moh.hqs.core.shared.web.LookupThrottle;
+import my.gov.moh.hqs.core.visit.Appointment;
 import my.gov.moh.hqs.core.visit.PatientToken;
 import my.gov.moh.hqs.core.visit.TokenService;
 import my.gov.moh.hqs.core.visit.Visit;
+import my.gov.moh.hqs.core.visit.VisitRepositories;
 import my.gov.moh.hqs.core.visit.VisitService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,25 +27,118 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
-/** API-P02 check-in and API-P03 tracker snapshot. Streams (API-P04) live in the display module. */
+/** Patient endpoints: same-day tokens in the path or body, no other credential (docs/spec/04 §3, spec/08 §3). */
 @RestController
 @RequestMapping("/api/v1/public")
 public class PublicVisitController {
 
     private final VisitService visits;
+    private final VisitRepositories.Visits visitRepo;
+    private final VisitRepositories.Appointments appointments;
     private final TokenService tokens;
     private final QueueQueries queueQueries;
+    private final NumberingService numbering;
+    private final PaymentService payments;
+    private final LookupThrottle throttle;
+    private final HqsProperties props;
+    private final Clock clock;
 
-    public PublicVisitController(VisitService visits, TokenService tokens, QueueQueries queueQueries) {
+    public PublicVisitController(VisitService visits, VisitRepositories.Visits visitRepo, VisitRepositories.Appointments appointments, TokenService tokens,
+                                 QueueQueries queueQueries, NumberingService numbering, PaymentService payments, LookupThrottle throttle,
+                                 HqsProperties props, Clock clock) {
         this.visits = visits;
+        this.visitRepo = visitRepo;
+        this.appointments = appointments;
         this.tokens = tokens;
         this.queueQueries = queueQueries;
+        this.numbering = numbering;
+        this.payments = payments;
+        this.throttle = throttle;
+        this.props = props;
+        this.clock = clock;
     }
 
+    // ---- poster QR flow (SCR-10): lookup, then self-check-in with or without payment ----------------------------
+
+    /**
+     * API-P01: the poster QR carries the location and its poster code; the patient types the MRN or IC. Answers a
+     * same-day lookup token for today's first appointment, or the tracker token when already checked in. Five failed
+     * lookups from one address in an hour answer 429.
+     */
+    @PostMapping("/appointments/lookup")
+    public VisitDtos.LookupResponse lookup(@RequestBody VisitDtos.LookupRequest req, HttpServletRequest http) {
+        String ip = clientIp(http);
+        throttle.check(ip);
+        IssuingLocation loc = requirePoster(req.locationCode(), req.posterCode());
+        String mrn = blankToNull(req.mrn());
+        String ic = blankToNull(req.ic());
+        if (mrn == null && ic == null) {
+            throw ApiException.validation("mrn or ic is required");
+        }
+        VisitService.Identified id;
+        try {
+            id = visits.identify(mrn == null ? null : mrn.toUpperCase(), ic == null ? null : ic.replaceAll("[^0-9A-Za-z]", ""), loc.code(), Set.of());
+        } catch (ApiException e) {
+            if ("NOT_FOUND".equals(e.getCode())) {
+                throttle.failed(ip);
+            }
+            throw e;
+        }
+        if (id.appointmentsToday().isEmpty() && !id.alreadyCheckedIn()) {
+            throttle.failed(ip);
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "No appointment today; please go to the counter");
+        }
+        throttle.succeeded(ip);
+        LocalDate today = LocalDate.now(clock);
+        String trackerToken = id.alreadyCheckedIn()
+                ? visitRepo.findOpen(id.patientId(), props.getFacility(), today).map(v -> tokens.issueForVisit(v.getId(), today, "SELF_QR")).orElse(null)
+                : null;
+        String lookupToken = id.appointmentsToday().isEmpty() ? null
+                : tokens.issueForAppointment(id.appointmentsToday().get(0).getId(), today, "SELF_QR");
+        List<VisitDtos.AppointmentView> appts = id.appointmentsToday().stream()
+                .map(a -> new VisitDtos.AppointmentView(a.getHisApptId(), queueQueries.stationRef(a.getStationId(), "ms"), a.getScheduledAt(), a.getStatus().name()))
+                .toList();
+        return new VisitDtos.LookupResponse(lookupToken, id.patient().masked(), appts, id.eligible(), id.opensAt(), id.alreadyCheckedIn(), trackerToken,
+                id.category(), KioskController.seriesRef(id.series()), KioskController.redirectRef(id.series()),
+                id.declarable().stream().map(KioskController::categoryRef).toList(),
+                new VisitDtos.LocationRef(loc.code(), loc.getNameBm(), loc.getNameEn(), loc.isSelfPaymentEnabled()));
+    }
+
+    /**
+     * API-P15: "Daftar masuk & bayar" on the phone. At a location with self-payment on this is the kiosk flow of
+     * docs/spec/13 without the QR: 202 sends the phone straight to the hosted page; 201 carries the number. At other
+     * locations it is a plain self-check-in.
+     */
+    @PostMapping("/self-checkin")
+    public ResponseEntity<PaymentViews.SelfCheckInResponse> selfCheckIn(@RequestBody VisitDtos.PhoneSelfCheckInRequest req) {
+        PatientToken t = tokens.resolve(req.lookupToken());
+        if (t.getScope() != PatientToken.Scope.APPOINTMENT || t.getAppointmentId() == null) {
+            throw ApiException.validation("A lookup token is required");
+        }
+        Appointment a = appointments.findById(t.getAppointmentId()).orElseThrow(() -> ApiException.notFound("appointment"));
+        IssuingLocation loc = requirePoster(req.locationCode(), req.posterCode());
+        Set<String> declared = req.declaredCategories() == null ? Set.of() : new HashSet<>(req.declaredCategories());
+        String language = req.language() == null ? "ms" : req.language();
+        Actor actor = Actor.patient(t.getTokenHash().substring(0, 12));
+        if (loc.isSelfPaymentEnabled()) {
+            PaymentIntent intent = payments.start(a.getPatientId(), loc.code(), language, declared, Visit.Channel.SELF_QR, actor);
+            PaymentViews.SelfCheckInResponse body = payments.view(intent);
+            return ResponseEntity.status(body.ticket() != null ? HttpStatus.CREATED : HttpStatus.ACCEPTED).body(body);
+        }
+        VisitService.CheckInResult r = visits.checkIn(new VisitService.CheckInCommand(a.getPatientId(), Visit.Channel.SELF_QR, Visit.Presence.PHYSICAL,
+                language, false, null, null, actor, loc.code(), null, declared));
+        return ResponseEntity.status(HttpStatus.CREATED).body(plainView(r));
+    }
+
+    /** API-P02: check in with an appointment token (SMS link) at the facility's default location, without payment. */
     @PostMapping("/check-in")
     public ResponseEntity<VisitDtos.CheckInResponse> checkIn(@RequestBody VisitDtos.CheckInRequest req) {
         String raw = req.token() != null ? req.token() : req.qrPayload();
@@ -42,9 +146,21 @@ public class PublicVisitController {
         if (t.getScope() != PatientToken.Scope.APPOINTMENT || t.getAppointmentId() == null) {
             throw ApiException.validation("An appointment token is required to check in");
         }
-        // Appointment-token check-in (self check-in, SMS QR) lands in the pilot (REQ-05); the skeleton uses the kiosk path.
-        throw new ApiException(HttpStatus.NOT_IMPLEMENTED, "NOT_IMPLEMENTED", "Self check-in is a pilot feature; use the kiosk");
+        Appointment a = appointments.findById(t.getAppointmentId()).orElseThrow(() -> ApiException.notFound("appointment"));
+        String location = numbering.resolveLocation(null);
+        if (location != null && numbering.location(location).map(IssuingLocation::isSelfPaymentEnabled).orElse(false)) {
+            throw ApiException.conflict("SELF_PAYMENT_REQUIRED", "This location collects the fee at check-in; use the poster QR flow");
+        }
+        Visit.Presence presence = "VIRTUAL".equalsIgnoreCase(req.presence()) ? Visit.Presence.VIRTUAL : Visit.Presence.PHYSICAL;
+        VisitService.CheckInResult r = visits.checkIn(new VisitService.CheckInCommand(a.getPatientId(), Visit.Channel.SELF_QR, presence,
+                req.language() == null ? "ms" : req.language(), false, null, null, Actor.patient(t.getTokenHash().substring(0, 12)), location, null, Set.of()));
+        var journey = queueQueries.journeyView(r.visit().getId(), r.visit().getLanguage());
+        VisitDtos.SeriesRef series = numbering.series(r.visit().getSeriesCode()).map(KioskController::seriesRef).orElse(null);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new VisitDtos.CheckInResponse(r.visit().getId(), r.visit().getTicketNo(), journey,
+                r.trackerToken(), r.trackerUrl(), null, series, r.visit().getPriorityCategory()));
     }
+
+    // ---- tracker (API-P03) ---------------------------------------------------------------------------------------
 
     @GetMapping("/visits/{token}")
     public VisitDtos.VisitView visit(@PathVariable String token) {
@@ -64,5 +180,33 @@ public class PublicVisitController {
         var patient = visits.patientOf(v);
         return new VisitDtos.VisitView(v.getId(), v.getTicketNo(), v.getStatus().name(), position, journey, v.getPresence().name(), summary,
                 patient == null ? null : patient.masked());
+    }
+
+    // ---- helpers ---------------------------------------------------------------------------------------------------
+
+    private IssuingLocation requirePoster(String locationCode, String posterCode) {
+        String code = locationCode == null ? "" : locationCode.trim().toUpperCase();
+        IssuingLocation loc = numbering.location(code).orElseThrow(() -> ApiException.notFound("issuing location " + code));
+        if (!PosterCodes.matches(props.getSecurity().getJwtSecret(), props.getFacility(), loc.code(), posterCode)) {
+            throw ApiException.forbidden("This poster code is not valid; scan the poster again");
+        }
+        return loc;
+    }
+
+    private PaymentViews.SelfCheckInResponse plainView(VisitService.CheckInResult r) {
+        Visit v = r.visit();
+        PaymentViews.SeriesRef series = numbering.series(v.getSeriesCode())
+                .map(s -> new PaymentViews.SeriesRef(s.code(), s.getNameBm(), s.getNameEn(), s.getCountersBm(), s.getCountersEn())).orElse(null);
+        return new PaymentViews.SelfCheckInResponse(null, v.getId(), v.getTicketNo(), queueQueries.journeyView(v.getId(), v.getLanguage()), r.trackerToken(),
+                r.trackerUrl(), v.getOpenedAt(), series, v.getPriorityCategory());
+    }
+
+    private static String clientIp(HttpServletRequest http) {
+        String fwd = http.getHeader("X-Forwarded-For");
+        return fwd != null && !fwd.isBlank() ? fwd.split(",")[0].trim() : http.getRemoteAddr();
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 }

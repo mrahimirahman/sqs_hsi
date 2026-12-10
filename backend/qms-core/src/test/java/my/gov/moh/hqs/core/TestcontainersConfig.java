@@ -8,6 +8,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import java.time.Duration;
+
 /**
  * Shared containers for integration tests (plan/01 §5). PostgreSQL uses a service connection; RabbitMQ's
  * connection details are registered explicitly because Boot 4 keeps that factory in a separate module.
@@ -16,15 +18,23 @@ import org.testcontainers.utility.DockerImageName;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfig {
 
+    /** Docker Desktop on a shared developer machine can take well over the 60 s default to start a cold image. */
+    private static final Duration STARTUP = Duration.ofMinutes(4);
+
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgres() {
-        return new PostgreSQLContainer(DockerImageName.parse("postgres:16-alpine"));
+        // not chained: ecj (the IDE) erases the raw SELF differently from javac and refuses the fluent form
+        PostgreSQLContainer c = new PostgreSQLContainer(DockerImageName.parse("postgres:16-alpine"));
+        c.withStartupTimeout(STARTUP);
+        return c;
     }
 
     @Bean
     RabbitMQContainer rabbit() {
-        return new RabbitMQContainer(DockerImageName.parse("rabbitmq:4-management-alpine"));
+        RabbitMQContainer c = new RabbitMQContainer(DockerImageName.parse("rabbitmq:4-management-alpine"));
+        c.withStartupTimeout(STARTUP);
+        return c;
     }
 
     @Bean

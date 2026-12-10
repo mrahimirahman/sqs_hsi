@@ -3,6 +3,7 @@ package my.gov.moh.hqs.core.admin.web;
 import my.gov.moh.hqs.core.admin.AdminRepositories;
 import my.gov.moh.hqs.core.admin.Facility;
 import my.gov.moh.hqs.core.admin.IssuingLocation;
+import my.gov.moh.hqs.core.admin.PosterCodes;
 import my.gov.moh.hqs.core.admin.PriorityCategory;
 import my.gov.moh.hqs.core.admin.SequencingRule;
 import my.gov.moh.hqs.core.admin.ServicePoint;
@@ -171,6 +172,19 @@ public class AdminConfigController {
         locations.save(l);
         audit.record(actor, before == null ? "config.location.create" : "config.location.update", "issuing_location", c, before, map(view(l)));
         return view(l);
+    }
+
+    public record PosterView(String locationCode, String posterCode, String url, String qrPayload) {
+    }
+
+    /** API-A21: the poster QR for a location (docs/spec/13 §1, SCR-10): a URL into the patient app with the derived poster code. */
+    @GetMapping("/issuing-locations/{code}/poster")
+    public PosterView poster(@PathVariable String code) {
+        String c = code.trim().toUpperCase();
+        IssuingLocation l = locations.findById(new IssuingLocation.Key(props.getFacility(), c)).orElseThrow(() -> ApiException.notFound("issuing location " + c));
+        String posterCode = PosterCodes.code(props.getSecurity().getJwtSecret(), props.getFacility(), l.code());
+        String url = props.getPublicBaseUrl().replaceAll("/+$", "") + "/daftar?lokasi=" + l.code() + "&kod=" + posterCode;
+        return new PosterView(l.code(), posterCode, url, url);
     }
 
     // ---- ticket series (API-A17) --------------------------------------------------------------------------

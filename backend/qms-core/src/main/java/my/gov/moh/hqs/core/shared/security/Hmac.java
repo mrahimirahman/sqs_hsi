@@ -1,4 +1,4 @@
-package my.gov.moh.hqs.core.payment;
+package my.gov.moh.hqs.core.shared.security;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -7,7 +7,7 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 
-/** HMAC-SHA256 of a callback body, hex encoded, as the mock gateway signs it (the real iPayment scheme is OQ-22). */
+/** HMAC-SHA256, hex encoded: gateway callback signatures (docs/spec/13 §10) and derived poster codes. */
 public final class Hmac {
 
     private Hmac() {
@@ -23,6 +23,7 @@ public final class Hmac {
         }
     }
 
+    /** Constant-time comparison of a presented signature with the expected one. */
     public static boolean matches(String secret, String body, String signature) {
         if (signature == null || signature.isBlank()) {
             return false;

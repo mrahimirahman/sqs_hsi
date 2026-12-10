@@ -44,8 +44,8 @@
 | E3.11 Priority categories PENSIONER and BLOOD_DONOR, citizenship rule for ELDERLY, counter removal of an unproven category (EC-23). **Built 8–9 Dec 2026**, including the counter action (API-S21) | REQ-18 | Pilot | M |
 | E3.12 HIS service calls HIS-01 (open encounter from appointment) and HIS-02 (record iPayment payment with receipt, payment mode IPAYMENT), client credentials and IP allow-list, idempotency; reuse PatientEncounterProcess.insertOP and insertBillPaymentWithReceipt ([13 §5](../spec/13-self-payment.md), [ADR-0019](../adr/0019-auto-encounter-and-ipayment-at-check-in.md)) | REQ-39, REQ-40 | Pilot; skeleton slice built 10 Dec 2026 (kiosk path, mocks; [13 §12](../spec/13-self-payment.md)) | L |
 | E3.13 QMS payment module: eligibility (13 §4), PaymentIntent states, iPayment client, signed callback and re-query, RECORD_FAILED retry, daily reconciliation report | REQ-40, REQ-41 | Pilot; skeleton slice built 10 Dec 2026 (kiosk path, mocks; [13 §12](../spec/13-self-payment.md)) | L |
-| E3.14 Patient PWA and kiosk screens: Daftar & bayar, amount, iPayment hand-off, DuitNow QR on the kiosk, receipt and number; counter monitor of unpaid and failed cases | REQ-39, REQ-41, REQ-42 | Pilot; skeleton slice built 10 Dec 2026 (kiosk path, mocks; [13 §12](../spec/13-self-payment.md)) | M |
-| E3.15 iPayment onboarding with JANM (OQ-22), sandbox tests, UAT with the HSI finance unit | REQ-40 | Pilot | M |
+| E3.14 Patient PWA and kiosk screens: Daftar & bayar, amount, iPayment hand-off, DuitNow QR on the kiosk, receipt and number; poster-QR phone path (SCR-10, API-A21/P01/P15); counter monitor of unpaid and failed cases | REQ-05, REQ-39, REQ-41, REQ-42 | Pilot; skeleton slice built 10 Dec 2026 (kiosk path and phone path, mocks; [13 §12](../spec/13-self-payment.md)); counter monitor open | M |
+| E3.15 iPayment onboarding with JANM (OQ-22), sandbox tests, UAT with the HSI finance unit | REQ-40 | Pilot; application approved by HOD IT on 11 Dec 2026, submitted through the HSI finance unit in week 1 | M |
 | E3.16 Clinic counter arrival (HOD IT 10 Dec 2026, point 6): `arrived_at` on queue entries, API-S22 scan endpoint, `arrival_required` per station (API-A20), counter arrival screen SCR-21, presence column, e2e steps ([02 §10](../spec/02-queue-algorithm.md)). **Built 10 Dec 2026** (migration V5) | REQ-43 | Pilot | S |
 
 ## E4 · Journey engine
@@ -112,9 +112,10 @@
 | E9.3 Vaadin 7 call panel inside the HIS patient record (SCR-11) | REQ-21 | Pilot | L |
 | E9.4 Vaadin 7 counter console (SCR-12) | REQ-22 | Pilot | L |
 | E9.5 Vaadin 7 pharmacy console (SCR-13) | REQ-23 | Pilot | L |
-| E9.6 Vaadin 7 dashboard, reports, monitor, rules, notifications (SCR-16..20) | REQ-28..REQ-32 | Pilot | L |
+| E9.6 Vaadin 7 dashboard, reports, monitor (SCR-16..18); rules and notifications moved to QMS `staff-web` ([ADR-0020](../adr/0020-admin-settings-in-qms-web.md)) | REQ-30..REQ-32 | Pilot | M |
 | E9.7 HIS release packaging, feature flag, change-window process (OQ-15) | — | Pilot | S |
-| E9.8 Retire or freeze staff-web | — | Pilot end | S |
+| E9.8 Freeze the staff-web operation views (clinic, counter, pharmacy); settings stay ([ADR-0020](../adr/0020-admin-settings-in-qms-web.md)) | — | Pilot end | S |
+| E9.9 `staff-web` CAS sign-in (API-S19) replacing the dev login outside `dev`; ADMIN-only `/settings`; link from the HIS menu | REQ-28, REQ-29 | Pilot | S |
 
 ## E10 · Pharmacy
 
@@ -141,6 +142,7 @@
 | E12.1 Admin APIs: facilities, stations, service points, rules, categories, devices (API-A01..A06) | REQ-28 | Pilot | L |
 | E12.2 Config export for disaster recovery | NFR-07 | Pilot | S |
 | E12.3 Audit query API (API-A15) | REQ-24 | Pilot | S |
+| E12.4 `staff-web` settings: stations and rules (SCR-19), notifications and priority (SCR-20); series tab built 8 Dec 2026 | REQ-28, REQ-29 | Pilot | M |
 
 ## E13 · KPI and reports
 

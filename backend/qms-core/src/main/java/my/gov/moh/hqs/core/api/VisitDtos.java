@@ -43,6 +43,23 @@ public final class VisitDtos {
     public record KioskCheckInRequest(String identifyRef, String language, boolean print, List<String> declaredCategories) {
     }
 
+    /** API-P01: the poster QR's location and code plus the MRN or IC the patient typed (SCR-10). */
+    public record LookupRequest(String locationCode, String posterCode, String mrn, String ic, String language) {
+    }
+
+    public record LocationRef(String code, String nameMs, String nameEn, boolean selfPayment) {
+    }
+
+    /** {@code lookupToken} (pa_, same day) starts the check-in; {@code trackerToken} is set instead when already checked in. */
+    public record LookupResponse(String lookupToken, PatientRef patient, List<AppointmentView> appointmentsToday, boolean eligible, Instant opensAt,
+                                 boolean alreadyCheckedIn, String trackerToken, String priorityCategory, SeriesRef series, RedirectRef redirect,
+                                 List<CategoryRef> declarableCategories, LocationRef location) {
+    }
+
+    /** API-P15. */
+    public record PhoneSelfCheckInRequest(String lookupToken, String locationCode, String posterCode, String language, List<String> declaredCategories) {
+    }
+
     public record PrintPayload(String ticket, String qr, Instant issuedAt, List<QueueViews.StepView> journey) {
     }
 

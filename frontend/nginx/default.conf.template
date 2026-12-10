@@ -59,6 +59,11 @@ server {
         try_files /patient/index.html =404;
     }
 
+    # Poster QR for phone self-check-in (SCR-10): /daftar?lokasi=...&kod=... is a patient-app route too.
+    location = /daftar {
+        try_files /patient/index.html =404;
+    }
+
     location /patient/ {
         try_files $uri $uri/ /patient/index.html;
     }

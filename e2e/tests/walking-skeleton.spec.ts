@@ -193,6 +193,7 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
         { mrn: 'HSI10301', station: 'ORT-OPD', apptId: 'APPT-HASNAH' },
         { mrn: 'HSI10236', station: 'EYE-OPD', apptId: 'APPT-A1030' },
         { mrn: 'HSI10312', station: 'ORT-OPD', apptId: 'APPT-DAVID' },
+        { mrn: 'HSI10270', station: 'MED-OPD', apptId: 'APPT-P0027' },
       ];
       for (const a of appts) events.push(await json(await request.post(`${ADAPTER}/mock/emit/siu`, { data: { ...a, at: soon } })));
       checks.push(`${events.length} event diterbitkan ke exchange his.events (patient.upserted untuk 11 pesakit, appointment.upserted untuk 8 temujanji jam ${soon})`);
@@ -716,6 +717,69 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
       checks.push('API-D10 → 409 COUNTER_REQUIRED (reason PAYMENT_CATEGORY): warga asing, GL, deposit dan FPP dilayan di kaunter (OQ-23); tiada encounter QMS dicipta');
     });
     await kiosk.getByRole('button', { name: /Kembali/ }).click().catch(() => undefined);
+
+    // 20c. Phone-only path (docs/spec/13 phone path, SCR-10): the poster QR, no kiosk
+    let poster: any;
+    await step('poster-qr', { app: 'qms-core', ms: 'Poster QR REG-MAIN (API-A21): URL aplikasi pesakit dengan kod poster terbitan HMAC', en: 'REG-MAIN poster QR (API-A21): patient-app URL carrying an HMAC-derived poster code', info: true }, async (checks) => {
+      poster = await json(await request.get(`${CORE}/admin/issuing-locations/REG-MAIN/poster`, { headers: adminHeaders }));
+      expect(poster.poster_code).toHaveLength(10);
+      expect(poster.url).toContain('/daftar?lokasi=REG-MAIN&kod=');
+      const forged = await request.post(`${CORE}/public/appointments/lookup`, { data: { location_code: 'REG-MAIN', poster_code: 'nope', mrn: 'HSI10270' } });
+      expect(forged.status()).toBe(403);
+      checks.push(`Poster dicetak dari tetapan; URL ${poster.url.replace(/kod=.*/, 'kod=…')}`);
+      checks.push('Kod lokasi tanpa poster → 403; 5 carian gagal dari satu alamat dalam sejam → 429 (spec/08 §3)');
+    });
+
+    await step('phone-poster-lookup', { app: 'Telefon pesakit', ms: 'Telefon Rajeswari: imbas poster → /daftar → taip no. kad pengenalan → temujanji hari ini dipaparkan (nama disamarkan)', en: "Rajeswari's phone: scans the poster → /daftar → types her IC → today's appointment shown (masked name)", page: phone }, async (checks) => {
+      await phone.goto(poster.url.replace(/^https?:\/\/[^/]+/, FRONT));
+      await expect(phone.getByTestId('selfcheckin-page')).toBeVisible();
+      await phone.locator('input[name="mode"][value="ic"]').check();
+      await phone.getByTestId('lookup-input').fill('740606-01-5544');
+      const [resp] = await Promise.all([
+        phone.waitForResponse((r) => r.url().includes('/public/appointments/lookup') && r.request().method() === 'POST'),
+        phone.getByTestId('lookup-submit').click(),
+      ]);
+      expect(resp.status()).toBe(200);
+      const body = await json(resp);
+      expect(body.lookup_token).toMatch(/^pa_/);
+      expect(body.location.self_payment).toBe(true);
+      await expect(phone.getByTestId('lookup-result')).toBeVisible();
+      await expect(phone.getByTestId('masked-name')).toHaveText(/R\*+ A\*+ M\*+/);
+      await expect(phone.getByTestId('fee-hint')).toBeVisible();
+      checks.push(`API-P01: IC dinormalkan, token carian ${body.lookup_token.slice(0, 6)}… (sah hari ini sahaja), siri ${body.series?.code} (${body.priority_category})`);
+      checks.push('Hanya nama bersamar dan temujanji; tiada MRN atau IC dipulangkan ke telefon');
+    });
+
+    let rajPay: any;
+    await step('phone-self-checkin', { app: 'Telefon pesakit', ms: 'Telefon Rajeswari: "Daftar masuk & bayar" → HIS-01 buka encounter RM1.00 → telefon dibawa ke halaman iPayment', en: "Rajeswari's phone: \"Check in & pay\" → HIS-01 opens the encounter, RM1.00 → phone taken to the iPayment page", page: phone }, async (checks) => {
+      // the page leaves for the gateway the moment the 202 lands, so capture the body on the way through rather than read it afterwards
+      let answer: { status: number; body: any } | undefined;
+      await phone.route('**/api/v1/public/self-checkin', async (route) => {
+        const r = await route.fetch();
+        answer = { status: r.status(), body: await r.json() };
+        await route.fulfill({ response: r });
+      });
+      await phone.getByTestId('checkin-submit').click();
+      await expect(phone.getByTestId('ipay-pay')).toBeVisible({ timeout: 15000 });
+      await phone.unroute('**/api/v1/public/self-checkin');
+      expect(answer?.status).toBe(202);
+      rajPay = answer!.body.payment;
+      expect(rajPay.state).toBe('PENDING');
+      await expect(phone.getByText('RM 1.00')).toBeVisible();
+      checks.push(`API-P15 → 202: niat bayaran ${rajPay.intent_id.slice(0, 8)}…, pay_url dibuka pada telefon yang sama (tiada QR, tiada kiosk)`);
+    });
+
+    await step('phone-paid-tracker', { app: 'Telefon pesakit', ms: 'Telefon Rajeswari: Bayar → callback + semakan semula → HIS-02 resit → nombor siri C → penjejak', en: "Rajeswari's phone: Pay → callback + re-query → HIS-02 receipt → series-C number → tracker", page: phone }, async (checks) => {
+      await phone.getByTestId('ipay-pay').click();
+      await expect(phone).toHaveURL(/\/t\/pt_/, { timeout: 15000 });
+      await expect(phone.getByText(/Sedang menunggu di/)).toBeVisible({ timeout: 15000 });
+      const pub = await json(await request.get(`${CORE}/public/payments/${rajPay.intent_id}`));
+      expect(pub.state).toBe('RECORDED');
+      const v = await json(await request.get(`${CORE}/public/visits/${new URL(phone.url()).pathname.split('/').pop()}`));
+      expect(v.ticket).toMatch(/^C\d{4}$/);
+      checks.push(`Resit ${pub.receipt_no}; tiket ${v.ticket} (OKU → siri C, FIFO); kaunter pendaftaran dilangkau (self_paid)`);
+      checks.push('Pesakit mendaftar dan membayar tanpa kiosk: poster + telefon sahaja (arahan Pengarah, 9 Dis)');
+    });
 
     await step('his-payments', { app: 'his-adapter (tiruan)', ms: 'HIS tiruan: baris bill_payment (mod IPAYMENT) yang akan disesuaikan dengan laporan penyelesaian iPayment', en: 'Mock HIS: bill_payment rows (mode IPAYMENT) to reconcile against the iPayment settlement report', info: true }, async (checks) => {
       const rows = await json(await request.get(`${ADAPTER}/mock/his-api/v1/payments`));

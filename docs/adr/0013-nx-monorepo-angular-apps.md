@@ -24,7 +24,7 @@ We will keep them in one Nx workspace (`frontend/`) as separate Angular 22 appli
 ## Consequences
 
 - Positive: a change to the API contract regenerates one client used by all apps (T-01, T-09).
-- Negative or accepted risk: `staff-web` is temporary and must be removed or frozen once the Vaadin screens exist ([ADR-0003](0003-staff-ui-vaadin7-inside-his.md)).
+- Negative or accepted risk: `staff-web` operation views are temporary and are frozen once the Vaadin screens exist ([ADR-0003](0003-staff-ui-vaadin7-inside-his.md)); its settings views are permanent ([ADR-0020](0020-admin-settings-in-qms-web.md)).
 - Follow-up: none.
 
 ## References

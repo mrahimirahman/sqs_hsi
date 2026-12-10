@@ -109,9 +109,10 @@
 | E9.3 Panel panggilan Vaadin 7 di dalam rekod pesakit HIS (SCR-11) | REQ-21 | Pilot | L |
 | E9.4 Konsol kaunter Vaadin 7 (SCR-12) | REQ-22 | Pilot | L |
 | E9.5 Konsol farmasi Vaadin 7 (SCR-13) | REQ-23 | Pilot | L |
-| E9.6 Dashboard, laporan, monitor, peraturan, notifikasi Vaadin 7 (SCR-16..20) | REQ-28..REQ-32 | Pilot | L |
+| E9.6 Dashboard, laporan, monitor Vaadin 7 (SCR-16..18); peraturan dan notifikasi dipindahkan ke `staff-web` QMS ([ADR-0020](../../adr/0020-admin-settings-in-qms-web.md)) | REQ-30..REQ-32 | Pilot | M |
 | E9.7 Pembungkusan release HIS, feature flag, proses tetingkap perubahan (OQ-15) | — | Pilot | S |
-| E9.8 Hentikan atau bekukan staff-web | — | Akhir Pilot | S |
+| E9.8 Bekukan view operasi staff-web (klinik, kaunter, farmasi); tetapan kekal ([ADR-0020](../../adr/0020-admin-settings-in-qms-web.md)) | — | Akhir Pilot | S |
+| E9.9 Log masuk CAS `staff-web` (API-S19) menggantikan log masuk dev di luar `dev`; `/settings` untuk ADMIN sahaja; pautan dari menu HIS | REQ-28, REQ-29 | Pilot | S |
 
 ## E10 · Farmasi
 
@@ -138,6 +139,7 @@
 | E12.1 API admin: fasiliti, stesen, titik servis, peraturan, kategori, peranti (API-A01..A06) | REQ-28 | Pilot | L |
 | E12.2 Eksport konfigurasi untuk pemulihan bencana | NFR-07 | Pilot | S |
 | E12.3 API pertanyaan audit (API-A15) | REQ-24 | Pilot | S |
+| E12.4 Tetapan `staff-web`: stesen dan peraturan (SCR-19), notifikasi dan keutamaan (SCR-20); tab siri dibina 8 Dis 2026 | REQ-28, REQ-29 | Pilot | M |
 
 ## E13 · KPI dan laporan
 

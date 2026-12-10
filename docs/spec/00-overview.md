@@ -40,7 +40,7 @@ The **walking skeleton** (first build increment, [plan/01](../plan/01-walking-sk
 | Counter staff | Registration counter clerk | Counter console (Vaadin 7 inside HIS) |
 | Clinic staff | Doctor or nurse in a consultation room | Call panel inside the HIS patient record |
 | Pharmacist | Outpatient pharmacy staff at screening, preparation and dispensing | Pharmacy console (Vaadin 7) |
-| Administrator | Hospital IT unit | Admin screens (Vaadin 7): stations, rules, notifications, integration monitor |
+| Administrator | Hospital IT unit | QMS settings in `staff-web` (stations, rules, ticket series, notifications, [ADR-0020](../adr/0020-admin-settings-in-qms-web.md)); integration monitor in the HIS (Vaadin 7) |
 | Management | Director, deputy, Quality Unit | KPI dashboard, reports, scheduled email |
 | HIS | HIS@KKM (Vaadin 7 / Hibernate / JDK 8), maintained by the project team, source in `C:\hsi\hiskkm` | HIS-side outbox or HL7 interface; read-only views + CDC as fallback ([05](05-his-integration.md)) |
 | Devices | Kiosks, TVs, room-door displays, edge node | Device API with per-device keys |
@@ -51,7 +51,8 @@ The **walking skeleton** (first build increment, [plan/01](../plan/01-walking-sk
 flowchart LR
   subgraph Hospital LAN
     HIS[HIS@KKM<br/>Vaadin 7 · JDK 8<br/>source held by the project team]
-    VS[Staff & admin screens<br/>Vaadin 7 in HIS · qms-client]
+    VS[Staff & management screens<br/>Vaadin 7 in HIS · qms-client]
+    ADM[QMS settings<br/>staff-web /settings · Angular]
     HISDB[(HIS database<br/>qms_outbox table · read-only views)]
     KIOSK[Kiosk<br/>MyKad / QR]
     TV[TV + door displays]
@@ -72,6 +73,7 @@ flowchart LR
   ADP -- Visit ID + timestamps --> HISDB
   ADP <--> MQ <--> CORE
   VS -- REST + @Push --> GW --> CORE
+  ADM -- REST --> GW
   KIOSK & TV & EDGE -- REST / SSE --> GW
   PWA -- REST / SSE --> GW
   CORE --> PG & RD

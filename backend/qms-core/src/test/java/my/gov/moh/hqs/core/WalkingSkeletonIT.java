@@ -448,6 +448,89 @@ class WalkingSkeletonIT {
         }
     }
 
+    @Test
+    @Order(9)
+    void phoneSelfCheckInFromThePosterQr() {
+        // SCR-10 / API-P01 + API-P15 (docs/spec/13 phone path): poster code, lookup by IC, payment on the same phone, return to the tracker
+        RestClient client = RestClient.builder().baseUrl("http://localhost:" + port + "/api/v1").build();
+        String admin = jwt(client, "admin1", List.of("ADMIN"), List.of());
+        Map<String, Object> regMain = new java.util.HashMap<>(Map.of("name_bm", "Dewan pendaftaran utama", "name_en", "Main registration hall", "own_numbering", false, "active", true));
+        regMain.put("self_payment_enabled", true);
+        put(client, admin, "/admin/issuing-locations/REG-MAIN", regMain);
+        try {
+            // Lim: eye clinic appointment in ten minutes, IC on file, never checked in
+            hisData.upsertPatient(new HisDataService.PatientData("HSI10262", "810707015599", "LIM WEI JIAN", LocalDate.of(1981, 7, 7), "M", "0161234567", Set.of()), "m90", Instant.now());
+            hisData.upsertAppointment("APPT-E1", "HSI10262", "EYE-OPD", Instant.now().plus(10, ChronoUnit.MINUTES), "SCHEDULED", "m91", Instant.now());
+            Map<?, ?> poster = client.get().uri("/admin/issuing-locations/REG-MAIN/poster").header(HttpHeaders.AUTHORIZATION, "Bearer " + admin).retrieve().body(Map.class);
+            String kod = String.valueOf(poster.get("poster_code"));
+            assertThat(kod).hasSize(10);
+            assertThat(String.valueOf(poster.get("url"))).contains("/daftar?lokasi=REG-MAIN&kod=" + kod);
+
+            ResponseEntity<String> forged = lookup(client, "nope", Map.of("mrn", "HSI10262"));
+            assertThat(forged.getStatusCode()).as("a guessed location without the poster is refused").isEqualTo(HttpStatus.FORBIDDEN);
+
+            // lookup by IC, dashes as typed
+            ResponseEntity<String> found = lookup(client, kod, Map.of("ic", "810707-01-5599"));
+            assertThat(found.getStatusCode()).isEqualTo(HttpStatus.OK);
+            Map<?, ?> lk = json(found.getBody());
+            assertThat(String.valueOf(lk.get("lookup_token"))).startsWith("pa_");
+            assertThat(((Map<?, ?>) lk.get("patient")).get("masked_name")).asString().matches("L[*]+ W[*]+ J[*]+");
+            assertThat(((Map<?, ?>) lk.get("location")).get("self_payment")).isEqualTo(true);
+            assertThat(lk.get("already_checked_in")).isEqualTo(false);
+
+            ResponseEntity<String> start = client.post().uri("/public/self-checkin").contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("lookup_token", lk.get("lookup_token"), "location_code", "REG-MAIN", "poster_code", kod, "language", "ms"))
+                    .retrieve().onStatus(s -> true, (q, s) -> { }).toEntity(String.class);
+            assertThat(start.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+            Map<?, ?> payment = (Map<?, ?>) json(start.getBody()).get("payment");
+            assertThat(payment.get("state")).isEqualTo("PENDING");
+            String intentId = String.valueOf(payment.get("intent_id"));
+            String gatewayRef = jdbc.queryForObject("select gateway_ref from payment_intent where id = ?::uuid", String.class, intentId);
+            fakeIpayment.pay(gatewayRef);
+
+            // the hosted page sends the phone back: the QMS re-queries, records, checks in and redirects to the tracker
+            ResponseEntity<Void> back = client.get().uri("/public/payments/" + intentId + "/return").retrieve().onStatus(s -> true, (q, s) -> { }).toBodilessEntity();
+            assertThat(back.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+            assertThat(String.valueOf(back.getHeaders().getLocation())).contains("/t/pt_");
+            Map<?, ?> pub = client.get().uri("/public/payments/" + intentId).retrieve().body(Map.class);
+            assertThat(pub.get("state")).isEqualTo("RECORDED");
+            Visit lim = visits.get(UUID.fromString(String.valueOf(jdbc.queryForObject("select visit_id from payment_intent where id = ?::uuid", String.class, intentId))));
+            assertThat(lim.getCheckInChannel()).isEqualTo(Visit.Channel.SELF_QR);
+            assertThat(lim.isSelfPaid()).isTrue();
+
+            // a second lookup now hands the tracker token
+            Map<?, ?> again = json(lookup(client, kod, Map.of("mrn", "HSI10262")).getBody());
+            assertThat(again.get("already_checked_in")).isEqualTo(true);
+            assertThat(String.valueOf(again.get("tracker_token"))).startsWith("pt_");
+
+            // five failed lookups from one address, then 429 (docs/spec/08 §3)
+            for (int i = 0; i < 5; i++) {
+                assertThat(lookup(client, kod, Map.of("mrn", "NOPE" + i)).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+            }
+            assertThat(lookup(client, kod, Map.of("mrn", "HSI10262")).getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        } finally {
+            regMain.put("self_payment_enabled", false);
+            put(client, admin, "/admin/issuing-locations/REG-MAIN", regMain);
+        }
+    }
+
+    private static ResponseEntity<String> lookup(RestClient client, String posterCode, Map<String, String> who) {
+        Map<String, Object> body = new java.util.HashMap<>(who);
+        body.put("location_code", "REG-MAIN");
+        body.put("poster_code", posterCode);
+        body.put("language", "ms");
+        return client.post().uri("/public/appointments/lookup").contentType(MediaType.APPLICATION_JSON).body(body)
+                .retrieve().onStatus(s -> true, (q, s) -> { }).toEntity(String.class);
+    }
+
+    private static Map<?, ?> json(String body) {
+        try {
+            return new tools.jackson.databind.ObjectMapper().readValue(body, Map.class);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("not JSON: " + body, e);
+        }
+    }
+
     private Map<?, ?> selfCheckIn(RestClient client, String mrn) {
         return client.post().uri("/device/kiosk/self-checkin").header("X-Device-Key", "dev-kiosk-1").contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("identify_ref", visits.identify(mrn, null).patientId().toString(), "language", "ms")).retrieve().body(Map.class);

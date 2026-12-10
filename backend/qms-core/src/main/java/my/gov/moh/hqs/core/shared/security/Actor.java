@@ -14,6 +14,11 @@ public record Actor(Type type, String id, String actingUser, String actingLocati
         return new Actor(Type.SYSTEM, "system", null, null, List.of(), List.of(), null);
     }
 
+    /** A patient acting through the public API with a same-day token; {@code ref} is a short token reference for the audit trail. */
+    public static Actor patient(String ref) {
+        return new Actor(Type.PATIENT_TOKEN, "phone", null, null, List.of(), List.of(), ref);
+    }
+
     public static Actor his(String controlId) {
         return new Actor(Type.HIS, "his-adapter", null, null, List.of(), List.of(), controlId);
     }

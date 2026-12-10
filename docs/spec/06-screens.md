@@ -2,7 +2,7 @@
 
 **Owns:** the catalogue of the 20 prototype screens as `SCR-nn`: purpose, audience, data shown, actions and the endpoints and events they use. Behaviour is *referenced*, not redefined: states in [01](01-domain-model.md), ordering in [02](02-queue-algorithm.md), endpoints and events in [04](04-api.md), notifications in [07](07-notifications.md).
 
-Source: the prototype canvases (English and Bahasa Melayu, 20 artboards each, 6 Dec 2026). Patient and display screens are **product designs** for the Angular apps. Staff and admin screens are **flow and content only**: they are rebuilt inside the HIS in Vaadin 7 following the HIS theme (REQ-21, [ADR-0003](../adr/0003-staff-ui-vaadin7-inside-his.md)).
+Source: the prototype canvases (English and Bahasa Melayu, 20 artboards each, 6 Dec 2026). Patient and display screens are **product designs** for the Angular apps. Staff and admin screens are **flow and content only**: they are rebuilt inside the HIS in Vaadin 7 following the HIS theme (REQ-21, [ADR-0003](../adr/0003-staff-ui-vaadin7-inside-his.md)), except the admin configuration screens SCR-19 and SCR-20, which stay in the QMS `staff-web` app ([ADR-0020](../adr/0020-admin-settings-in-qms-web.md)).
 
 ## 1. Apps and audiences
 
@@ -12,7 +12,8 @@ Source: the prototype canvases (English and Bahasa Melayu, 20 artboards each, 6 
 | Patient PWA | Angular + `@angular/pwa`, phone first, `frontend/apps/patient` | SCR-03 to SCR-10 | Patients on their own phone | Patient token |
 | Displays | Angular, `frontend/apps/tv-display`, `door-display` | SCR-14, SCR-15 | Waiting areas, consultation rooms | Device key |
 | Staff (HIS) | Vaadin 7 inside HIS via `qms-client`; temporary `frontend/apps/staff-web` in the skeleton | SCR-11 to SCR-13, SCR-21 | Counter, clinic, pharmacy staff | CAS → JWT |
-| Admin (HIS) | Vaadin 7 inside HIS | SCR-16 to SCR-20 | IT unit, management | CAS → JWT, roles ADMIN / MANAGEMENT |
+| Management (HIS) | Vaadin 7 inside HIS | SCR-16 to SCR-18 | IT unit, management | CAS → JWT, roles ADMIN / MANAGEMENT |
+| Admin settings (QMS) | Angular, `frontend/apps/staff-web` route `/settings` (permanent, [ADR-0020](../adr/0020-admin-settings-in-qms-web.md)) | SCR-19, SCR-20 | IT unit | CAS → JWT, role ADMIN |
 
 ## 2. Patient screens
 
@@ -28,7 +29,7 @@ Source: the prototype canvases (English and Bahasa Melayu, 20 artboards each, 6 
 | SCR-07 | PWA: find my ticket (`LostTicket`) | Recover position without login | Facility, service, number inputs; result card with status and people ahead | Find ticket → API-P12; Open tracker → API-P13 (adds IC last 4 / MRN step) | — | REQ-11 | Pilot |
 | SCR-08 | PWA: facility directory (`Facilities`) | Multi-site entry point | Search, type filter, facility cards with services and hours | Today's ticket → SCR-07; Call, Location (links) → API-P14 | — | REQ-12 | Later |
 | SCR-09 | PWA: my appointments (`MyAppointments`) | Upcoming HIS appointments, no login | Dated cards: items, Confirmed / Not confirmed / 3-day reminder chip, check-in opening time | Confirm attendance → SCR-03; Scan clinic QR → SCR-10 | — | REQ-06 | Pilot |
-| SCR-10 | PWA: self check-in by QR (`SelfCheckin`) | Poster QR + IC/MRN check-in at the clinic | Camera frame, "Location verified", station, IC/MRN input, masked name + time, window note, no-smartphone note | Lookup → API-P01; Activate my turn → API-P02 | — | REQ-05, REQ-37 | Pilot |
+| SCR-10 | PWA: self check-in by poster QR (`SelfCheckinPage`, route `/daftar?lokasi=…&kod=…`) | Poster QR → MRN or IC → today's appointment → check in, paying on the phone where the location collects the fee ([13](13-self-payment.md)); no kiosk, no account | Location name, MRN / IC toggle, masked name, today's appointments (time, clinic), series and counters, fee note, declarable categories, window note; already checked in → "See my queue"; errors: no appointment, wrong poster, too many attempts, counter required | Find → API-P01; Check in (& pay) → API-P15 → the phone opens `pay_url`, API-P13 `/return` lands on SCR-03; See my queue → SCR-03 | — | REQ-05, REQ-37, REQ-41 | ★ built 10 Dec 2026 (the phone's camera app opens the poster URL; no in-app camera) |
 
 ## 3. Staff screens (inside the HIS)
 
@@ -93,7 +94,7 @@ The series model of [02 §8](02-queue-algorithm.md) changes these screens; the r
 - **SCR-01 / SCR-02 kiosk:** the kiosk chooses the series from the HIS appointment and priority data, so the patient no longer reads the counter card. The slip and SCR-02 show the series and its counters, e.g. "B0157 · Pangkal 2 · Kaunter 5–7". A REDIRECT rule shows its message instead of a ticket (EC-24). A "blood donor" button lets donors declare themselves for series C, verified at the counter.
 - **SCR-12 registration counter:** the console calls only the series assigned to the counter; it can remove an unproven category (EC-23) and choose the series for a walk-in.
 - **SCR-14 TV:** each call shows its series and counters under the room ("Pangkal 3 · Kaunter 8–10"); device `tv-3` (dev key `dev-tv-3`) shows the main registration hall.
-- **SCR-19 admin:** a new tab edits issuing locations, series, counters per series and series rules, with a preview "this patient would get series …".
+- **SCR-19 admin (QMS `staff-web` `/settings`):** a new tab edits issuing locations, series, counters per series and series rules, with a preview "this patient would get series …".
 
 ## 8. Sample data
 

@@ -215,6 +215,49 @@ export interface SelfCheckInResponse {
   priority_category?: QueueCategory | null;
 }
 
+/** API-P01 (SCR-10): the poster QR's location and code plus the MRN or IC the patient typed. */
+export interface LookupRequest {
+  location_code: string;
+  poster_code: string;
+  mrn?: string;
+  ic?: string;
+  language?: Language;
+}
+
+export interface LocationRef {
+  code: string;
+  name_ms?: string;
+  name_en?: string;
+  /** The fee is collected at check-in here (docs/spec/13): API-P15 answers 202 and a pay_url. */
+  self_payment: boolean;
+}
+
+export interface LookupResponse {
+  /** Same-day appointment token (pa_) for API-P15; null when already checked in. */
+  lookup_token?: string | null;
+  patient: PatientRef;
+  appointments_today: AppointmentView[];
+  eligible: boolean;
+  opens_at?: string | null;
+  already_checked_in: boolean;
+  /** Set when already checked in today: open the tracker instead. */
+  tracker_token?: string | null;
+  priority_category?: QueueCategory;
+  series?: SeriesRef | null;
+  redirect?: RedirectRef | null;
+  declarable_categories?: CategoryRef[];
+  location: LocationRef;
+}
+
+/** API-P15. */
+export interface PhoneSelfCheckInRequest {
+  lookup_token: string;
+  location_code: string;
+  poster_code: string;
+  language?: Language;
+  declared_categories?: string[];
+}
+
 export interface PublicCheckInRequest {
   token?: string;
   qr_payload?: string;

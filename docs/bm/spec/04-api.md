@@ -32,7 +32,7 @@
 
 | Id | Kaedah & laluan | Tujuan | Permintaan → respons | Skeleton |
 |---|---|---|---|---|
-| API-P01 | `POST /public/appointments/lookup` | Daftar masuk sendiri langkah 1 (REQ-05): cari temujanji hari ini di stesen yang dinamakan oleh QR poster | `{facility, station_qr, ic \| mrn, location?}` → `{masked_name, appointment{station, scheduled_at}, opens_at, token(APPOINTMENT)}`; 404 tiada temujanji hari ini; 429 selepas 5 cubaan gagal per IP per jam | Pilot |
+| API-P01 | `POST /public/appointments/lookup` | Daftar masuk sendiri melalui QR poster, langkah 1 (REQ-05, SCR-10): lokasi dan kod poster serta MRN atau IC yang ditaip pesakit | `{location_code, poster_code, mrn \| ic, language}` → `{lookup_token(APPOINTMENT, hari yang sama), patient{masked_name}, appointments_today[], eligible, opens_at, already_checked_in, tracker_token?, priority_category, series, redirect, declarable_categories[], location{code, name_ms, name_en, self_payment}}`; 403 kod poster salah; 404 tiada temujanji hari ini; 429 selepas 5 cubaan gagal per IP per jam | ★ |
 | API-P02 | `POST /public/check-in` | Daftar masuk dengan token temujanji atau payload QR kiosk (REQ-03, REQ-05) | `{token \| qr_payload, presence, language}` → `201 {visit_id, ticket, tracker_token, journey[]}`; 409 sudah daftar masuk (memulangkan token tracker sedia ada); 425 sebelum tetingkap `{opens_at}` (EC-14) | ★ |
 | API-P03 | `GET /public/visits/{token}` | Snapshot tracker (REQ-07) | → `{ticket, status, current{station, position, ahead, estimate_min, now_calling}, journey[{station, status, times}], presence, notifications{push_subscribed}}` | ★ |
 | API-P04 | `GET /public/visits/{token}/stream` | Kemas kini langsung tracker | SSE: EV-09, EV-10, EV-11, EV-13 | ★ |
@@ -45,8 +45,9 @@
 | API-P11 | `POST /public/visits/{token}/feedback` | Penilaian selepas lawatan (REQ-10) | `{score 1–5}` → 201; satu bagi setiap lawatan | Pilot |
 | API-P12 | `GET /public/tickets?facility&station&number` | *Cari nombor giliran saya* (REQ-11): posisi giliran sahaja | → `{ticket, station, status, ahead, estimate_min}`; tidak sekali-kali token atau nama | Pilot |
 | API-P13 | `GET /public/payments/{intentId}`, `GET …/return` | Status bayaran untuk telefon (tiada data pesakit); pengembalian mendarat di penjejak sebaik nombor wujud | → `{intent_id, state, amount, exempt, receipt_no}`; return → 302 | ★ |
-| API-P13 | `POST /public/tickets/recover` | Pulihkan pautan tracker yang hilang | `{facility, station, number, ic_last4 \| mrn}` → `{tracker_token}`; 5 cubaan per jam per IP ([08](08-security-pdpa.md)) | Pilot |
+| API-P16 | `POST /public/tickets/recover` | Pulihkan pautan tracker yang hilang | `{facility, station, number, ic_last4 \| mrn}` → `{tracker_token}`; 5 cubaan per jam per IP ([08](08-security-pdpa.md)) | Pilot |
 | API-P14 | `GET /public/facilities` | Direktori (REQ-12) | → `[{code, name, type, services[], hours, phone, map_url}]` | Kemudian |
+| API-P15 | `POST /public/self-checkin` | Daftar masuk sendiri melalui QR poster, langkah 2 (REQ-05, REQ-41): daftar masuk, membayar di telefon jika lokasi mengutip fi ([13](13-self-payment.md)) | `{lookup_token, location_code, poster_code, language, declared_categories[]}` → 202 `{payment{intent_id, state, amount, pay_url, …}}` semasa pesakit membayar (telefon membuka `pay_url`; API-P13 `/return` mendarat di penjejak), 201 `{payment, visit_id, ticket, journey[], tracker_token, tracker_url, series}` jika dikecualikan atau lokasi tidak mengutip fi; 409 `COUNTER_REQUIRED` / `ALREADY_CHECKED_IN` / `REDIRECT`; 425 sebelum tetingkap | ★ |
 
 ## 4. Endpoint peranti
 
@@ -133,6 +134,7 @@ Kaunter farmasi memanggil API-S03 pada titik servis masing-masing; hanya entri R
 | API-A18 | `GET/POST /admin/ticket-series-rules`, `PUT/DELETE /admin/ticket-series-rules/{id}` | Peraturan siri: CATEGORY, DEPARTMENT, REDIRECT, DEFAULT ([02 §8.2](02-queue-algorithm.md)) | ★ (dibina 8 Dis) |
 | API-A19 | `POST /admin/ticket-series/preview` | Siri manakah yang akan diterima pesakit (MRN) atau kategori dan jabatan | ★ (dibina 8 Dis) |
 | API-A20 | `PUT /admin/stations/{stationId}` | Suis stesen `arrival_required` (REQ-43); ADMIN, diaudit | `{arrival_required}` → stesen | ★ |
+| API-A21 | `GET /admin/issuing-locations/{code}/poster` | QR poster sesuatu lokasi (SCR-10): URL aplikasi pesakit `/daftar?lokasi=…&kod=…` dengan kod poster yang diterbitkan daripada rahsia pelayan (tiada lajur; menukar rahsia membatalkan semua poster) | → `{location_code, poster_code, url, qr_payload}` | ★ |
 
 ### 5.5 Integrasi
 

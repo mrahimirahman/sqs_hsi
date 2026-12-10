@@ -54,4 +54,7 @@ first time, and the call panel shows "Tiba hh:mm" against "Belum tiba".
 The same run covers self-check-in with payment (docs/spec/13, mock HIS service and mock iPayment in his-adapter): the
 settings switch for REG-MAIN, an exempt patient (number at once), a paying patient (kiosk QR → mock iPayment page on the phone
 → signed callback → HIS receipt → number on the kiosk, tracker on the phone) and a non-citizen sent to the counter.
-`MOCK_PUBLIC_BASE_URL` is where the phone reaches the mock iPayment page; `QMS_PUBLIC_BASE_URL` is where the page sends it back. Kept copy: docs/test-reports/2026-12-09-walking-skeleton-ticket-series/.
+The phone-only path follows (docs/spec/13 phone path, SCR-10): the REG-MAIN poster QR from API-A21, Rajeswari opens
+`/daftar` on her phone, looks herself up by IC, presses "Daftar masuk & bayar", pays on the mock iPayment page on the
+same phone and lands on the tracker with a series-C number (steps poster-qr … phone-paid-tracker).
+`MOCK_PUBLIC_BASE_URL` is where the phone reaches the mock iPayment page; `QMS_PUBLIC_BASE_URL` is where the page sends it back. Kept copies: docs/test-reports/2026-12-11-phone-self-payment/ (70 steps, latest), 2026-12-10-self-payment/, 2026-12-10-clinic-arrival/, 2026-12-09-walking-skeleton-ticket-series/.

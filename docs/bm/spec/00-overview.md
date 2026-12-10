@@ -42,7 +42,7 @@ Lima hasil yang mesti dicapai oleh sistem (daripada dek cadangan):
 | Staf kaunter | Kerani kaunter pendaftaran | Konsol kaunter (Vaadin 7 dalam HIS) |
 | Staf klinik | Doktor atau jururawat di bilik konsultasi | Panel panggilan dalam rekod pesakit HIS |
 | Ahli farmasi | Staf farmasi pesakit luar di peringkat saringan, penyediaan dan pendispensan | Konsol farmasi (Vaadin 7) |
-| Pentadbir | Unit IT hospital | Skrin admin (Vaadin 7): stesen, peraturan, notifikasi, monitor integrasi |
+| Pentadbir | Unit IT hospital | Tetapan QMS dalam `staff-web` (stesen, peraturan, siri tiket, notifikasi, [ADR-0020](../../adr/0020-admin-settings-in-qms-web.md)); monitor integrasi dalam HIS (Vaadin 7) |
 | Pengurusan | Pengarah, timbalan pengarah, Unit Kualiti | Dashboard KPI, laporan, e-mel berjadual |
 | HIS | HIS@KKM (Vaadin 7 / Hibernate / JDK 8), dikekalkan oleh pasukan projek, kod sumber di `C:\hsi\hiskkm` | Outbox di sisi HIS atau antara muka HL7; view baca-sahaja + CDC sebagai fallback ([05](05-his-integration.md)) |
 | Peranti | Kiosk, TV, paparan pintu bilik, edge node | API peranti dengan kunci bagi setiap peranti |
@@ -53,7 +53,8 @@ Lima hasil yang mesti dicapai oleh sistem (daripada dek cadangan):
 flowchart LR
   subgraph LAN Hospital
     HIS[HIS@KKM<br/>Vaadin 7 · JDK 8<br/>kod sumber dipegang oleh pasukan projek]
-    VS[Skrin staf & admin<br/>Vaadin 7 dalam HIS · qms-client]
+    VS[Skrin staf & pengurusan<br/>Vaadin 7 dalam HIS · qms-client]
+    ADM[Tetapan QMS<br/>staff-web /settings · Angular]
     HISDB[(Pangkalan data HIS<br/>jadual qms_outbox · view baca-sahaja)]
     KIOSK[Kiosk<br/>MyKad / QR]
     TV[TV + paparan pintu bilik]
@@ -74,6 +75,7 @@ flowchart LR
   ADP -- ID Lawatan + cap masa --> HISDB
   ADP <--> MQ <--> CORE
   VS -- REST + @Push --> GW --> CORE
+  ADM -- REST --> GW
   KIOSK & TV & EDGE -- REST / SSE --> GW
   PWA -- REST / SSE --> GW
   CORE --> PG & RD

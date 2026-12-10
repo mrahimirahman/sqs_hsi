@@ -14,6 +14,7 @@ A new hospital Queue Management System (QMS) that gives each patient **one queue
 | Building self-check-in with payment (iPayment) | [13-self-payment](docs/spec/13-self-payment.md), [ADR-0019](docs/adr/0019-auto-encounter-and-ipayment-at-check-in.md) |
 | Building screens (Angular or Vaadin 7) | [06-screens](docs/spec/06-screens.md), [04-api](docs/spec/04-api.md) |
 | Planning or managing delivery | [plan/02-roadmap-24w](docs/plan/02-roadmap-24w.md), [plan/05-backlog](docs/plan/05-backlog.md) |
+| Deciding the optional hardware (door displays, clinic QR scanners) | [plan/06-hardware-options](docs/plan/06-hardware-options.md) |
 | Wondering why something was decided | [docs/adr/](docs/adr/) |
 
 Document conventions, identifier scheme and verification commands: [docs/README.md](docs/README.md).

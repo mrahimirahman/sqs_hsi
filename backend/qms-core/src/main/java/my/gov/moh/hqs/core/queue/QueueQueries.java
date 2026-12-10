@@ -241,6 +241,12 @@ public class QueueQueries {
         }).toList();
     }
 
+    /** Station ref by id, or a bare ref when the station is unknown. */
+    public QueueViews.StationRef stationRef(String stationId, String language) {
+        return stations.stations().stream().filter(s -> s.getId().equals(stationId)).findFirst().map(s -> ref(s, language))
+                .orElse(new QueueViews.StationRef(stationId, stationId, null));
+    }
+
     public static QueueViews.StationRef ref(Station s, String language) {
         return new QueueViews.StationRef(s.getId(), s.name(language), s.getType().name());
     }

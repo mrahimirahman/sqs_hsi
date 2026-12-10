@@ -25,6 +25,7 @@ Folder ini merupakan cermin Bahasa Melayu bagi `docs/spec` dan `docs/plan`, deng
 | [plan/03-migration-cutover.md](plan/03-migration-cutover.md) | Runbook go-live: urutan operasi penukaran setiap klinik pilot daripada iQMS kepada QMS, senarai semak go-live, prosedur rollback dan pematian iQMS. |
 | [plan/04-environments-cicd.md](plan/04-environments-cicd.md) | Persekitaran, CI/CD dan operasi: persekitaran daripada komputer pembangun hingga ke produksi, pipeline GitLab CI, konfigurasi dan rahsia, sandaran dan pemulihan, pemantauan dan proses keluaran. |
 | [plan/05-backlog.md](plan/05-backlog.md) | Backlog: epik dan cerita yang diterbitkan daripada daftar keperluan, ditag mengikut inkremen penghantaran (Skeleton, Pilot, Later) dan disaizkan. |
+| [plan/06-hardware-options.md](plan/06-hardware-options.md) | Nota perkakasan untuk cadangan: paparan pintu (Pilihan A/B, pemilihan bilik, PoE) dan pengimbas QR klinik (spesifikasi, sandaran), dengan masa pendahuluan dan keputusan untuk Ketua IT. |
 
 ## Nota
 

@@ -1,6 +1,7 @@
 package my.gov.moh.hqs.core.payment;
 
 import my.gov.moh.hqs.core.shared.config.HqsProperties;
+import my.gov.moh.hqs.core.shared.security.Hmac;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 

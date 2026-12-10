@@ -145,6 +145,54 @@ paths:
         '200': { description: Received, content: { application/json: { schema: { type: object, properties: { received: { type: boolean }, state: { type: string } } } } } }
         '403': { $ref: '#/components/responses/Problem' }
         default: { $ref: '#/components/responses/Problem' }
+  /public/appointments/lookup:
+    post:
+      x-api-id: API-P01
+      tags: [public]
+      summary: "Poster QR self-check-in, step 1 (REQ-05, SCR-10): location and poster code from the QR plus the MRN or IC; 429 after five failed lookups from one address in an hour"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [location_code, poster_code]
+              properties:
+                location_code: { type: string }
+                poster_code: { type: string }
+                mrn: { type: string }
+                ic: { type: string }
+                language: { type: string }
+      responses:
+        '200': { description: Today's appointment and a same-day lookup token, content: { application/json: { schema: { $ref: '#/components/schemas/LookupResponse' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /public/self-checkin:
+    post:
+      x-api-id: API-P15
+      tags: [public]
+      summary: "Poster QR self-check-in, step 2: with payment at a location that collects the fee (202 sends the phone to the hosted page), else a plain check-in (201)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lookup_token, location_code, poster_code]
+              properties:
+                lookup_token: { type: string }
+                location_code: { type: string }
+                poster_code: { type: string }
+                language: { type: string }
+                declared_categories: { type: array, items: { type: string } }
+      responses:
+        '201': { description: Number issued, content: { application/json: { schema: { $ref: '#/components/schemas/SelfCheckInResponse' } } } }
+        '202': { description: Payment pending at iPayment, content: { application/json: { schema: { $ref: '#/components/schemas/SelfCheckInResponse' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        '425': { $ref: '#/components/responses/BeforeWindow' }
+        default: { $ref: '#/components/responses/Problem' }
   /public/payments/{intentId}:
     get:
       x-api-id: API-P13
@@ -367,6 +415,15 @@ paths:
       responses:
         '200': { description: Locations, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/IssuingLocation' } } } } }
 
+  /admin/issuing-locations/{code}/poster:
+    get:
+      x-api-id: API-A21
+      tags: [admin]
+      summary: "The poster QR of a location (docs/spec/13 §1, SCR-10): patient-app URL carrying a derived poster code"
+      parameters: [ { name: code, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200': { description: Poster, content: { application/json: { schema: { type: object, properties: { location_code: { type: string }, poster_code: { type: string }, url: { type: string }, qr_payload: { type: string } } } } } }
+        default: { $ref: '#/components/responses/Problem' }
   /admin/issuing-locations/{code}:
     put:
       x-api-id: API-A16
@@ -663,6 +720,22 @@ components:
         print_payload: { $ref: '#/components/schemas/PrintPayload' }
         series: { $ref: '#/components/schemas/SeriesRef' }
         priority_category: { type: string }
+    LookupResponse:
+      type: object
+      required: [patient, appointments_today, eligible, already_checked_in, location]
+      properties:
+        lookup_token: { type: string, description: Same-day appointment token (pa_) for API-P15 }
+        patient: { $ref: '#/components/schemas/PatientRef' }
+        appointments_today: { type: array, items: { $ref: '#/components/schemas/AppointmentView' } }
+        eligible: { type: boolean }
+        opens_at: { type: string, format: date-time }
+        already_checked_in: { type: boolean }
+        tracker_token: { type: string, description: Set when already checked in today }
+        priority_category: { type: string }
+        series: { $ref: '#/components/schemas/SeriesRef' }
+        redirect: { $ref: '#/components/schemas/RedirectRef' }
+        declarable_categories: { type: array, items: { $ref: '#/components/schemas/CategoryRef' } }
+        location: { type: object, properties: { code: { type: string }, name_ms: { type: string }, name_en: { type: string }, self_payment: { type: boolean } } }
     PaymentView:
       type: object
       required: [intent_id, state, amount, currency, exempt]

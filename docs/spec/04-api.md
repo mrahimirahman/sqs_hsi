@@ -30,7 +30,7 @@
 
 | Id | Method & path | Purpose | Request → response | Skeleton |
 |---|---|---|---|---|
-| API-P01 | `POST /public/appointments/lookup` | Self check-in step 1 (REQ-05): find today's appointment at the station named by a poster QR | `{facility, station_qr, ic \| mrn, location?}` → `{masked_name, appointment{station, scheduled_at}, opens_at, token(APPOINTMENT)}`; 404 none today; 429 after 5 failed attempts per IP per hour | Pilot |
+| API-P01 | `POST /public/appointments/lookup` | Poster-QR self check-in, step 1 (REQ-05, SCR-10): the poster's location and code plus the MRN or IC the patient typed | `{location_code, poster_code, mrn \| ic, language}` → `{lookup_token(APPOINTMENT, same day), patient{masked_name}, appointments_today[], eligible, opens_at, already_checked_in, tracker_token?, priority_category, series, redirect, declarable_categories[], location{code, name_ms, name_en, self_payment}}`; 403 wrong poster code; 404 none today; 429 after 5 failed attempts per IP per hour | ★ |
 | API-P02 | `POST /public/check-in` | Check in with an appointment token or kiosk QR payload (REQ-03, REQ-05) | `{token \| qr_payload, presence, language}` → `201 {visit_id, ticket, tracker_token, journey[]}`; 409 already checked in (returns existing tracker token); 425 before window `{opens_at}` (EC-14) | ★ |
 | API-P03 | `GET /public/visits/{token}` | Tracker snapshot (REQ-07) | → `{ticket, status, current{station, position, ahead, estimate_min, now_calling}, journey[{station, status, times}], presence, notifications{push_subscribed}}` | ★ |
 | API-P04 | `GET /public/visits/{token}/stream` | Tracker live updates | SSE: EV-09, EV-10, EV-11, EV-13 | ★ |
@@ -43,8 +43,9 @@
 | API-P11 | `POST /public/visits/{token}/feedback` | Rating after the visit (REQ-10) | `{score 1–5}` → 201; one per visit | Pilot |
 | API-P12 | `GET /public/tickets?facility&station&number` | *Find my ticket* (REQ-11): queue position only | → `{ticket, station, status, ahead, estimate_min}`; never a token or name | Pilot |
 | API-P13 | `GET /public/payments/{intentId}`, `GET …/return` | Payment state for the phone (never patient data); the return lands on the tracker once a number exists | → `{intent_id, state, amount, exempt, receipt_no}`; return → 302 | ★ |
-| API-P13 | `POST /public/tickets/recover` | Restore a lost tracker link | `{facility, station, number, ic_last4 \| mrn}` → `{tracker_token}`; 5 attempts per hour per IP ([08](08-security-pdpa.md)) | Pilot |
+| API-P16 | `POST /public/tickets/recover` | Restore a lost tracker link | `{facility, station, number, ic_last4 \| mrn}` → `{tracker_token}`; 5 attempts per hour per IP ([08](08-security-pdpa.md)) | Pilot |
 | API-P14 | `GET /public/facilities` | Directory (REQ-12) | → `[{code, name, type, services[], hours, phone, map_url}]` | Later |
+| API-P15 | `POST /public/self-checkin` | Poster-QR self check-in, step 2 (REQ-05, REQ-41): check in, paying on the phone where the location collects the fee ([13](13-self-payment.md)) | `{lookup_token, location_code, poster_code, language, declared_categories[]}` → 202 `{payment{intent_id, state, amount, pay_url, …}}` while the patient pays (the phone opens `pay_url`; API-P13 `/return` lands on the tracker), 201 `{payment, visit_id, ticket, journey[], tracker_token, tracker_url, series}` when exempt or when the location does not collect the fee; 409 `COUNTER_REQUIRED` / `ALREADY_CHECKED_IN` / `REDIRECT`; 425 before window | ★ |
 
 ## 4. Device endpoints
 
@@ -131,6 +132,7 @@ Pharmacy counters call API-S03 on their own service point; only READY entries ar
 | API-A18 | `GET/POST /admin/ticket-series-rules`, `PUT/DELETE /admin/ticket-series-rules/{id}` | Series rules: CATEGORY, DEPARTMENT, REDIRECT, DEFAULT ([02 §8.2](02-queue-algorithm.md)) | ★ (built 8 Dec) |
 | API-A19 | `POST /admin/ticket-series/preview` | Which series a patient (MRN) or a category and department would get | ★ (built 8 Dec) |
 | API-A20 | `PUT /admin/stations/{stationId}` | Station switch `arrival_required` (REQ-43); ADMIN, audited | `{arrival_required}` → station | ★ |
+| API-A21 | `GET /admin/issuing-locations/{code}/poster` | The poster QR of a location (SCR-10): patient-app URL `/daftar?lokasi=…&kod=…` with a poster code derived from the server secret (no column; rotating the secret voids every poster) | → `{location_code, poster_code, url, qr_payload}` | ★ |
 
 ### 5.5 Integration
 

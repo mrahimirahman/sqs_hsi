@@ -133,7 +133,8 @@ EC-26..EC-31 in [10](10-edge-cases.md).
 | iPayment (§8) | Mocked in his-adapter (`/mock/ipayment`): create, hosted page with Bayar / Batal, signed callback, status, cancel. The real request and callback formats wait for JANM onboarding (OQ-22); only `HttpIpaymentGateway` knows the shape |
 | Paid patient always gets a number (§6) | Built: HIS-02 failure leaves RECORD_FAILED, the number is still issued, the sweep retries up to `PAYMENT_MAX_ATTEMPTS` (EC-26) |
 | Journey | Built: a self-paid visit skips the FIRST rule (registration counter) |
-| Phone path (SCR-10), counter monitor of failed records, reconciliation report, refunds | Not yet; the phone return (API-P13) already lands on the tracker |
+| Phone path (SCR-10): poster QR → `/daftar?lokasi=…&kod=…` in the patient app → MRN or IC → appointment card → "Daftar masuk & bayar" → iPayment on the same phone → tracker. No kiosk, no account | Built 10 Dec 2026 (evening): API-A21 `GET /admin/issuing-locations/{code}/poster` (poster code derived from the server secret, no new column), API-P01 `POST /public/appointments/lookup` (wrong poster → 403; 5 failed lookups per address per hour → 429), API-P15 `POST /public/self-checkin` (202 → `pay_url`; 201 when exempt or when the location does not collect the fee); patient-app route `/daftar`; WalkingSkeletonIT 9; e2e steps poster-qr … phone-paid-tracker |
+| Counter monitor of failed records, reconciliation report, refunds | Not yet |
 
 Tests: WalkingSkeletonIT 8 with in-process fakes (`hqs.payment.mode=fake`); Playwright chapter "self-check-in with payment" (settings switch, exempt, paid, non-citizen, HIS payment rows).
 

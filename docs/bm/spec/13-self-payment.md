@@ -133,7 +133,8 @@ EC-26..EC-31 dalam [10](10-edge-cases.md).
 | iPayment (§8) | Ditiru dalam his-adapter (`/mock/ipayment`): cipta, halaman dihoskan dengan Bayar / Batal, callback ditandatangani, status, batal. Format permintaan dan callback sebenar menunggu pendaftaran JANM (OQ-22); hanya `HttpIpaymentGateway` mengetahui bentuknya |
 | Pesakit yang membayar sentiasa mendapat nombor (§6) | Dibina: kegagalan HIS-02 meninggalkan RECORD_FAILED, nombor tetap dikeluarkan, sapuan mencuba semula sehingga `PAYMENT_MAX_ATTEMPTS` (EC-26) |
 | Perjalanan | Dibina: lawatan berbayar sendiri melangkau peraturan FIRST (kaunter pendaftaran) |
-| Laluan telefon (SCR-10), monitor kaunter bagi rekod gagal, laporan penyesuaian, bayaran balik | Belum; pengembalian telefon (API-P13) sudah mendarat di penjejak |
+| Laluan telefon (SCR-10): QR poster → `/daftar?lokasi=…&kod=…` dalam aplikasi pesakit → MRN atau IC → kad temujanji → "Daftar masuk & bayar" → iPayment pada telefon yang sama → penjejak. Tiada kiosk, tiada akaun | Dibina 10 Dis 2026 (petang): API-A21 `GET /admin/issuing-locations/{code}/poster` (kod poster diterbitkan daripada rahsia pelayan, tiada lajur baharu), API-P01 `POST /public/appointments/lookup` (poster salah → 403; 5 carian gagal per alamat per jam → 429), API-P15 `POST /public/self-checkin` (202 → `pay_url`; 201 jika dikecualikan atau lokasi tidak mengutip fi); laluan aplikasi pesakit `/daftar`; WalkingSkeletonIT 9; langkah e2e poster-qr … phone-paid-tracker |
+| Monitor kaunter bagi rekod gagal, laporan penyesuaian, bayaran balik | Belum |
 
 Ujian: WalkingSkeletonIT 8 dengan tiruan dalam proses (`hqs.payment.mode=fake`); bab Playwright "daftar masuk sendiri dengan bayaran" (suis tetapan, dikecualikan, berbayar, bukan warganegara, baris bayaran HIS).
 

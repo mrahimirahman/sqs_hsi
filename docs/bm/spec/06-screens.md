@@ -4,7 +4,7 @@
 
 **Skop:** katalog 20 skrin prototaip sebagai `SCR-nn`: tujuan, pengguna sasaran, data dipaparkan, tindakan serta endpoint dan acara yang digunakannya. Kelakuan *dirujuk*, bukan ditakrif semula: keadaan dalam [01](01-domain-model.md), susunan dalam [02](02-queue-algorithm.md), endpoint dan acara dalam [04](04-api.md), notifikasi dalam [07](07-notifications.md).
 
-Sumber: kanvas prototaip (Bahasa Inggeris dan Bahasa Melayu, 20 artboard setiap satu, 6 Dis 2026). Skrin pesakit dan skrin paparan ialah **reka bentuk produk** untuk aplikasi Angular. Skrin staf dan admin adalah **aliran dan kandungan sahaja**: skrin ini dibina semula di dalam HIS menggunakan Vaadin 7 mengikut tema HIS (REQ-21, [ADR-0003](../../adr/0003-staff-ui-vaadin7-inside-his.md)).
+Sumber: kanvas prototaip (Bahasa Inggeris dan Bahasa Melayu, 20 artboard setiap satu, 6 Dis 2026). Skrin pesakit dan skrin paparan ialah **reka bentuk produk** untuk aplikasi Angular. Skrin staf dan admin adalah **aliran dan kandungan sahaja**: skrin ini dibina semula di dalam HIS menggunakan Vaadin 7 mengikut tema HIS (REQ-21, [ADR-0003](../../adr/0003-staff-ui-vaadin7-inside-his.md)), kecuali skrin konfigurasi admin SCR-19 dan SCR-20 yang kekal dalam aplikasi `staff-web` QMS ([ADR-0020](../../adr/0020-admin-settings-in-qms-web.md)).
 
 ## 1. Aplikasi dan pengguna sasaran
 
@@ -14,7 +14,8 @@ Sumber: kanvas prototaip (Bahasa Inggeris dan Bahasa Melayu, 20 artboard setiap 
 | PWA Pesakit | Angular + `@angular/pwa`, telefon diutamakan, `frontend/apps/patient` | SCR-03 hingga SCR-10 | Pesakit di telefon sendiri | Token pesakit |
 | Paparan | Angular, `frontend/apps/tv-display`, `door-display` | SCR-14, SCR-15 | Ruang menunggu, bilik konsultasi | Kunci peranti |
 | Staf (HIS) | Vaadin 7 di dalam HIS melalui `qms-client`; `frontend/apps/staff-web` sementara dalam skeleton | SCR-11 hingga SCR-13, SCR-21 | Staf kaunter, klinik, farmasi | CAS → JWT |
-| Admin (HIS) | Vaadin 7 di dalam HIS | SCR-16 hingga SCR-20 | Unit IT, pengurusan | CAS → JWT, peranan ADMIN / MANAGEMENT |
+| Pengurusan (HIS) | Vaadin 7 di dalam HIS | SCR-16 hingga SCR-18 | Unit IT, pengurusan | CAS → JWT, peranan ADMIN / MANAGEMENT |
+| Tetapan admin (QMS) | Angular, `frontend/apps/staff-web` laluan `/settings` (kekal, [ADR-0020](../../adr/0020-admin-settings-in-qms-web.md)) | SCR-19, SCR-20 | Unit IT | CAS → JWT, peranan ADMIN |
 
 ## 2. Skrin pesakit
 
@@ -30,7 +31,7 @@ Sumber: kanvas prototaip (Bahasa Inggeris dan Bahasa Melayu, 20 artboard setiap 
 | SCR-07 | PWA: cari tiket saya (`LostTicket`) | Mendapatkan semula kedudukan tanpa log masuk | Input fasiliti, servis, nombor; kad hasil dengan status dan bilangan orang di hadapan | Cari tiket → API-P12; Buka tracker → API-P13 (menambah langkah 4 digit akhir IC / MRN) | — | REQ-11 | Pilot |
 | SCR-08 | PWA: direktori fasiliti (`Facilities`) | Titik masuk berbilang tapak | Carian, penapis jenis, kad fasiliti dengan servis dan waktu operasi | Tiket hari ini → SCR-07; Hubungi, Lokasi (pautan) → API-P14 | — | REQ-12 | Kemudian |
 | SCR-09 | PWA: temujanji saya (`MyAppointments`) | Temujanji HIS akan datang, tanpa log masuk | Kad bertarikh: item, cip Disahkan / Belum disahkan / peringatan 3 hari, waktu buka check-in | Sahkan kehadiran → SCR-03; Imbas QR klinik → SCR-10 | — | REQ-06 | Pilot |
-| SCR-10 | PWA: check-in kendiri melalui QR (`SelfCheckin`) | QR poster + check-in IC/MRN di klinik | Bingkai kamera, "Lokasi disahkan", stesen, input IC/MRN, nama disamarkan + masa, nota tetingkap, nota tanpa telefon pintar | Carian → API-P01; Aktifkan giliran saya → API-P02 | — | REQ-05, REQ-37 | Pilot |
+| SCR-10 | PWA: daftar masuk sendiri melalui QR poster (`SelfCheckinPage`, laluan `/daftar?lokasi=…&kod=…`) | QR poster → MRN atau IC → temujanji hari ini → daftar masuk, membayar di telefon jika lokasi mengutip fi ([13](13-self-payment.md)); tiada kiosk, tiada akaun | Nama lokasi, togol MRN / IC, nama disamarkan, temujanji hari ini (masa, klinik), siri dan kaunter, nota fi, kategori yang boleh diisytiharkan, nota tetingkap; sudah daftar masuk → "Lihat giliran saya"; ralat: tiada temujanji, poster salah, terlalu banyak cubaan, perlu ke kaunter | Cari → API-P01; Daftar masuk (& bayar) → API-P15 → telefon membuka `pay_url`, API-P13 `/return` mendarat di SCR-03; Lihat giliran saya → SCR-03 | — | REQ-05, REQ-37, REQ-41 | ★ dibina 10 Dis 2026 (aplikasi kamera telefon membuka URL poster; tiada kamera dalam aplikasi) |
 
 ## 3. Skrin staf (di dalam HIS)
 
@@ -95,7 +96,7 @@ Model siri dalam [02 §8](02-queue-algorithm.md) mengubah skrin berikut; baris d
 - **SCR-01 / SCR-02 kiosk:** kiosk memilih siri daripada temujanji HIS dan data keutamaan, jadi pesakit tidak lagi perlu membaca kad di kaunter. Slip dan SCR-02 memaparkan siri dan kaunternya, cth. "B0157 · Pangkal 2 · Kaunter 5–7". Peraturan REDIRECT memaparkan mesejnya dan bukan tiket (EC-24). Butang "penderma darah" membolehkan penderma mengisytiharkan diri untuk siri C, disahkan di kaunter.
 - **SCR-12 kaunter pendaftaran:** konsol hanya memanggil siri yang ditetapkan kepada kaunter itu; ia boleh membuang kategori yang tidak dapat dibuktikan (EC-23) dan memilih siri bagi pesakit tanpa temujanji.
 - **SCR-14 TV:** setiap panggilan memaparkan siri dan kaunternya di bawah bilik ("Pangkal 3 · Kaunter 8–10"); peranti `tv-3` (kunci dev `dev-tv-3`) memaparkan dewan pendaftaran utama.
-- **SCR-19 admin:** tab baharu untuk mengedit lokasi pengeluaran, siri, kaunter bagi setiap siri dan peraturan siri, dengan pratonton "pesakit ini akan mendapat siri …".
+- **SCR-19 admin (`staff-web` QMS `/settings`):** tab baharu untuk mengedit lokasi pengeluaran, siri, kaunter bagi setiap siri dan peraturan siri, dengan pratonton "pesakit ini akan mendapat siri …".
 
 ## 8. Data sampel
 
