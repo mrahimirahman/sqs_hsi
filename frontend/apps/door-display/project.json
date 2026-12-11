@@ -50,7 +50,8 @@
               "replace": "apps/door-display/src/environments/environment.ts",
               "with": "apps/door-display/src/environments/environment.prod.ts"
             }
-          ]
+          ],
+          "serviceWorker": "apps/door-display/ngsw-config.json"
         },
         "development": {
           "optimization": false,
@@ -66,6 +67,10 @@
       },
       "executor": "@angular/build:dev-server",
       "defaultConfiguration": "development",
+      "options": {
+        "port": 4203,
+        "proxyConfig": "apps/door-display/proxy.conf.mjs"
+      },
       "configurations": {
         "production": {
           "buildTarget": "door-display:build:production"
@@ -73,10 +78,6 @@
         "development": {
           "buildTarget": "door-display:build:development"
         }
-      },
-      "options": {
-        "port": 4203,
-        "proxyConfig": "apps/door-display/proxy.conf.mjs"
       }
     },
     "test": {

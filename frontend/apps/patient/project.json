@@ -67,6 +67,10 @@
       },
       "executor": "@angular/build:dev-server",
       "defaultConfiguration": "development",
+      "options": {
+        "port": 4200,
+        "proxyConfig": "apps/patient/proxy.conf.mjs"
+      },
       "configurations": {
         "production": {
           "buildTarget": "patient:build:production"
@@ -74,10 +78,6 @@
         "development": {
           "buildTarget": "patient:build:development"
         }
-      },
-      "options": {
-        "port": 4200,
-        "proxyConfig": "apps/patient/proxy.conf.mjs"
       }
     },
     "test": {

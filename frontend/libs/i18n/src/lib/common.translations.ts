@@ -4,6 +4,13 @@ import { Translations } from './i18n.service';
 export const COMMON_TRANSLATIONS: Translations = {
   ms: {
     'common.hospital': 'Hospital Sultan Ismail',
+    'pwa.update': 'Versi baharu tersedia',
+    'pwa.reload': 'Muat semula',
+    'pwa.offline': 'Mod terhad: sambungan terputus, data mungkin tidak terkini',
+    'pwa.install.title': 'Pasang aplikasi',
+    'pwa.install.body': 'Buka dengan satu ketukan dan terima notifikasi giliran',
+    'pwa.install.yes': 'Pasang',
+    'pwa.install.later': 'Nanti',
     'common.retry': 'Cuba lagi',
     'common.back': 'Kembali',
     'common.close': 'Tutup',
@@ -30,6 +37,13 @@ export const COMMON_TRANSLATIONS: Translations = {
   },
   en: {
     'common.hospital': 'Hospital Sultan Ismail',
+    'pwa.update': 'A new version is ready',
+    'pwa.reload': 'Reload',
+    'pwa.offline': 'Limited mode: connection lost, data may be stale',
+    'pwa.install.title': 'Install the app',
+    'pwa.install.body': 'Open it with one tap and get queue notifications',
+    'pwa.install.yes': 'Install',
+    'pwa.install.later': 'Later',
     'common.retry': 'Try again',
     'common.back': 'Back',
     'common.close': 'Close',

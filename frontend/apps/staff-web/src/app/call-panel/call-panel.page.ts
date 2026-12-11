@@ -35,6 +35,7 @@ type GridFilter = 'all' | 'waiting' | 'called' | 'missed';
   imports: [FormsModule, HisShellComponent, NowServingComponent, QueueGridComponent],
   providers: [StationQueueStore, QueueFeed],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown)': 'onKey($event)' },
   template: `
     <app-his-shell [department]="store.stationName()">
       <div class="his-titlerow">
@@ -109,6 +110,7 @@ type GridFilter = 'all' | 'waiting' | 'called' | 'missed';
           @if (store.error(); as err) {
             <p class="hqs-note hqs-note--danger">{{ err.problem.detail || err.problem.title }}</p>
           }
+          <p class="hqs-muted shortcuts" data-testid="shortcuts">{{ t('staff.call.shortcuts') }}</p>
         </aside>
 
         <section class="hqs-card grid-card">
@@ -155,6 +157,9 @@ type GridFilter = 'all' | 'waiting' | 'called' | 'missed';
     }
     .req {
       color: #b91c1c;
+    }
+    .shortcuts {
+      font-size: 12px;
     }
     @media (max-width: 960px) {
       .layout {
@@ -290,5 +295,24 @@ export class CallPanelPage {
     const entry: QueueEntryView | undefined = res?.entry;
     if (entry) this.store.upsert(entry);
     if (res !== undefined) this.feed.scheduleRefresh();
+  }
+
+  /** Space or Enter calls next, D done, R recall, S skip: never while typing in a field (SCR-11 keyboard use). */
+  protected onKey(event: KeyboardEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (event.altKey || event.ctrlKey || event.metaKey || target?.closest('input, textarea, select, button, [contenteditable]')) return;
+    const key = event.key.toLowerCase();
+    if (key === ' ' || key === 'enter') {
+      if (this.canCallNext() && !this.commands.busy()) this.callNext();
+    } else if (key === 'd') {
+      this.done();
+    } else if (key === 'r') {
+      this.recall();
+    } else if (key === 's') {
+      this.skip();
+    } else {
+      return;
+    }
+    event.preventDefault();
   }
 }

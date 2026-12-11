@@ -49,7 +49,14 @@ export const POLL_INTERVAL_MS = 10_000;
     <main class="content">
       @switch (store.view()) {
         @case ('loading') {
-          <section class="hqs-card hqs-muted">{{ t('common.loading') }}</section>
+          <section class="hqs-card skeleton" aria-busy="true" [attr.aria-label]="t('common.loading')" data-testid="skeleton">
+            <div class="hqs-skeleton" style="height: 22px; width: 60%"></div>
+            <div class="hqs-tiles">
+              <div class="hqs-skeleton" style="height: 72px"></div>
+              <div class="hqs-skeleton" style="height: 72px"></div>
+            </div>
+            <div class="hqs-skeleton" style="height: 16px; width: 40%"></div>
+          </section>
         }
         @case ('expired') {
           <section class="hqs-card message">
@@ -100,6 +107,20 @@ export const POLL_INTERVAL_MS = 10_000;
       padding: 12px var(--hqs-gutter) 24px;
       display: grid;
       gap: 12px;
+    }
+    .skeleton {
+      display: grid;
+      gap: 12px;
+    }
+    @media (min-width: 900px) {
+      :host {
+        max-width: 760px;
+        padding-top: 16px;
+      }
+      .content {
+        padding: 16px 24px 32px;
+        gap: 16px;
+      }
     }
     .message {
       display: grid;

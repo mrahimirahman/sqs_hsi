@@ -54,7 +54,7 @@
       "purpose": "maskable any"
     }
   ],
-  "description": "Penjejak giliran pesakit Hospital Sultan Ismail",
+  "description": "Penjejak giliran pesakit dan daftar masuk sendiri",
   "lang": "ms",
   "theme_color": "#0F2A3D",
   "background_color": "#F7F8FA"

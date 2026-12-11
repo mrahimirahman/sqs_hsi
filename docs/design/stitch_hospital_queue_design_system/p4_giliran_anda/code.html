@@ -1,0 +1,248 @@
+<!DOCTYPE html><html lang="ms"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Giliran Anda Sekarang — SQS HSI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary-teal': '#0F766E',
+        'deep-navy': '#0B1F33',
+        'clinical-bg': '#F6F8F7',
+        'surface-white': '#FFFFFF',
+        'ink': '#10283A',
+        'muted-text': '#5B6B78',
+        'border-line': '#D7DFE2',
+        'attention-amber': '#F59E0B',
+        'on-attention-amber': '#10283A',
+        'attention-bg': '#FEF3C7',
+        'on-attention-bg': '#653E00',
+        'success': '#16A34A',
+        'on-success': '#002109',
+        'success-bg': '#C5FFC8',
+        'on-success-bg': '#003914',
+        'danger': '#B42318',
+        'on-danger': '#FFFFFF',
+        'danger-bg': '#FFEDEA',
+        'on-danger-bg': '#930303',
+        'series-a': '#0F766E',
+        'on-series-a': '#FFFFFF',
+        'series-a-bg': '#E8F3F0',
+        'on-series-a-bg': '#003733',
+        'series-b': '#4F46E5',
+        'on-series-b': '#FFFFFF',
+        'series-b-bg': '#E2DFFF',
+        'on-series-b-bg': '#1D00A5',
+        'series-c': '#B45309',
+        'on-series-c': '#FFFFFF',
+        'series-c-bg': '#FFEDE5',
+        'on-series-c-bg': '#532200',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#00504A',
+        'light-primary-tint': '#E8F3F0',
+        'light-on-primary-tint': '#003733',
+        'light-surface': '#F6F8F7',
+        'light-surface-card': '#FFFFFF',
+        'light-on-surface': '#10283A',
+        'light-on-surface-muted': '#5B6B78',
+        'light-outline': '#D7DFE2',
+        'light-outline-strong': '#889391',
+        'dark-primary': '#64BAB0',
+        'dark-on-primary': '#00201D',
+        'dark-surface': '#0B1F33',
+        'dark-surface-card': '#1F3246',
+        'dark-on-surface': '#FFFFFF',
+        'dark-on-surface-muted': '#B5C8E3',
+        'dark-outline': '#36485E',
+        'dark-outline-strong': '#667990',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'control': '12px',
+        'card': '16px',
+        'pill': '9999px',
+      },
+      spacing: {
+        'micro': '4px',
+        'xs': '8px',
+        'sm': '12px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'touch-mobile': '48px',
+        'touch-kiosk': '64px',
+      },
+      fontFamily: {
+        'tv': ['"Sora"', 'sans-serif'],
+        'display': ['"Sora"', 'sans-serif'],
+        'queue': ['"Sora"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'tv-call-xl': ['240px', { lineHeight: '240px', letterSpacing: '-4px', fontWeight: '800' }],
+        'tv-call-xl-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'tv-call-md': ['120px', { lineHeight: '124px', letterSpacing: '-2px', fontWeight: '800' }],
+        'tv-call-md-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'queue-display': ['96px', { lineHeight: '104px', letterSpacing: '-2px', fontWeight: '800' }],
+        'queue-display-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'queue-hero': ['56px', { lineHeight: '64px', letterSpacing: '-1.5px', fontWeight: '800' }],
+        'queue-hero-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'kiosk-title': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'kiosk-title-mobile': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'kiosk-body': ['24px', { lineHeight: '34px', fontWeight: '500' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', fontWeight: '700' }],
+        'title-lg': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '26px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', fontWeight: '400' }],
+        'body-md': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'label-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'number-slide': '200ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'number-slide': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'number-slide': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=Sora:wght@800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @keyframes ringPulse {
+      0%, 100% { transform: scale(0.96); opacity: 0.45; }
+      50% { transform: scale(1.06); opacity: 0.18; }
+    }
+    .sqs-ring-pulse { animation: ringPulse 2.4s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .sqs-ring-pulse, .sqs-press { animation: none !important; transition: none !important; transform: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-primary-teal text-surface-white font-body antialiased">
+  <div class="min-h-[884px] flex flex-col justify-between px-md py-lg max-w-md mx-auto" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Bar -->
+    <header class="flex items-center justify-between gap-sm">
+      <p id="top-label" data-design-text-token="title-md" class="text-title-md text-surface-white">
+        Giliran anda sekarang
+      </p>
+
+      <!-- COMPONENT: badge-lang-toggle -->
+      <div data-component-id="badge-lang-toggle" data-component-type="badge" data-component-variant="status" role="group" aria-label="Pilihan bahasa" class="inline-flex shrink-0 items-center p-micro rounded-pill bg-light-primary-hover border border-surface-white/30">
+        <button id="lang-bm" type="button" aria-pressed="true" class="min-h-touch-mobile px-sm rounded-pill bg-surface-white text-primary-teal transition duration-state-change ease-state-change">
+          <span data-design-text-token="label-md" class="text-label-md">BM</span>
+        </button>
+        <button id="lang-en" type="button" aria-pressed="false" class="min-h-touch-mobile px-sm rounded-pill text-surface-white hover:bg-surface-white/10 transition duration-state-change ease-state-change">
+          <span data-design-text-token="label-md" class="text-label-md">EN</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Centre Callout with Subtle Pulsing Ring -->
+    <main class="flex flex-col items-center justify-center text-center gap-lg my-auto py-xl">
+      <div class="relative flex items-center justify-center">
+        <!-- Subtle pulsing ring behind the number -->
+        <div aria-hidden="true" class="sqs-ring-pulse absolute w-72 h-72 rounded-pill border-4 border-surface-white/30 bg-surface-white/10 pointer-events-none"></div>
+        <div aria-hidden="true" class="absolute w-60 h-60 rounded-pill border border-surface-white/25 pointer-events-none"></div>
+
+        <h1 data-design-text-token="queue-display" class="relative font-queue text-queue-display text-surface-white tabular-nums tracking-tight">
+          C0004
+        </h1>
+      </div>
+
+      <p id="room-instruction" data-design-text-token="kiosk-body" class="text-kiosk-body text-surface-white text-balance max-w-xs">
+        Sila ke Bilik 3 · Klinik Perubatan
+      </p>
+    </main>
+
+    <!-- Bottom Actions -->
+    <footer class="flex flex-col items-center gap-sm pb-sm">
+      <!-- COMPONENT: button-primary (inverted white on teal) -->
+      <button id="on-my-way-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="sqs-press w-full inline-flex items-center justify-center gap-xs min-h-touch-mobile px-lg py-sm rounded-control bg-surface-white text-primary-teal hover:bg-clinical-bg active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-white transition duration-state-change ease-state-change">
+        <span id="confirm-icon" class="hidden material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+        <span id="on-my-way-label" data-design-text-token="label-lg" class="text-label-lg font-label">Saya dalam perjalanan</span>
+      </button>
+
+      <a id="view-journey-link" href="#perjalanan" class="min-h-touch-mobile inline-flex items-center justify-center px-md text-surface-white underline underline-offset-4 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-surface-white rounded-control">
+        <span id="view-journey-label" data-design-text-token="label-lg" class="text-label-lg">Lihat perjalanan</span>
+      </a>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      const copy = {
+        bm: {
+          top: 'Giliran anda sekarang',
+          room: 'Sila ke Bilik 3 · Klinik Perubatan',
+          btn: 'Saya dalam perjalanan',
+          btnDone: 'Dimaklumkan · Sila ke Bilik 3',
+          link: 'Lihat perjalanan'
+        },
+        en: {
+          top: 'It is your turn now',
+          room: 'Please proceed to Room 3 · Medical Clinic',
+          btn: 'I am on my way',
+          btnDone: 'Confirmed · Proceed to Room 3',
+          link: 'View journey'
+        }
+      };
+
+      let lang = 'bm';
+      let confirmed = false;
+
+      const bmBtn = document.getElementById('lang-bm');
+      const enBtn = document.getElementById('lang-en');
+      const onMyWayBtn = document.getElementById('on-my-way-btn');
+      const confirmIcon = document.getElementById('confirm-icon');
+
+      function render() {
+        const c = copy[lang];
+        document.getElementById('top-label').textContent = c.top;
+        document.getElementById('room-instruction').textContent = c.room;
+        document.getElementById('on-my-way-label').textContent = confirmed ? c.btnDone : c.btn;
+        document.getElementById('view-journey-label').textContent = c.link;
+        confirmIcon.classList.toggle('hidden', !confirmed);
+
+        bmBtn.setAttribute('aria-pressed', lang === 'bm');
+        enBtn.setAttribute('aria-pressed', lang === 'en');
+        bmBtn.className = 'min-h-touch-mobile px-sm rounded-pill transition duration-state-change ease-state-change ' + (lang === 'bm' ? 'bg-surface-white text-primary-teal' : 'text-surface-white hover:bg-surface-white/10');
+        enBtn.className = 'min-h-touch-mobile px-sm rounded-pill transition duration-state-change ease-state-change ' + (lang === 'en' ? 'bg-surface-white text-primary-teal' : 'text-surface-white hover:bg-surface-white/10');
+      }
+
+      bmBtn.addEventListener('click', () => { lang = 'bm'; render(); });
+      enBtn.addEventListener('click', () => { lang = 'en'; render(); });
+      onMyWayBtn.addEventListener('click', () => { confirmed = !confirmed; render(); });
+    })();
+  </script>
+
+
+</body></html>

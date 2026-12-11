@@ -5,7 +5,7 @@ import {
   effect,
   inject,
 } from '@angular/core';
-import { ToastService } from '@hqs/ui';
+import { PwaBarsComponent, ToastService } from '@hqs/ui';
 import { environment } from '../environments/environment';
 import { KioskFlow } from './kiosk-flow.service';
 import { IdentifyScreen } from './screens/identify.screen';
@@ -17,7 +17,7 @@ import { WelcomeScreen } from './screens/welcome.screen';
 /** Kiosk shell (768×1024 touch): switches screens from `KioskFlow.step` and resets when idle. */
 @Component({
   selector: 'app-root',
-  imports: [WelcomeScreen, IdentifyScreen, ResultScreen, PaymentScreen, TicketScreen],
+  imports: [WelcomeScreen, IdentifyScreen, ResultScreen, PaymentScreen, TicketScreen, PwaBarsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'kiosk-shell',
@@ -65,6 +65,7 @@ import { WelcomeScreen } from './screens/welcome.screen';
         <app-welcome-screen (start)="flow.begin()" />
       }
     }
+    <hqs-pwa-bars [showInstall]="false" />
     @if (toast.message(); as message) {
       <div class="hqs-toast" role="status">{{ message }}</div>
     }

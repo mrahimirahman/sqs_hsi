@@ -53,7 +53,8 @@
               "replace": "apps/kiosk/src/environments/environment.ts",
               "with": "apps/kiosk/src/environments/environment.prod.ts"
             }
-          ]
+          ],
+          "serviceWorker": "apps/kiosk/ngsw-config.json"
         },
         "development": {
           "optimization": false,
@@ -69,6 +70,10 @@
       },
       "executor": "@angular/build:dev-server",
       "defaultConfiguration": "development",
+      "options": {
+        "port": 4201,
+        "proxyConfig": "apps/kiosk/proxy.conf.mjs"
+      },
       "configurations": {
         "production": {
           "buildTarget": "kiosk:build:production"
@@ -76,10 +81,6 @@
         "development": {
           "buildTarget": "kiosk:build:development"
         }
-      },
-      "options": {
-        "port": 4201,
-        "proxyConfig": "apps/kiosk/proxy.conf.mjs"
       }
     },
     "test": {

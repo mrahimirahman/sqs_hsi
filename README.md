@@ -15,6 +15,7 @@ A new hospital Queue Management System (QMS) that gives each patient **one queue
 | Building screens (Angular or Vaadin 7) | [06-screens](docs/spec/06-screens.md), [04-api](docs/spec/04-api.md) |
 | Planning or managing delivery | [plan/02-roadmap-24w](docs/plan/02-roadmap-24w.md), [plan/05-backlog](docs/plan/05-backlog.md) |
 | Deciding the optional hardware (door displays, clinic QR scanners) | [plan/06-hardware-options](docs/plan/06-hardware-options.md) |
+| Reskinning the screens (Google Stitch prompts, design tokens) | [design/stitch-prompts](docs/design/stitch-prompts.md), `frontend/libs/ui/src/lib/styles/tokens.scss` |
 | Wondering why something was decided | [docs/adr/](docs/adr/) |
 
 Document conventions, identifier scheme and verification commands: [docs/README.md](docs/README.md).

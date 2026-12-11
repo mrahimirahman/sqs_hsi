@@ -1,0 +1,358 @@
+<!DOCTYPE html><html lang="ms"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Lawatan Selesai — SQS HSI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary-teal': '#0F766E',
+        'deep-navy': '#0B1F33',
+        'clinical-bg': '#F6F8F7',
+        'surface-white': '#FFFFFF',
+        'ink': '#10283A',
+        'muted-text': '#5B6B78',
+        'border-line': '#D7DFE2',
+        'attention-amber': '#F59E0B',
+        'on-attention-amber': '#10283A',
+        'attention-bg': '#FEF3C7',
+        'on-attention-bg': '#653E00',
+        'success': '#16A34A',
+        'on-success': '#002109',
+        'success-bg': '#C5FFC8',
+        'on-success-bg': '#003914',
+        'danger': '#B42318',
+        'on-danger': '#FFFFFF',
+        'danger-bg': '#FFEDEA',
+        'on-danger-bg': '#930303',
+        'series-a': '#0F766E',
+        'on-series-a': '#FFFFFF',
+        'series-a-bg': '#E8F3F0',
+        'on-series-a-bg': '#003733',
+        'series-b': '#4F46E5',
+        'on-series-b': '#FFFFFF',
+        'series-b-bg': '#E2DFFF',
+        'on-series-b-bg': '#1D00A5',
+        'series-c': '#B45309',
+        'on-series-c': '#FFFFFF',
+        'series-c-bg': '#FFEDE5',
+        'on-series-c-bg': '#532200',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#00504A',
+        'light-primary-tint': '#E8F3F0',
+        'light-on-primary-tint': '#003733',
+        'light-surface': '#F6F8F7',
+        'light-surface-card': '#FFFFFF',
+        'light-on-surface': '#10283A',
+        'light-on-surface-muted': '#5B6B78',
+        'light-outline': '#D7DFE2',
+        'light-outline-strong': '#889391',
+        'dark-primary': '#64BAB0',
+        'dark-on-primary': '#00201D',
+        'dark-surface': '#0B1F33',
+        'dark-surface-card': '#1F3246',
+        'dark-on-surface': '#FFFFFF',
+        'dark-on-surface-muted': '#B5C8E3',
+        'dark-outline': '#36485E',
+        'dark-outline-strong': '#667990',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'control': '12px',
+        'card': '16px',
+        'pill': '9999px',
+      },
+      spacing: {
+        'micro': '4px',
+        'xs': '8px',
+        'sm': '12px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'touch-mobile': '48px',
+        'touch-kiosk': '64px',
+      },
+      fontFamily: {
+        'tv': ['"Sora"', 'sans-serif'],
+        'display': ['"Sora"', 'sans-serif'],
+        'queue': ['"Sora"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'tv-call-xl': ['240px', { lineHeight: '240px', letterSpacing: '-4px', fontWeight: '800' }],
+        'tv-call-xl-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'tv-call-md': ['120px', { lineHeight: '124px', letterSpacing: '-2px', fontWeight: '800' }],
+        'tv-call-md-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'queue-display': ['96px', { lineHeight: '104px', letterSpacing: '-2px', fontWeight: '800' }],
+        'queue-display-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'queue-hero': ['56px', { lineHeight: '64px', letterSpacing: '-1.5px', fontWeight: '800' }],
+        'queue-hero-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'kiosk-title': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'kiosk-title-mobile': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'kiosk-body': ['24px', { lineHeight: '34px', fontWeight: '500' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', fontWeight: '700' }],
+        'title-lg': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '26px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', fontWeight: '400' }],
+        'body-md': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'label-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'number-slide': '200ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'number-slide': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'number-slide': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=Sora:wght@800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @media (prefers-reduced-motion: reduce) {
+      .sqs-press { transition: none !important; transform: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-clinical-bg text-ink font-body antialiased">
+  <div class="min-h-[884px] flex flex-col max-w-md mx-auto bg-clinical-bg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Deep Navy Header -->
+    <header class="bg-deep-navy text-surface-white px-md py-lg flex flex-col gap-md">
+      <div class="flex items-center justify-between gap-sm">
+        <div class="flex items-center gap-sm min-w-0">
+          <div class="w-10 h-10 shrink-0 rounded-control bg-dark-surface-card text-surface-white flex items-center justify-center border border-dark-outline" aria-hidden="true">
+            <span class="material-symbols-outlined text-title-md">local_hospital</span>
+          </div>
+          <p id="header-subtitle" data-design-text-token="body-md" class="text-body-md text-dark-on-surface-muted text-pretty">
+            Hospital Sultan Ismail · Lawatan
+          </p>
+        </div>
+
+        <!-- COMPONENT: badge-lang-toggle -->
+        <div data-component-id="badge-lang-toggle" data-component-type="badge" data-component-variant="status" role="group" aria-label="Pilihan bahasa" class="inline-flex shrink-0 items-center p-micro rounded-pill bg-dark-surface-card border border-dark-outline">
+          <button id="lang-bm" type="button" aria-pressed="true" class="min-h-touch-mobile px-sm rounded-pill bg-primary-teal text-surface-white transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-md" class="text-label-md">BM</span>
+          </button>
+          <button id="lang-en" type="button" aria-pressed="false" class="min-h-touch-mobile px-sm rounded-pill text-dark-on-surface-muted hover:text-surface-white transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-md" class="text-label-md">EN</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact Queue Number + Selesai Chip -->
+      <div class="flex items-center justify-between gap-md">
+        <p data-design-text-token="queue-hero-mobile" class="font-queue text-queue-hero-mobile text-surface-white tabular-nums">
+          C0004
+        </p>
+        <span data-component-id="badge-done" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-md py-xs rounded-pill bg-success-bg text-on-success-bg">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+          <span id="chip-done" data-design-text-token="label-md" class="text-label-md">Selesai</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-md py-lg flex flex-col gap-md">
+
+      <!-- Visit Summary Card -->
+      <!-- COMPONENT: card-elevated -->
+      <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" aria-labelledby="done-heading" class="bg-surface-white rounded-card border border-border-line p-lg flex flex-col gap-md">
+        <div class="flex flex-col gap-xs">
+          <h1 id="done-heading" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-ink text-balance">
+            Lawatan selesai
+          </h1>
+          <p id="done-desc" data-design-text-token="body-md" class="text-body-md text-muted-text text-pretty">
+            Terima kasih kerana berkunjung ke Hospital Sultan Ismail.
+          </p>
+        </div>
+
+        <!-- Total Duration Stat -->
+        <div class="bg-clinical-bg rounded-control border border-border-line px-md py-sm flex items-center justify-between">
+          <span id="total-label" data-design-text-token="body-md" class="text-body-md text-muted-text">Tempoh keseluruhan</span>
+          <span id="total-stat" data-design-text-token="title-lg" class="text-title-lg text-ink tabular-nums">Jumlah 48 minit</span>
+        </div>
+
+        <!-- Three-step Journey Summary -->
+        <ol class="flex flex-col gap-sm pt-xs border-t border-border-line">
+          <li class="flex items-center justify-between gap-sm">
+            <span class="flex items-center gap-xs">
+              <span class="material-symbols-outlined text-success text-title-md" aria-hidden="true">check_circle</span>
+              <span id="sum-1" data-design-text-token="body-md" class="text-body-md text-ink">Kaunter pendaftaran</span>
+            </span>
+            <span data-design-text-token="body-md" class="text-body-md text-muted-text tabular-nums">07:31</span>
+          </li>
+          <li class="flex items-center justify-between gap-sm">
+            <span class="flex items-center gap-xs">
+              <span class="material-symbols-outlined text-success text-title-md" aria-hidden="true">check_circle</span>
+              <span id="sum-2" data-design-text-token="body-md" class="text-body-md text-ink">Klinik Perubatan</span>
+            </span>
+            <span data-design-text-token="body-md" class="text-body-md text-muted-text tabular-nums">07:54</span>
+          </li>
+          <li class="flex items-center justify-between gap-sm">
+            <span class="flex items-center gap-xs">
+              <span class="material-symbols-outlined text-success text-title-md" aria-hidden="true">check_circle</span>
+              <span id="sum-3" data-design-text-token="body-md" class="text-body-md text-ink">Farmasi Pesakit Luar</span>
+            </span>
+            <span data-design-text-token="body-md" class="text-body-md text-muted-text tabular-nums">08:19</span>
+          </li>
+        </ol>
+      </section>
+
+      <!-- Feedback Card -->
+      <!-- COMPONENT: card-feedback -->
+      <section data-component-id="card-feedback" data-component-type="card" data-component-variant="elevated" aria-labelledby="feedback-heading" class="bg-surface-white rounded-card border border-border-line p-lg flex flex-col gap-md">
+        <h2 id="feedback-heading" data-design-text-token="title-lg" class="text-title-lg text-ink text-balance">
+          Bagaimana lawatan anda hari ini?
+        </h2>
+
+        <div id="rating-group" role="radiogroup" aria-label="Penilaian lawatan 1 hingga 5" class="grid grid-cols-5 gap-xs">
+          <button type="button" data-rating="1" aria-checked="false" role="radio" class="sqs-press min-h-touch-mobile rounded-control border border-border-line bg-clinical-bg text-ink hover:border-primary-teal active:scale-95 transition duration-state-change ease-state-change">
+            <span data-design-text-token="title-md" class="text-title-md tabular-nums">1</span>
+          </button>
+          <button type="button" data-rating="2" aria-checked="false" role="radio" class="sqs-press min-h-touch-mobile rounded-control border border-border-line bg-clinical-bg text-ink hover:border-primary-teal active:scale-95 transition duration-state-change ease-state-change">
+            <span data-design-text-token="title-md" class="text-title-md tabular-nums">2</span>
+          </button>
+          <button type="button" data-rating="3" aria-checked="false" role="radio" class="sqs-press min-h-touch-mobile rounded-control border border-border-line bg-clinical-bg text-ink hover:border-primary-teal active:scale-95 transition duration-state-change ease-state-change">
+            <span data-design-text-token="title-md" class="text-title-md tabular-nums">3</span>
+          </button>
+          <button type="button" data-rating="4" aria-checked="false" role="radio" class="sqs-press min-h-touch-mobile rounded-control border border-border-line bg-clinical-bg text-ink hover:border-primary-teal active:scale-95 transition duration-state-change ease-state-change">
+            <span data-design-text-token="title-md" class="text-title-md tabular-nums">4</span>
+          </button>
+          <button type="button" data-rating="5" aria-checked="false" role="radio" class="sqs-press min-h-touch-mobile rounded-control border border-border-line bg-clinical-bg text-ink hover:border-primary-teal active:scale-95 transition duration-state-change ease-state-change">
+            <span data-design-text-token="title-md" class="text-title-md tabular-nums">5</span>
+          </button>
+        </div>
+
+        <p id="rating-hint" data-design-text-token="body-md" class="text-body-md text-muted-text">
+          1 = tidak puas hati · 5 = sangat puas hati
+        </p>
+
+        <div id="rating-thanks" role="status" class="hidden flex items-center gap-xs p-sm rounded-control bg-series-a-bg text-on-series-a-bg border border-border-line">
+          <span class="material-symbols-outlined text-primary-teal text-title-md shrink-0" aria-hidden="true">check_circle</span>
+          <span id="thanks-text" data-design-text-token="body-md" class="text-body-md text-on-series-a-bg">
+            Terima kasih atas maklum balas anda.
+          </span>
+        </div>
+      </section>
+
+      <!-- Footer -->
+      <p id="footer-expiry" data-design-text-token="body-md" class="text-body-md text-muted-text text-center pt-xs">
+        Link ini tamat 11:59 malam
+      </p>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const copy = {
+        bm: {
+          subtitle: 'Hospital Sultan Ismail · Lawatan',
+          done: 'Selesai',
+          heading: 'Lawatan selesai',
+          desc: 'Terima kasih kerana berkunjung ke Hospital Sultan Ismail.',
+          totalLabel: 'Tempoh keseluruhan',
+          totalStat: 'Jumlah 48 minit',
+          s1: 'Kaunter pendaftaran',
+          s2: 'Klinik Perubatan',
+          s3: 'Farmasi Pesakit Luar',
+          fbHeading: 'Bagaimana lawatan anda hari ini?',
+          hint: '1 = tidak puas hati · 5 = sangat puas hati',
+          thanks: 'Terima kasih atas maklum balas anda.',
+          expiry: 'Link ini tamat 11:59 malam'
+        },
+        en: {
+          subtitle: 'Hospital Sultan Ismail · Visit',
+          done: 'Completed',
+          heading: 'Visit completed',
+          desc: 'Thank you for visiting Hospital Sultan Ismail.',
+          totalLabel: 'Total duration',
+          totalStat: 'Total 48 minutes',
+          s1: 'Registration counter',
+          s2: 'Medical Clinic',
+          s3: 'Outpatient Pharmacy',
+          fbHeading: 'How was your visit today?',
+          hint: '1 = dissatisfied · 5 = very satisfied',
+          thanks: 'Thank you for your feedback.',
+          expiry: 'This link expires at 11:59 PM'
+        }
+      };
+
+      let lang = 'bm';
+      let selectedRating = null;
+
+      const bmBtn = document.getElementById('lang-bm');
+      const enBtn = document.getElementById('lang-en');
+      const ratingBtns = document.querySelectorAll('#rating-group button');
+      const thanksBox = document.getElementById('rating-thanks');
+
+      function render() {
+        const c = copy[lang];
+        document.getElementById('header-subtitle').textContent = c.subtitle;
+        document.getElementById('chip-done').textContent = c.done;
+        document.getElementById('done-heading').textContent = c.heading;
+        document.getElementById('done-desc').textContent = c.desc;
+        document.getElementById('total-label').textContent = c.totalLabel;
+        document.getElementById('total-stat').textContent = c.totalStat;
+        document.getElementById('sum-1').textContent = c.s1;
+        document.getElementById('sum-2').textContent = c.s2;
+        document.getElementById('sum-3').textContent = c.s3;
+        document.getElementById('feedback-heading').textContent = c.fbHeading;
+        document.getElementById('rating-hint').textContent = c.hint;
+        document.getElementById('thanks-text').textContent = c.thanks;
+        document.getElementById('footer-expiry').textContent = c.expiry;
+
+        bmBtn.setAttribute('aria-pressed', lang === 'bm');
+        enBtn.setAttribute('aria-pressed', lang === 'en');
+        bmBtn.className = 'min-h-touch-mobile px-sm rounded-pill transition duration-state-change ease-state-change ' + (lang === 'bm' ? 'bg-primary-teal text-surface-white' : 'text-dark-on-surface-muted hover:text-surface-white');
+        enBtn.className = 'min-h-touch-mobile px-sm rounded-pill transition duration-state-change ease-state-change ' + (lang === 'en' ? 'bg-primary-teal text-surface-white' : 'text-dark-on-surface-muted hover:text-surface-white');
+
+        ratingBtns.forEach((btn) => {
+          const isSelected = btn.getAttribute('data-rating') === selectedRating;
+          btn.setAttribute('aria-checked', isSelected);
+          btn.className = 'sqs-press min-h-touch-mobile rounded-control active:scale-95 transition duration-state-change ease-state-change ' +
+            (isSelected ? 'bg-primary-teal text-surface-white border-2 border-primary-teal' : 'border border-border-line bg-clinical-bg text-ink hover:border-primary-teal');
+        });
+        thanksBox.classList.toggle('hidden', !selectedRating);
+      }
+
+      bmBtn.addEventListener('click', () => { lang = 'bm'; render(); });
+      enBtn.addEventListener('click', () => { lang = 'en'; render(); });
+      ratingBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedRating = btn.getAttribute('data-rating');
+          render();
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

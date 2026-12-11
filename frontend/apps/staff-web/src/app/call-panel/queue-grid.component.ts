@@ -38,9 +38,9 @@ type GridEntry = QueueEntryView & { presence?: 'PHYSICAL' | 'VIRTUAL' | string }
               [class.is-current]="e.service_point?.id === servicePointId() && (e.status === 'CALLED' || e.status === 'SERVING')"
               [class.is-ineligible]="!e.eligible && e.status === 'WAITING'"
             >
-              <td>{{ i + 1 }}</td>
-              <td class="ticket">{{ e.ticket }}</td>
-              <td>
+              <td [attr.data-label]="t('staff.grid.col.no')">{{ i + 1 }}</td>
+              <td class="ticket" [attr.data-label]="t('staff.grid.col.ticket')">{{ e.ticket }}</td>
+              <td [attr.data-label]="t('staff.grid.col.category')">
                 <span [class]="'cat cat--' + tone(e)" data-testid="category">
                   @if (series(e); as s) {
                     <span class="cat__code" [title]="t('staff.series.title', { code: s })">{{ s }}</span>
@@ -48,7 +48,7 @@ type GridEntry = QueueEntryView & { presence?: 'PHYSICAL' | 'VIRTUAL' | string }
                   {{ categoryLabel(e) }}
                 </span>
               </td>
-              <td>
+              <td [attr.data-label]="t('staff.grid.col.status')">
                 <span class="hqs-chip" [class]="'hqs-chip status-' + e.status">
                   {{ t('staff.status.' + e.status) }}
                   @if (e.status !== 'WAITING' && e.call_count) {
@@ -61,7 +61,7 @@ type GridEntry = QueueEntryView & { presence?: 'PHYSICAL' | 'VIRTUAL' | string }
                   <span class="reason">{{ reasonLabel(e.reason) }}</span>
                 }
               </td>
-              <td>
+              <td [attr.data-label]="t('staff.grid.col.presence')">
                 @if (e.arrived_at) {
                   <span class="hqs-chip hqs-chip--neutral" data-testid="arrived">{{ t('staff.presence.ARRIVED', { time: i18n.formatTime(e.arrived_at) }) }}</span>
                 } @else {
@@ -71,20 +71,20 @@ type GridEntry = QueueEntryView & { presence?: 'PHYSICAL' | 'VIRTUAL' | string }
                   <span class="reason">{{ t('staff.presence.VIRTUAL') }}</span>
                 }
               </td>
-              <td>
+              <td [attr.data-label]="t('staff.grid.col.patient')">
                 <div class="patient">
                   <span class="patient__name">{{ name(e) || '—' }}</span>
                   <span class="patient__meta">{{ patientMeta(e) }}</span>
                 </div>
               </td>
-              <td>{{ i18n.formatTime(e.appointment_at) || '—' }}</td>
-              <td class="wait">
+              <td [attr.data-label]="t('staff.grid.col.appointment')">{{ i18n.formatTime(e.appointment_at) || '—' }}</td>
+              <td class="wait" [attr.data-label]="t('staff.grid.col.waiting')">
                 @if (e.waiting_min !== null && e.waiting_min !== undefined) {
                   {{ t('staff.grid.minutes', { n: e.waiting_min }) }}
                 }
               </td>
-              <td><app-journey-ticks [steps]="e.journey" /></td>
-              <td>
+              <td [attr.data-label]="t('staff.grid.col.journey')"><app-journey-ticks [steps]="e.journey" /></td>
+              <td [attr.data-label]="t('staff.grid.col.actions')">
                 <div class="row-actions">
                   @if (missed(e)) {
                     <button type="button" class="his-btn his-btn--blue" [disabled]="busy()" (click)="recall.emit(e)">

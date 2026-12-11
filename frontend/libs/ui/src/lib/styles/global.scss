@@ -286,3 +286,27 @@ button {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+// Loading placeholders (shimmer; still under reduced motion)
+
+.hqs-skeleton {
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--hqs-line) 25%, var(--hqs-bg) 37%, var(--hqs-line) 63%);
+  background-size: 400% 100%;
+  animation: hqs-shimmer 1.4s ease infinite;
+}
+
+@keyframes hqs-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hqs-skeleton {
+    animation: none;
+  }
+}

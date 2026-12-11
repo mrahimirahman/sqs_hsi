@@ -68,12 +68,10 @@ server {
         try_files $uri $uri/ /patient/index.html;
     }
 
-    # The Angular service worker must never be cached by the browser.
-    location = /patient/ngsw.json {
+    # The Angular service worker and its manifest must never be cached by the browser (every app is a PWA).
+    location ~ ^/(patient|kiosk|staff|tv|door)/(ngsw.json|ngsw-worker.js|manifest.webmanifest)$ {
         add_header Cache-Control "no-store" always;
-    }
-    location = /patient/ngsw-worker.js {
-        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options nosniff always;
     }
 
     location /kiosk/ {

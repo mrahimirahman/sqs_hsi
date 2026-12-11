@@ -1,0 +1,325 @@
+<!DOCTYPE html><html lang="ms"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Animasi Giliran — SQS HSI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary-teal': '#0F766E',
+        'deep-navy': '#0B1F33',
+        'clinical-bg': '#F6F8F7',
+        'surface-white': '#FFFFFF',
+        'ink': '#10283A',
+        'muted-text': '#5B6B78',
+        'border-line': '#D7DFE2',
+        'attention-amber': '#F59E0B',
+        'on-attention-amber': '#10283A',
+        'attention-bg': '#FEF3C7',
+        'on-attention-bg': '#653E00',
+        'success': '#16A34A',
+        'on-success': '#002109',
+        'success-bg': '#C5FFC8',
+        'on-success-bg': '#003914',
+        'danger': '#B42318',
+        'on-danger': '#FFFFFF',
+        'danger-bg': '#FFEDEA',
+        'on-danger-bg': '#930303',
+        'series-a': '#0F766E',
+        'on-series-a': '#FFFFFF',
+        'series-a-bg': '#E8F3F0',
+        'on-series-a-bg': '#003733',
+        'series-b': '#4F46E5',
+        'on-series-b': '#FFFFFF',
+        'series-b-bg': '#E2DFFF',
+        'on-series-b-bg': '#1D00A5',
+        'series-c': '#B45309',
+        'on-series-c': '#FFFFFF',
+        'series-c-bg': '#FFEDE5',
+        'on-series-c-bg': '#532200',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#00504A',
+        'light-primary-tint': '#E8F3F0',
+        'light-on-primary-tint': '#003733',
+        'light-surface': '#F6F8F7',
+        'light-surface-card': '#FFFFFF',
+        'light-on-surface': '#10283A',
+        'light-on-surface-muted': '#5B6B78',
+        'light-outline': '#D7DFE2',
+        'light-outline-strong': '#889391',
+        'dark-primary': '#64BAB0',
+        'dark-on-primary': '#00201D',
+        'dark-surface': '#0B1F33',
+        'dark-surface-card': '#1F3246',
+        'dark-on-surface': '#FFFFFF',
+        'dark-on-surface-muted': '#B5C8E3',
+        'dark-outline': '#36485E',
+        'dark-outline-strong': '#667990',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'control': '12px',
+        'card': '16px',
+        'pill': '9999px',
+      },
+      spacing: {
+        'micro': '4px',
+        'xs': '8px',
+        'sm': '12px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'touch-mobile': '48px',
+        'touch-kiosk': '64px',
+      },
+      fontFamily: {
+        'tv': ['"Sora"', 'sans-serif'],
+        'display': ['"Sora"', 'sans-serif'],
+        'queue': ['"Sora"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'tv-call-xl': ['240px', { lineHeight: '240px', letterSpacing: '-4px', fontWeight: '800' }],
+        'tv-call-xl-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'tv-call-md': ['120px', { lineHeight: '124px', letterSpacing: '-2px', fontWeight: '800' }],
+        'tv-call-md-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'queue-display': ['96px', { lineHeight: '104px', letterSpacing: '-2px', fontWeight: '800' }],
+        'queue-display-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'queue-hero': ['56px', { lineHeight: '64px', letterSpacing: '-1.5px', fontWeight: '800' }],
+        'queue-hero-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'kiosk-title': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'kiosk-title-mobile': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'kiosk-body': ['24px', { lineHeight: '34px', fontWeight: '500' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', fontWeight: '700' }],
+        'title-lg': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '26px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', fontWeight: '400' }],
+        'body-md': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'label-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'number-slide': '200ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'number-slide': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'number-slide': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=Sora:wght@800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @keyframes slideUpIn {
+      0% { transform: translateY(14px); opacity: 0; }
+      100% { transform: translateY(0); opacity: 1; }
+    }
+    .sqs-slide-in { animation: slideUpIn 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    @media (prefers-reduced-motion: reduce) {
+      .sqs-slide-in, .sqs-press { animation: none !important; transition: none !important; transform: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-clinical-bg text-ink font-body antialiased">
+  <div id="app-shell" class="min-h-[884px] flex flex-col max-w-md mx-auto bg-clinical-bg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Deep Navy Header -->
+    <header class="bg-deep-navy text-surface-white px-md pt-lg pb-xl flex flex-col gap-md">
+      <div class="flex items-center justify-between gap-sm">
+        <div class="flex items-center gap-sm min-w-0">
+          <div class="w-10 h-10 shrink-0 rounded-control bg-dark-surface-card text-surface-white flex items-center justify-center border border-dark-outline" aria-hidden="true">
+            <span class="material-symbols-outlined text-title-md">local_hospital</span>
+          </div>
+          <p id="header-subtitle" data-design-text-token="body-md" class="text-body-md text-dark-on-surface-muted text-pretty">
+            Hospital Sultan Ismail · Giliran saya
+          </p>
+        </div>
+
+        <!-- COMPONENT: badge-lang-toggle -->
+        <div data-component-id="badge-lang-toggle" data-component-type="badge" data-component-variant="status" role="group" aria-label="Pilihan bahasa" class="inline-flex shrink-0 items-center p-micro rounded-pill bg-dark-surface-card border border-dark-outline">
+          <button id="lang-bm" type="button" aria-pressed="true" class="min-h-touch-mobile px-sm rounded-pill bg-primary-teal text-surface-white transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-md" class="text-label-md">BM</span>
+          </button>
+          <button id="lang-en" type="button" aria-pressed="false" class="min-h-touch-mobile px-sm rounded-pill text-dark-on-surface-muted hover:text-surface-white transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-md" class="text-label-md">EN</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Queue Number Hero -->
+      <div class="flex items-end justify-between gap-md pt-xs">
+        <div class="flex flex-col gap-micro">
+          <p id="queue-caption" data-design-text-token="body-md" class="text-body-md text-dark-on-surface-muted">
+            Nombor giliran anda
+          </p>
+          <p data-design-text-token="queue-hero" class="font-queue text-queue-hero text-surface-white tabular-nums">
+            C0004
+          </p>
+        </div>
+
+        <span data-component-id="badge-live" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-xs px-md py-xs rounded-pill bg-dark-surface-card border border-dark-outline text-surface-white">
+          <span class="w-2.5 h-2.5 rounded-pill bg-success" aria-hidden="true"></span>
+          <span id="live-text" data-design-text-token="label-md" class="text-label-md">Langsung</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-md py-lg flex flex-col gap-md">
+
+      <!-- Number Change Animation Card -->
+      <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" aria-labelledby="waiting-heading" class="bg-surface-white rounded-card border border-border-line p-lg flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-sm">
+          <h1 id="waiting-heading" data-design-text-token="title-lg" class="text-title-lg text-ink">
+            Peralihan nombor giliran
+          </h1>
+          <span id="step-pill" data-design-text-token="label-md" class="text-label-md px-sm py-micro rounded-pill bg-series-a-bg text-on-series-a-bg">
+            1 → 0
+          </span>
+        </div>
+
+        <!-- Stat Tiles Showing Slide Transition -->
+        <div class="grid grid-cols-2 gap-sm">
+          <div class="bg-series-a-bg rounded-control border-2 border-primary-teal p-md flex flex-col gap-micro">
+            <div class="flex items-baseline gap-xs">
+              <span id="prev-num" data-design-text-token="title-lg" class="text-title-lg text-muted-text line-through tabular-nums">1</span>
+              <span class="material-symbols-outlined text-primary-teal text-title-md" aria-hidden="true">arrow_forward</span>
+              <span id="curr-num" data-design-text-token="headline-lg" class="sqs-slide-in font-headline text-headline-lg text-primary-teal tabular-nums">0</span>
+            </div>
+            <p id="stat-ahead" data-design-text-token="body-md" class="text-body-md text-on-series-a-bg">di depan</p>
+          </div>
+          <div class="bg-clinical-bg rounded-control border border-border-line p-md flex flex-col gap-micro">
+            <p id="curr-wait" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-ink tabular-nums">~0 min</p>
+            <p id="stat-wait" data-design-text-token="body-md" class="text-body-md text-muted-text">anggaran menunggu</p>
+          </div>
+        </div>
+
+        <!-- Currently Calling Line -->
+        <div class="flex items-center gap-xs py-xs border-y border-border-line">
+          <span class="material-symbols-outlined text-primary-teal text-title-md" aria-hidden="true">campaign</span>
+          <p id="calling-line" data-design-text-token="label-lg" class="text-label-lg text-primary-teal tabular-nums">
+            Sedang dipanggil: C0003 → C0004
+          </p>
+        </div>
+      </section>
+
+      <!-- Teal "Your Turn" Takeover Preview -->
+      <section id="takeover-card" aria-labelledby="takeover-heading" class="sqs-slide-in bg-primary-teal text-surface-white rounded-card p-lg flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-sm">
+          <p id="takeover-heading" data-design-text-token="title-md" class="text-title-md text-surface-white">
+            Giliran anda sekarang
+          </p>
+          <span class="material-symbols-outlined text-title-lg text-surface-white" aria-hidden="true">notifications_active</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-md">
+          <p data-design-text-token="headline-lg" class="font-queue text-headline-lg text-surface-white tabular-nums">
+            C0004
+          </p>
+          <p id="takeover-room" data-design-text-token="body-md" class="text-body-md text-surface-white text-right">
+            Sila ke Bilik 3 · Klinik Perubatan
+          </p>
+        </div>
+
+        <button id="replay-btn" type="button" class="sqs-press w-full inline-flex items-center justify-center gap-xs min-h-touch-mobile px-md py-sm rounded-control bg-surface-white text-primary-teal hover:bg-clinical-bg active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-white transition duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">replay</span>
+          <span id="replay-label" data-design-text-token="label-lg" class="text-label-lg font-label">Mainkan semula animasi</span>
+        </button>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const copy = {
+        bm: {
+          subtitle: 'Hospital Sultan Ismail · Giliran saya',
+          caption: 'Nombor giliran anda',
+          live: 'Langsung',
+          waitingHeading: 'Peralihan nombor giliran',
+          ahead: 'di depan',
+          wait: 'anggaran menunggu',
+          calling: 'Sedang dipanggil: C0003 → C0004',
+          takeover: 'Giliran anda sekarang',
+          room: 'Sila ke Bilik 3 · Klinik Perubatan',
+          replay: 'Mainkan semula animasi'
+        },
+        en: {
+          subtitle: 'Hospital Sultan Ismail · My queue',
+          caption: 'Your queue number',
+          live: 'Live',
+          waitingHeading: 'Queue number transition',
+          ahead: 'ahead',
+          wait: 'estimated wait',
+          calling: 'Now calling: C0003 → C0004',
+          takeover: 'It is your turn now',
+          room: 'Please proceed to Room 3 · Medical Clinic',
+          replay: 'Replay animation'
+        }
+      };
+
+      let lang = 'bm';
+      const bmBtn = document.getElementById('lang-bm');
+      const enBtn = document.getElementById('lang-en');
+      const currNum = document.getElementById('curr-num');
+      const takeoverCard = document.getElementById('takeover-card');
+
+      function render() {
+        const c = copy[lang];
+        document.getElementById('header-subtitle').textContent = c.subtitle;
+        document.getElementById('queue-caption').textContent = c.caption;
+        document.getElementById('live-text').textContent = c.live;
+        document.getElementById('waiting-heading').textContent = c.waitingHeading;
+        document.getElementById('stat-ahead').textContent = c.ahead;
+        document.getElementById('stat-wait').textContent = c.wait;
+        document.getElementById('calling-line').textContent = c.calling;
+        document.getElementById('takeover-heading').textContent = c.takeover;
+        document.getElementById('takeover-room').textContent = c.room;
+        document.getElementById('replay-label').textContent = c.replay;
+
+        bmBtn.setAttribute('aria-pressed', lang === 'bm');
+        enBtn.setAttribute('aria-pressed', lang === 'en');
+        bmBtn.className = 'min-h-touch-mobile px-sm rounded-pill transition duration-state-change ease-state-change ' + (lang === 'bm' ? 'bg-primary-teal text-surface-white' : 'text-dark-on-surface-muted hover:text-surface-white');
+        enBtn.className = 'min-h-touch-mobile px-sm rounded-pill transition duration-state-change ease-state-change ' + (lang === 'en' ? 'bg-primary-teal text-surface-white' : 'text-dark-on-surface-muted hover:text-surface-white');
+      }
+
+      bmBtn.addEventListener('click', () => { lang = 'bm'; render(); });
+      enBtn.addEventListener('click', () => { lang = 'en'; render(); });
+      document.getElementById('replay-btn').addEventListener('click', () => {
+        currNum.classList.remove('sqs-slide-in');
+        takeoverCard.classList.remove('sqs-slide-in');
+        void currNum.offsetWidth;
+        currNum.classList.add('sqs-slide-in');
+        takeoverCard.classList.add('sqs-slide-in');
+      });
+    })();
+  </script>
+
+
+</body></html>

@@ -1,11 +1,13 @@
 import {
   ApplicationConfig,
   provideBrowserGlobalErrorListeners,
+  isDevMode,
 } from '@angular/core';
 import { provideQmsApi } from '@hqs/api';
 import { COMMON_TRANSLATIONS, provideTranslations } from '@hqs/i18n';
 import { environment } from '../environments/environment';
 import { KIOSK_TRANSLATIONS } from './kiosk.translations';
+import { provideServiceWorker } from '@angular/service-worker';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -17,5 +19,9 @@ export const appConfig: ApplicationConfig = {
     }),
     provideTranslations(COMMON_TRANSLATIONS),
     provideTranslations(KIOSK_TRANSLATIONS),
+    provideServiceWorker('ngsw-worker.js', {
+      enabled: !isDevMode(),
+      registrationStrategy: 'registerWhenStable:30000',
+    }),
   ],
 };

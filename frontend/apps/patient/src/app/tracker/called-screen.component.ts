@@ -8,7 +8,11 @@ import {
 import { I18nService } from '@hqs/i18n';
 import { TicketComponent } from '@hqs/ui';
 
-/** Full-screen teal takeover shown when the patient is called. */
+/**
+ * Full-screen teal takeover shown when the patient is called: the number on a gently pulsing
+ * ring, where to go, and "I'm on my way". The phone vibrates once when the screen appears
+ * (silently ignored where the browser does not allow it).
+ */
 @Component({
   selector: 'app-called-screen',
   imports: [TicketComponent],
@@ -18,7 +22,9 @@ import { TicketComponent } from '@hqs/ui';
     <div class="top">
       <div class="brand">{{ t('common.hospital') }}</div>
       <h1 class="title">{{ t('tracker.called.title') }}</h1>
-      <hqs-ticket [ticket]="ticket()" [size]="88" [onDark]="true" />
+      <div class="ring">
+        <hqs-ticket [ticket]="ticket()" [size]="88" [onDark]="true" />
+      </div>
     </div>
     <div class="hqs-card where">
       <p class="goto">
@@ -49,11 +55,9 @@ import { TicketComponent } from '@hqs/ui';
     .top {
       display: grid;
       gap: 12px;
-      padding-top: 8vh;
+      padding-top: 6vh;
       text-align: center;
-    }
-    .top hqs-ticket {
-      margin-top: 8px;
+      justify-items: center;
     }
     .brand {
       font-size: 14px;
@@ -63,6 +67,24 @@ import { TicketComponent } from '@hqs/ui';
       font-size: 30px;
       font-weight: 700;
       letter-spacing: -0.02em;
+    }
+    .ring {
+      position: relative;
+      margin-top: 12px;
+      padding: 28px 36px;
+      border-radius: 999px;
+    }
+    .ring::before,
+    .ring::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      animation: pulse 2.2s ease-out infinite;
+    }
+    .ring::after {
+      animation-delay: 1.1s;
     }
     .where {
       display: grid;
@@ -78,12 +100,40 @@ import { TicketComponent } from '@hqs/ui';
       text-align: center;
       color: var(--hqs-navy);
     }
+    @media (min-width: 900px) {
+      :host {
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        gap: 48px;
+      }
+      .top {
+        padding-top: 0;
+      }
+    }
     @keyframes fade-in {
       from {
         opacity: 0;
       }
       to {
         opacity: 1;
+      }
+    }
+    @keyframes pulse {
+      from {
+        transform: scale(1);
+        opacity: 0.9;
+      }
+      to {
+        transform: scale(1.45);
+        opacity: 0;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      :host,
+      .ring::before,
+      .ring::after {
+        animation: none;
       }
     }
   `,
@@ -95,4 +145,12 @@ export class CalledScreenComponent {
   readonly servicePoint = input('');
   readonly station = input('');
   readonly proceed = output<void>();
+
+  constructor() {
+    try {
+      navigator.vibrate?.([220, 120, 220]);
+    } catch {
+      // not supported or blocked: the visual alert is enough
+    }
+  }
 }

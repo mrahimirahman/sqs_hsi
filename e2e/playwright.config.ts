@@ -15,6 +15,8 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'test-results/html' }]],
   outputDir: 'test-results/artifacts',
   use: {
+    // the apps register a service worker in production builds; route interception in these tests must see every request
+    serviceWorkers: 'block',
     headless: true,
     locale: 'ms-MY',
     timezoneId: 'Asia/Kuala_Lumpur',

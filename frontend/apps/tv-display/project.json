@@ -50,7 +50,8 @@
               "replace": "apps/tv-display/src/environments/environment.ts",
               "with": "apps/tv-display/src/environments/environment.prod.ts"
             }
-          ]
+          ],
+          "serviceWorker": "apps/tv-display/ngsw-config.json"
         },
         "development": {
           "optimization": false,
@@ -66,6 +67,10 @@
       },
       "executor": "@angular/build:dev-server",
       "defaultConfiguration": "development",
+      "options": {
+        "port": 4202,
+        "proxyConfig": "apps/tv-display/proxy.conf.mjs"
+      },
       "configurations": {
         "production": {
           "buildTarget": "tv-display:build:production"
@@ -73,10 +78,6 @@
         "development": {
           "buildTarget": "tv-display:build:development"
         }
-      },
-      "options": {
-        "port": 4202,
-        "proxyConfig": "apps/tv-display/proxy.conf.mjs"
       }
     },
     "test": {

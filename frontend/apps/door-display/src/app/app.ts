@@ -9,7 +9,7 @@ import {
 import { ApiError, DeviceDisplaysApi } from '@hqs/api';
 import { I18nService } from '@hqs/i18n';
 import { SseClient, SseConnection } from '@hqs/sse';
-import { TicketComponent } from '@hqs/ui';
+import { PwaBarsComponent, TicketComponent } from '@hqs/ui';
 import { EMPTY, Subscription, switchMap, timer } from 'rxjs';
 import { DOOR_CONFIG } from './door-config';
 import { DoorSnapshotView, DoorStore } from './door.store';
@@ -33,7 +33,7 @@ const TIME_ZONE = 'Asia/Kuala_Lumpur';
  */
 @Component({
   selector: 'app-root',
-  imports: [TicketComponent],
+  imports: [TicketComponent, PwaBarsComponent],
   providers: [DoorStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -41,6 +41,7 @@ const TIME_ZONE = 'Asia/Kuala_Lumpur';
     '(window:resize)': 'measure()',
   },
   template: `
+    <hqs-pwa-bars [showInstall]="false" />
     <div class="door" [attr.data-status]="store.status()">
       <header class="door-header">
         <div class="door-header__room">

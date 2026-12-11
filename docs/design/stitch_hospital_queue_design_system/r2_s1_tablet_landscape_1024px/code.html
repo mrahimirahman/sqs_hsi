@@ -1,0 +1,317 @@
+<!DOCTYPE html><html lang="ms"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>R2 · S1 Tablet Landscape (1024px) — SQS HSI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary-teal': '#0F766E',
+        'deep-navy': '#0B1F33',
+        'clinical-bg': '#F6F8F7',
+        'surface-white': '#FFFFFF',
+        'ink': '#10283A',
+        'muted-text': '#5B6B78',
+        'border-line': '#D7DFE2',
+        'attention-amber': '#F59E0B',
+        'on-attention-amber': '#10283A',
+        'attention-bg': '#FEF3C7',
+        'on-attention-bg': '#653E00',
+        'success': '#16A34A',
+        'on-success': '#002109',
+        'success-bg': '#C5FFC8',
+        'on-success-bg': '#003914',
+        'danger': '#B42318',
+        'on-danger': '#FFFFFF',
+        'danger-bg': '#FFEDEA',
+        'on-danger-bg': '#930303',
+        'series-a': '#0F766E',
+        'on-series-a': '#FFFFFF',
+        'series-a-bg': '#E8F3F0',
+        'on-series-a-bg': '#003733',
+        'series-b': '#4F46E5',
+        'on-series-b': '#FFFFFF',
+        'series-b-bg': '#E2DFFF',
+        'on-series-b-bg': '#1D00A5',
+        'series-c': '#B45309',
+        'on-series-c': '#FFFFFF',
+        'series-c-bg': '#FFEDE5',
+        'on-series-c-bg': '#532200',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#00504A',
+        'light-primary-tint': '#E8F3F0',
+        'light-on-primary-tint': '#003733',
+        'light-surface': '#F6F8F7',
+        'light-surface-card': '#FFFFFF',
+        'light-on-surface': '#10283A',
+        'light-on-surface-muted': '#5B6B78',
+        'light-outline': '#D7DFE2',
+        'light-outline-strong': '#889391',
+        'dark-primary': '#64BAB0',
+        'dark-on-primary': '#00201D',
+        'dark-surface': '#0B1F33',
+        'dark-surface-card': '#1F3246',
+        'dark-on-surface': '#FFFFFF',
+        'dark-on-surface-muted': '#B5C8E3',
+        'dark-outline': '#36485E',
+        'dark-outline-strong': '#667990',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'control': '12px',
+        'card': '16px',
+        'pill': '9999px',
+      },
+      spacing: {
+        'micro': '4px',
+        'xs': '8px',
+        'sm': '12px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'touch-mobile': '48px',
+        'touch-kiosk': '64px',
+      },
+      fontFamily: {
+        'tv': ['"Sora"', 'sans-serif'],
+        'display': ['"Sora"', 'sans-serif'],
+        'queue': ['"Sora"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'tv-call-xl': ['240px', { lineHeight: '240px', letterSpacing: '-4px', fontWeight: '800' }],
+        'tv-call-xl-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'tv-call-md': ['120px', { lineHeight: '124px', letterSpacing: '-2px', fontWeight: '800' }],
+        'tv-call-md-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'queue-display': ['96px', { lineHeight: '104px', letterSpacing: '-2px', fontWeight: '800' }],
+        'queue-display-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'queue-hero': ['56px', { lineHeight: '64px', letterSpacing: '-1.5px', fontWeight: '800' }],
+        'queue-hero-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'kiosk-title': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'kiosk-title-mobile': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'kiosk-body': ['24px', { lineHeight: '34px', fontWeight: '500' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', fontWeight: '700' }],
+        'title-lg': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '26px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', fontWeight: '400' }],
+        'body-md': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'label-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'number-slide': '200ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'number-slide': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'number-slide': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=Sora:wght@800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @media (prefers-reduced-motion: reduce) {
+      .sqs-press { transition: none !important; transform: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-clinical-bg text-ink font-body antialiased">
+  <div class="min-h-[1024px] flex bg-clinical-bg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Left Icon Rail (1024px Tablet Landscape) -->
+    <aside aria-label="Navigasi konsol staf" class="min-h-[1024px] w-24 shrink-0 bg-deep-navy text-surface-white flex flex-col justify-between py-lg px-xs border-r border-dark-outline" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col items-center gap-lg">
+        <div class="w-12 h-12 rounded-control bg-dark-surface-card text-surface-white flex items-center justify-center border border-dark-outline" aria-hidden="true">
+          <span class="material-symbols-outlined text-kiosk-title-mobile">local_hospital</span>
+        </div>
+
+        <nav class="flex flex-col gap-sm w-full">
+          <a href="#panggilan" aria-current="page" class="min-h-touch-mobile flex flex-col items-center justify-center gap-micro py-xs px-micro rounded-control bg-primary-teal text-surface-white">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">campaign</span>
+            <span data-design-text-token="label-md" class="text-label-md text-center">Panggilan</span>
+          </a>
+          <a href="#ketibaan" class="min-h-touch-mobile flex flex-col items-center justify-center gap-micro py-xs px-micro rounded-control text-dark-on-surface-muted hover:bg-dark-surface-card hover:text-surface-white">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">qr_code_scanner</span>
+            <span data-design-text-token="label-md" class="text-label-md text-center">Ketibaan</span>
+          </a>
+          <a href="#farmasi" class="min-h-touch-mobile flex flex-col items-center justify-center gap-micro py-xs px-micro rounded-control text-dark-on-surface-muted hover:bg-dark-surface-card hover:text-surface-white">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">medication</span>
+            <span data-design-text-token="label-md" class="text-label-md text-center">Farmasi</span>
+          </a>
+          <a href="#tetapan" class="min-h-touch-mobile flex flex-col items-center justify-center gap-micro py-xs px-micro rounded-control text-dark-on-surface-muted hover:bg-dark-surface-card hover:text-surface-white">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">settings</span>
+            <span data-design-text-token="label-md" class="text-label-md text-center">Tetapan</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex flex-col items-center gap-sm pt-md border-t border-dark-outline">
+        <div class="text-center">
+          <p data-design-text-token="body-md" class="text-body-md text-surface-white">drsiti</p>
+          <p data-design-text-token="body-md" class="text-body-md text-dark-on-surface-muted">CLINIC</p>
+        </div>
+        <button type="button" class="min-h-touch-mobile w-full flex flex-col items-center justify-center gap-micro py-xs rounded-control text-dark-on-surface-muted hover:bg-dark-surface-card hover:text-surface-white">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">logout</span>
+          <span data-design-text-token="label-md" class="text-label-md">Log keluar</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+      <!-- Top Header -->
+      <header class="bg-surface-white border-b border-border-line px-lg py-md flex flex-wrap items-center justify-between gap-sm">
+        <div class="flex flex-wrap items-center gap-sm">
+          <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-ink">
+            Klinik Ortopedik · Bilik 3
+          </h1>
+          <span class="inline-flex items-center gap-xs px-sm py-micro rounded-pill bg-success-bg text-on-success-bg">
+            <span class="w-2.5 h-2.5 rounded-pill bg-success" aria-hidden="true"></span>
+            <span data-design-text-token="label-md" class="text-label-md">Buka</span>
+          </span>
+          <span class="inline-flex items-center px-sm py-micro rounded-pill bg-clinical-bg border border-border-line text-ink">
+            <span data-design-text-token="label-md" class="text-label-md tabular-nums">6 menunggu</span>
+          </span>
+        </div>
+
+        <label class="inline-flex items-center gap-xs cursor-pointer min-h-touch-mobile px-md rounded-pill bg-clinical-bg border border-border-line">
+          <input type="checkbox" class="w-5 h-5 rounded-sm border-border-line text-primary-teal focus:ring-primary-teal">
+          <span data-design-text-token="label-md" class="text-label-md text-ink">Hanya yang tiba</span>
+        </label>
+      </header>
+
+      <!-- Main Content -->
+      <main class="flex-1 p-lg flex flex-col gap-md">
+
+        <div class="grid grid-cols-12 gap-md items-stretch">
+          <!-- Call Next -->
+          <section aria-label="Panggil seterusnya" class="col-span-5 bg-surface-white rounded-card border border-border-line p-md flex flex-col justify-between gap-sm">
+            <div class="flex items-center justify-between gap-xs">
+              <p data-design-text-token="body-md" class="text-body-md text-muted-text">Giliran seterusnya</p>
+              <span data-design-text-token="label-lg" class="text-label-lg text-primary-teal tabular-nums">Seterusnya: P0024</span>
+            </div>
+            <button type="button" class="sqs-press w-full min-h-touch-kiosk px-md rounded-control bg-primary-teal text-surface-white hover:bg-light-primary-hover active:scale-95 inline-flex items-center justify-center gap-xs transition duration-state-change">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">notifications_active</span>
+              <span data-design-text-token="title-md" class="text-title-md">Panggil seterusnya</span>
+            </button>
+          </section>
+
+          <!-- Currently Serving -->
+          <section aria-labelledby="serving-tab-land" class="col-span-7 bg-surface-white rounded-card border border-border-line p-md flex flex-col justify-between gap-sm">
+            <div class="flex flex-wrap items-center justify-between gap-sm">
+              <div class="flex items-center gap-sm">
+                <p id="serving-tab-land" data-design-text-token="body-md" class="text-body-md text-muted-text">Sedang dilayan</p>
+                <p data-design-text-token="headline-lg" class="font-queue text-headline-lg text-ink tabular-nums">A0023</p>
+                <span data-design-text-token="label-md" class="px-sm py-micro rounded-pill bg-series-a text-on-series-a text-label-md">A · Am</span>
+              </div>
+              <p data-design-text-token="body-md" class="text-body-md text-muted-text tabular-nums">12 min</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-xs pt-xs border-t border-border-line">
+              <button type="button" class="sqs-press min-h-touch-mobile px-md rounded-control bg-primary-teal text-surface-white">
+                <span data-design-text-token="label-md" class="text-label-md">Selesai</span>
+              </button>
+              <button type="button" class="sqs-press min-h-touch-mobile px-sm rounded-control bg-surface-white text-ink border border-border-line">
+                <span data-design-text-token="label-md" class="text-label-md">Panggil semula</span>
+              </button>
+              <button type="button" class="sqs-press min-h-touch-mobile px-sm rounded-control bg-surface-white text-ink border border-border-line">
+                <span data-design-text-token="label-md" class="text-label-md">Langkau</span>
+              </button>
+              <button type="button" class="sqs-press min-h-touch-mobile px-sm rounded-control bg-surface-white text-danger border border-border-line">
+                <span data-design-text-token="label-md" class="text-label-md">Tidak hadir</span>
+              </button>
+              <button type="button" class="sqs-press min-h-touch-mobile px-sm rounded-control bg-surface-white text-ink border border-border-line">
+                <span data-design-text-token="label-md" class="text-label-md">Pindah</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <!-- Queue Table -->
+        <section aria-labelledby="table-land" class="bg-surface-white rounded-card border border-border-line overflow-hidden">
+          <div class="px-lg py-sm border-b border-border-line">
+            <h2 id="table-land" data-design-text-token="title-md" class="text-title-md text-ink">Senarai giliran menunggu</h2>
+          </div>
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-clinical-bg border-b border-border-line">
+                <th scope="col" class="px-md py-sm"><span data-design-text-token="label-md" class="text-label-md text-muted-text">Nombor</span></th>
+                <th scope="col" class="px-md py-sm"><span data-design-text-token="label-md" class="text-label-md text-muted-text">Kategori</span></th>
+                <th scope="col" class="px-md py-sm"><span data-design-text-token="label-md" class="text-label-md text-muted-text">Kehadiran</span></th>
+                <th scope="col" class="px-md py-sm"><span data-design-text-token="label-md" class="text-label-md text-muted-text">Menunggu</span></th>
+                <th scope="col" class="px-md py-sm text-right"><span data-design-text-token="label-md" class="text-label-md text-muted-text">Langkah</span></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-border-line">
+              <tr class="bg-surface-white">
+                <td class="px-md py-sm"><span data-design-text-token="title-md" class="text-title-md text-ink tabular-nums">P0024</span></td>
+                <td class="px-md py-sm"><span data-design-text-token="label-md" class="px-sm py-micro rounded-pill bg-series-c text-on-series-c text-label-md">C · Keutamaan</span></td>
+                <td class="px-md py-sm"><span data-design-text-token="label-md" class="px-sm py-micro rounded-pill bg-success-bg text-on-success-bg text-label-md tabular-nums">Tiba 07:40</span></td>
+                <td class="px-md py-sm"><span data-design-text-token="body-md" class="text-body-md text-ink tabular-nums">14 min</span></td>
+                <td class="px-md py-sm text-right">
+                  <button type="button" class="min-h-touch-mobile px-md rounded-control bg-clinical-bg border border-border-line text-ink"><span data-design-text-token="label-md" class="text-label-md">Panggil</span></button>
+                </td>
+              </tr>
+              <tr class="bg-clinical-bg">
+                <td class="px-md py-sm"><span data-design-text-token="title-md" class="text-title-md text-ink tabular-nums">A0025</span></td>
+                <td class="px-md py-sm"><span data-design-text-token="label-md" class="px-sm py-micro rounded-pill bg-series-a text-on-series-a text-label-md">A · Am</span></td>
+                <td class="px-md py-sm"><span data-design-text-token="label-md" class="px-sm py-micro rounded-pill bg-success-bg text-on-success-bg text-label-md tabular-nums">Tiba 07:45</span></td>
+                <td class="px-md py-sm"><span data-design-text-token="body-md" class="text-body-md text-ink tabular-nums">9 min</span></td>
+                <td class="px-md py-sm text-right">
+                  <button type="button" class="min-h-touch-mobile px-md rounded-control bg-surface-white border border-border-line text-ink"><span data-design-text-token="label-md" class="text-label-md">Panggil</span></button>
+                </td>
+              </tr>
+              <tr class="bg-surface-white">
+                <td class="px-md py-sm"><span data-design-text-token="title-md" class="text-title-md text-ink tabular-nums">B0018</span></td>
+                <td class="px-md py-sm"><span data-design-text-token="label-md" class="px-sm py-micro rounded-pill bg-series-b text-on-series-b text-label-md">B · Pakar</span></td>
+                <td class="px-md py-sm"><span data-design-text-token="label-md" class="px-sm py-micro rounded-pill bg-success-bg text-on-success-bg text-label-md tabular-nums">Tiba 07:52</span></td>
+                <td class="px-md py-sm"><span data-design-text-token="body-md" class="text-body-md text-ink tabular-nums">5 min</span></td>
+                <td class="px-md py-sm text-right">
+                  <button type="button" class="min-h-touch-mobile px-md rounded-control bg-clinical-bg border border-border-line text-ink"><span data-design-text-token="label-md" class="text-label-md">Panggil</span></button>
+                </td>
+              </tr>
+              <tr class="bg-clinical-bg">
+                <td class="px-md py-sm"><span data-design-text-token="title-md" class="text-title-md text-ink tabular-nums">A0026</span></td>
+                <td class="px-md py-sm"><span data-design-text-token="label-md" class="px-sm py-micro rounded-pill bg-series-a text-on-series-a text-label-md">A · Am</span></td>
+                <td class="px-md py-sm"><span data-design-text-token="body-md" class="text-body-md text-muted-text">Belum tiba</span></td>
+                <td class="px-md py-sm"><span data-design-text-token="body-md" class="text-body-md text-muted-text tabular-nums">3 min</span></td>
+                <td class="px-md py-sm text-right">
+                  <button type="button" class="min-h-touch-mobile px-md rounded-control bg-surface-white border border-border-line text-ink"><span data-design-text-token="label-md" class="text-label-md">Panggil</span></button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+
+</body></html>

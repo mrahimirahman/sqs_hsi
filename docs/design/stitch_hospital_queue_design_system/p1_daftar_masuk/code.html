@@ -1,0 +1,334 @@
+<!DOCTYPE html><html lang="ms"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Daftar Masuk — SQS HSI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary-teal': '#0F766E',
+        'deep-navy': '#0B1F33',
+        'clinical-bg': '#F6F8F7',
+        'surface-white': '#FFFFFF',
+        'ink': '#10283A',
+        'muted-text': '#5B6B78',
+        'border-line': '#D7DFE2',
+        'attention-amber': '#F59E0B',
+        'on-attention-amber': '#10283A',
+        'attention-bg': '#FEF3C7',
+        'on-attention-bg': '#653E00',
+        'success': '#16A34A',
+        'on-success': '#002109',
+        'success-bg': '#C5FFC8',
+        'on-success-bg': '#003914',
+        'danger': '#B42318',
+        'on-danger': '#FFFFFF',
+        'danger-bg': '#FFEDEA',
+        'on-danger-bg': '#930303',
+        'series-a': '#0F766E',
+        'on-series-a': '#FFFFFF',
+        'series-a-bg': '#E8F3F0',
+        'on-series-a-bg': '#003733',
+        'series-b': '#4F46E5',
+        'on-series-b': '#FFFFFF',
+        'series-b-bg': '#E2DFFF',
+        'on-series-b-bg': '#1D00A5',
+        'series-c': '#B45309',
+        'on-series-c': '#FFFFFF',
+        'series-c-bg': '#FFEDE5',
+        'on-series-c-bg': '#532200',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-hover': '#00504A',
+        'light-primary-tint': '#E8F3F0',
+        'light-on-primary-tint': '#003733',
+        'light-surface': '#F6F8F7',
+        'light-surface-card': '#FFFFFF',
+        'light-on-surface': '#10283A',
+        'light-on-surface-muted': '#5B6B78',
+        'light-outline': '#D7DFE2',
+        'light-outline-strong': '#889391',
+        'dark-primary': '#64BAB0',
+        'dark-on-primary': '#00201D',
+        'dark-surface': '#0B1F33',
+        'dark-surface-card': '#1F3246',
+        'dark-on-surface': '#FFFFFF',
+        'dark-on-surface-muted': '#B5C8E3',
+        'dark-outline': '#36485E',
+        'dark-outline-strong': '#667990',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'control': '12px',
+        'card': '16px',
+        'pill': '9999px',
+      },
+      spacing: {
+        'micro': '4px',
+        'xs': '8px',
+        'sm': '12px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'touch-mobile': '48px',
+        'touch-kiosk': '64px',
+      },
+      fontFamily: {
+        'tv': ['"Sora"', 'sans-serif'],
+        'display': ['"Sora"', 'sans-serif'],
+        'queue': ['"Sora"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'tv-call-xl': ['240px', { lineHeight: '240px', letterSpacing: '-4px', fontWeight: '800' }],
+        'tv-call-xl-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'tv-call-md': ['120px', { lineHeight: '124px', letterSpacing: '-2px', fontWeight: '800' }],
+        'tv-call-md-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'queue-display': ['96px', { lineHeight: '104px', letterSpacing: '-2px', fontWeight: '800' }],
+        'queue-display-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'queue-hero': ['56px', { lineHeight: '64px', letterSpacing: '-1.5px', fontWeight: '800' }],
+        'queue-hero-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'kiosk-title': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'kiosk-title-mobile': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'kiosk-body': ['24px', { lineHeight: '34px', fontWeight: '500' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', fontWeight: '700' }],
+        'title-lg': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '26px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', fontWeight: '400' }],
+        'body-md': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'label-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'number-slide': '200ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'number-slide': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'number-slide': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=Sora:wght@800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @media (prefers-reduced-motion: reduce) {
+      .sqs-press, .sqs-spin { transition: none !important; animation: none !important; transform: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-clinical-bg text-ink font-body antialiased">
+  <div class="min-h-[884px] flex flex-col justify-between px-md py-lg max-w-md mx-auto gap-lg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header -->
+    <header class="flex items-center justify-between gap-sm">
+      <div class="flex items-center gap-sm min-w-0">
+        <div class="w-10 h-10 shrink-0 rounded-control bg-deep-navy text-surface-white flex items-center justify-center border border-border-line" aria-hidden="true">
+          <span class="material-symbols-outlined text-title-md">local_hospital</span>
+        </div>
+        <p id="header-subtitle" data-design-text-token="body-md" class="text-body-md text-muted-text text-pretty">
+          Hospital Sultan Ismail · Daftar masuk
+        </p>
+      </div>
+
+      <!-- COMPONENT: badge-lang-toggle -->
+      <div data-component-id="badge-lang-toggle" data-component-type="badge" data-component-variant="status" role="group" aria-label="Pilihan bahasa" class="inline-flex shrink-0 items-center p-micro rounded-pill bg-surface-white border border-border-line">
+        <button id="lang-bm" type="button" aria-pressed="true" class="min-h-touch-mobile px-sm rounded-pill bg-primary-teal text-surface-white transition duration-state-change ease-state-change">
+          <span data-design-text-token="label-md" class="text-label-md">BM</span>
+        </button>
+        <button id="lang-en" type="button" aria-pressed="false" class="min-h-touch-mobile px-sm rounded-pill text-ink hover:bg-clinical-bg transition duration-state-change ease-state-change">
+          <span data-design-text-token="label-md" class="text-label-md">EN</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Check-in Card -->
+    <main class="flex flex-col gap-lg my-auto">
+      <!-- COMPONENT: card-elevated -->
+      <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" aria-labelledby="checkin-heading" class="bg-surface-white rounded-card border border-border-line p-lg flex flex-col gap-lg">
+        <div class="flex flex-col gap-xs">
+          <h1 id="checkin-heading" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-ink text-balance">
+            Daftar masuk
+          </h1>
+          <p id="checkin-hint" data-design-text-token="body-md" class="text-body-md text-muted-text text-pretty">
+            Masukkan nombor MRN atau nombor kad pengenalan anda.
+          </p>
+        </div>
+
+        <!-- Two-option Segmented Control: MRN | No. kad pengenalan -->
+        <div role="tablist" aria-label="Jenis pengenalan" class="grid grid-cols-2 p-micro rounded-control bg-clinical-bg border border-border-line gap-micro">
+          <button id="tab-mrn" type="button" role="tab" aria-selected="true" class="min-h-touch-mobile px-sm rounded-sm bg-primary-teal text-surface-white transition duration-state-change ease-state-change">
+            <span data-design-text-token="label-md" class="text-label-md">MRN</span>
+          </button>
+          <button id="tab-ic" type="button" role="tab" aria-selected="false" class="min-h-touch-mobile px-sm rounded-sm text-ink hover:bg-surface-white transition duration-state-change ease-state-change">
+            <span id="tab-ic-label" data-design-text-token="label-md" class="text-label-md">No. kad pengenalan</span>
+          </button>
+        </div>
+
+        <!-- Form -->
+        <form id="checkin-form" class="flex flex-col gap-lg" novalidate>
+          <!-- COMPONENT: input-field-text -->
+          <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-xs w-full">
+            <span id="input-label" data-design-text-token="label-md" class="text-label-md text-ink">Nombor MRN</span>
+            <input id="id-input" type="text" inputmode="numeric" autocomplete="off" placeholder="cth. HSI10270" aria-describedby="input-hint" class="min-h-touch-kiosk w-full px-md py-sm rounded-control bg-surface-white text-title-lg text-ink placeholder:text-muted-text border border-border-line focus:border-primary-teal focus:ring-2 focus:ring-primary-teal/20">
+            <span id="input-hint" data-design-text-token="body-md" class="text-body-md text-muted-text">
+              Gunakan papan kekunci nombor untuk memasukkan digit.
+            </span>
+            <span id="input-error" role="alert" data-design-text-token="body-md" class="hidden text-body-md text-danger font-semibold">
+              Tiada temujanji hari ini untuk nombor ini. Semak nombor anda atau ke kaunter.
+            </span>
+          </label>
+
+          <!-- COMPONENT: button-primary -->
+          <button id="submit-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="sqs-press w-full inline-flex items-center justify-center gap-xs min-h-touch-mobile px-lg py-sm rounded-control bg-primary-teal text-surface-white hover:bg-light-primary-hover active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-teal transition duration-state-change ease-state-change">
+            <span id="submit-spinner" class="hidden material-symbols-outlined sqs-spin animate-spin text-title-md" aria-hidden="true">progress_activity</span>
+            <span id="submit-label" data-design-text-token="label-lg" class="text-label-lg font-label">Cari</span>
+          </button>
+        </form>
+      </section>
+
+      <p id="footer-help" data-design-text-token="body-md" class="text-body-md text-muted-text text-center text-pretty px-sm">
+        Tiada temujanji hari ini? Sila ke kaunter pendaftaran.
+      </p>
+    </main>
+
+    <div class="h-4" aria-hidden="true"></div>
+  </div>
+
+  <script>
+    (function () {
+      const copy = {
+        bm: {
+          subtitle: 'Hospital Sultan Ismail · Daftar masuk',
+          heading: 'Daftar masuk',
+          hint: 'Masukkan nombor MRN atau nombor kad pengenalan anda.',
+          tabIc: 'No. kad pengenalan',
+          labelMrn: 'Nombor MRN',
+          labelIc: 'No. kad pengenalan',
+          phMrn: 'cth. HSI10270',
+          phIc: 'cth. 850412015523',
+          kbHint: 'Gunakan papan kekunci nombor untuk memasukkan digit.',
+          submit: 'Cari',
+          loading: 'Mencari...',
+          error: 'Tiada temujanji hari ini untuk nombor ini. Semak nombor anda atau ke kaunter.',
+          footer: 'Tiada temujanji hari ini? Sila ke kaunter pendaftaran.'
+        },
+        en: {
+          subtitle: 'Hospital Sultan Ismail · Check-in',
+          heading: 'Check-in',
+          hint: 'Enter your MRN number or MyKad / IC number.',
+          tabIc: 'IC number',
+          labelMrn: 'MRN number',
+          labelIc: 'IC number',
+          phMrn: 'e.g. HSI10270',
+          phIc: 'e.g. 850412015523',
+          kbHint: 'Use the numeric keypad to enter digits.',
+          submit: 'Search',
+          loading: 'Searching...',
+          error: 'No appointment found today for this number. Check your number or visit the counter.',
+          footer: 'No appointment today? Please proceed to the registration counter.'
+        }
+      };
+
+      let lang = 'bm';
+      let mode = 'mrn';
+
+      const els = {
+        bm: document.getElementById('lang-bm'),
+        en: document.getElementById('lang-en'),
+        tabMrn: document.getElementById('tab-mrn'),
+        tabIc: document.getElementById('tab-ic'),
+        tabIcLabel: document.getElementById('tab-ic-label'),
+        subtitle: document.getElementById('header-subtitle'),
+        heading: document.getElementById('checkin-heading'),
+        hint: document.getElementById('checkin-hint'),
+        inputLabel: document.getElementById('input-label'),
+        input: document.getElementById('id-input'),
+        kbHint: document.getElementById('input-hint'),
+        error: document.getElementById('input-error'),
+        submitBtn: document.getElementById('submit-btn'),
+        submitSpinner: document.getElementById('submit-spinner'),
+        submitLabel: document.getElementById('submit-label'),
+        footer: document.getElementById('footer-help'),
+        form: document.getElementById('checkin-form')
+      };
+
+      function render() {
+        const c = copy[lang];
+        els.subtitle.textContent = c.subtitle;
+        els.heading.textContent = c.heading;
+        els.hint.textContent = c.hint;
+        els.tabIcLabel.textContent = c.tabIc;
+        els.inputLabel.textContent = mode === 'mrn' ? c.labelMrn : c.labelIc;
+        els.input.placeholder = mode === 'mrn' ? c.phMrn : c.phIc;
+        els.kbHint.textContent = c.kbHint;
+        els.submitLabel.textContent = c.submit;
+        els.error.textContent = c.error;
+        els.footer.textContent = c.footer;
+
+        els.bm.setAttribute('aria-pressed', lang === 'bm');
+        els.en.setAttribute('aria-pressed', lang === 'en');
+        els.bm.className = 'min-h-touch-mobile px-sm rounded-pill transition duration-state-change ease-state-change ' + (lang === 'bm' ? 'bg-primary-teal text-surface-white' : 'text-ink hover:bg-clinical-bg');
+        els.en.className = 'min-h-touch-mobile px-sm rounded-pill transition duration-state-change ease-state-change ' + (lang === 'en' ? 'bg-primary-teal text-surface-white' : 'text-ink hover:bg-clinical-bg');
+
+        els.tabMrn.setAttribute('aria-selected', mode === 'mrn');
+        els.tabIc.setAttribute('aria-selected', mode === 'ic');
+        els.tabMrn.className = 'min-h-touch-mobile px-sm rounded-sm transition duration-state-change ease-state-change ' + (mode === 'mrn' ? 'bg-primary-teal text-surface-white' : 'text-ink hover:bg-surface-white');
+        els.tabIc.className = 'min-h-touch-mobile px-sm rounded-sm transition duration-state-change ease-state-change ' + (mode === 'ic' ? 'bg-primary-teal text-surface-white' : 'text-ink hover:bg-surface-white');
+      }
+
+      els.bm.addEventListener('click', () => { lang = 'bm'; render(); });
+      els.en.addEventListener('click', () => { lang = 'en'; render(); });
+      els.tabMrn.addEventListener('click', () => { mode = 'mrn'; render(); });
+      els.tabIc.addEventListener('click', () => { mode = 'ic'; render(); });
+
+      els.form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const c = copy[lang];
+        els.submitSpinner.classList.remove('hidden');
+        els.submitLabel.textContent = c.loading;
+        els.submitBtn.disabled = true;
+
+        setTimeout(() => {
+          els.submitSpinner.classList.add('hidden');
+          els.submitLabel.textContent = c.submit;
+          els.submitBtn.disabled = false;
+          if (!els.input.value.trim()) {
+            els.input.setAttribute('aria-invalid', 'true');
+            els.input.classList.add('border-2', 'border-danger', 'bg-danger-bg');
+            els.error.classList.remove('hidden');
+          } else {
+            els.input.removeAttribute('aria-invalid');
+            els.input.classList.remove('border-2', 'border-danger', 'bg-danger-bg');
+            els.error.classList.add('hidden');
+          }
+        }, 400);
+      });
+    })();
+  </script>
+
+
+</body></html>

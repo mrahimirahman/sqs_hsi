@@ -10,6 +10,7 @@ import {
 import { ApiError, DeviceDisplaysApi, DisplaySnapshot } from '@hqs/api';
 import { I18nService } from '@hqs/i18n';
 import { SseClient, SseConnection } from '@hqs/sse';
+import { PwaBarsComponent } from '@hqs/ui';
 import { EMPTY, Subscription, switchMap, timer } from 'rxjs';
 import { TvLabels } from './labels';
 import { StationColumnComponent } from './station-column.component';
@@ -34,7 +35,7 @@ export const RESYNC_INTERVAL_MS = 60_000;
  */
 @Component({
   selector: 'app-root',
-  imports: [TvHeaderComponent, StationColumnComponent],
+  imports: [TvHeaderComponent, StationColumnComponent, PwaBarsComponent],
   providers: [TvStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -43,6 +44,7 @@ export const RESYNC_INTERVAL_MS = 60_000;
   },
   template: `
     <app-tv-header [columns]="store.columns()" [now]="now()" [state]="chipState()" />
+    <hqs-pwa-bars [showInstall]="false" />
 
     <main class="tv-main" [style.--tv-cols]="columnCount()">
       @if (store.loaded()) {

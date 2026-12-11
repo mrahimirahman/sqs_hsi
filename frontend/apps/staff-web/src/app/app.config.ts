@@ -2,6 +2,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   ApplicationConfig,
   provideBrowserGlobalErrorListeners,
+  isDevMode,
 } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { provideQmsApi } from '@hqs/api';
@@ -10,6 +11,7 @@ import { environment } from '../environments/environment';
 import { appRoutes } from './app.routes';
 import { staffHeadersInterceptor } from './auth/staff-headers.interceptor';
 import { STAFF_TRANSLATIONS } from './staff.translations';
+import { provideServiceWorker } from '@angular/service-worker';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -20,5 +22,9 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([staffHeadersInterceptor])),
     provideTranslations(COMMON_TRANSLATIONS),
     provideTranslations(STAFF_TRANSLATIONS),
+    provideServiceWorker('ngsw-worker.js', {
+      enabled: !isDevMode(),
+      registrationStrategy: 'registerWhenStable:30000',
+    }),
   ],
 };

@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 /**
  * A large queue number with an optional caption. `size` is the font size in pixels
- * (56 by default; 88 on the "your turn" screen, 96 on the kiosk ticket).
+ * (56 by default; 88 on the "your turn" screen, 96 on the kiosk ticket). The number element is
+ * re-created whenever the value changes, so the short rise animation plays on every new number
+ * (and not at all under `prefers-reduced-motion`).
  */
 @Component({
   selector: 'hqs-ticket',
@@ -11,13 +13,10 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
     @if (caption()) {
       <div class="caption">{{ caption() }}</div>
     }
-    <div
-      class="number"
-      [class.number--on-dark]="onDark()"
-      [style.font-size.px]="size()"
-      [style.line-height]="1"
-    >
-      {{ ticket() || '—' }}
+    <div class="stage" [style.font-size.px]="size()" [style.line-height]="1">
+      @for (value of shown(); track value) {
+        <div class="number" [class.number--on-dark]="onDark()">{{ value }}</div>
+      }
     </div>
   `,
   styles: `
@@ -30,14 +29,34 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
       opacity: 0.8;
       margin-bottom: 4px;
     }
+    .stage {
+      display: grid;
+    }
     .number {
+      grid-area: 1 / 1;
       font-weight: 700;
       letter-spacing: -0.02em;
       font-variant-numeric: tabular-nums;
       color: var(--hqs-navy);
+      animation: hqs-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     .number--on-dark {
       color: var(--hqs-on-dark);
+    }
+    @keyframes hqs-rise {
+      from {
+        opacity: 0;
+        transform: translateY(0.35em);
+      }
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .number {
+        animation: none;
+      }
     }
   `,
 })
@@ -47,4 +66,6 @@ export class TicketComponent {
   readonly size = input<number>(56);
   /** White digits for teal or navy backgrounds. */
   readonly onDark = input<boolean>(false);
+
+  protected readonly shown = computed(() => [this.ticket() || '—']);
 }

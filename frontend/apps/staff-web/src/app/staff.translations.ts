@@ -38,6 +38,7 @@ export const STAFF_TRANSLATIONS: Translations = {
     'staff.conn.closed': 'Terputus',
     'staff.conn.polling.hint': 'Strim terputus; menyegar setiap {s} saat',
     // Call panel
+    'staff.call.shortcuts': 'Pintasan papan kekunci: Space atau Enter panggil seterusnya · D selesai · R panggil semula · S langkau',
     'staff.call.title': 'Panel panggilan',
     'staff.call.station': 'Stesen',
     'staff.call.service_point': 'Bilik / kaunter',
@@ -301,6 +302,7 @@ export const STAFF_TRANSLATIONS: Translations = {
     'staff.conn.connecting': 'Connecting…',
     'staff.conn.closed': 'Disconnected',
     'staff.conn.polling.hint': 'Stream down; refreshing every {s} s',
+    'staff.call.shortcuts': 'Keyboard: Space or Enter calls next · D done · R recall · S skip',
     'staff.call.title': 'Call panel',
     'staff.call.station': 'Station',
     'staff.call.service_point': 'Room / counter',

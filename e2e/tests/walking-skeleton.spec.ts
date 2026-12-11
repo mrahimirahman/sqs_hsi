@@ -166,11 +166,11 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
   fs.mkdirSync(SHOTS, { recursive: true });
   writeResults('running');
 
-  const kioskCtx = await browser.newContext({ viewport: { width: 768, height: 1024 } });
-  const phoneCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
-  const doorCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const staffCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const kioskCtx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 768, height: 1024 } });
+  const phoneCtx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const tvCtx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1920, height: 1080 } });
+  const doorCtx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } });
+  const staffCtx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
   const kiosk = await kioskCtx.newPage();
   const phone = await phoneCtx.newPage();
   const tv = await tvCtx.newPage();
@@ -489,7 +489,7 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
     });
 
     // 20. Configurable ticket series (REQ-38, ADR-0018): settings as ADMIN, registration counter first, counters per series, EC-23
-    const adminCtx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    const adminCtx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 1000 } });
     const admin = await adminCtx.newPage();
     const openTab = async (tab: string) => {
       await admin.getByRole('tab', { name: tab }).click();
@@ -626,7 +626,7 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
     const adminHeaders = { Authorization: `Bearer ${adminJwt}`, 'X-Acting-User': 'admin1' };
     const regMain = (await json(await request.get(`${CORE}/admin/issuing-locations`, { headers: adminHeaders }))).find((l: any) => l.code === 'REG-MAIN');
     const setSelfPayment = (on: boolean) => request.put(`${CORE}/admin/issuing-locations/REG-MAIN`, { headers: adminHeaders, data: { ...regMain, self_payment_enabled: on } });
-    const admin2Ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    const admin2Ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 1000 } });
     const admin2 = await admin2Ctx.newPage();
     await step('settings-self-payment-on', { app: 'Tetapan giliran', ms: 'Tetapan: "Bayar sendiri (iPayment)" dihidupkan untuk Dewan pendaftaran utama (REG-MAIN)', en: 'Settings: "Self-payment (iPayment)" switched on for the main registration hall (REG-MAIN)', page: admin2, fullPage: true }, async (checks) => {
       expect((await setSelfPayment(true)).ok()).toBeTruthy();
@@ -829,7 +829,7 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
     });
 
     // 23. Grafana dashboard
-    const grafanaCtx = await browser.newContext({ viewport: { width: 1600, height: 900 }, httpCredentials: { username: 'admin', password: 'admin' } });
+    const grafanaCtx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1600, height: 900 }, httpCredentials: { username: 'admin', password: 'admin' } });
     const grafana = await grafanaCtx.newPage();
     await step('grafana-dashboard', { app: 'Grafana', ms: 'Grafana: papan pemuka "QMS · Queue health" dibekalkan automatik', en: 'Grafana: provisioned "QMS · Queue health" dashboard', page: grafana, info: true }, async (checks) => {
       await grafana.goto(`${GRAFANA}/login`);
