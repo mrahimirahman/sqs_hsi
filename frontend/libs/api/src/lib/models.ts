@@ -258,6 +258,43 @@ export interface PhoneSelfCheckInRequest {
   declared_categories?: string[];
 }
 
+/** API-P07: what the tracker needs before subscribing. */
+export interface PushConfig {
+  enabled: boolean;
+  vapid_public_key: string;
+}
+
+export interface PushSubscriptionRequest {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  language?: Language;
+}
+
+/** API-D09. */
+export interface HeartbeatRequest {
+  version?: string;
+  online_since?: string;
+  errors?: string[];
+}
+
+/** API-A06. */
+export interface DeviceView {
+  id: string;
+  kind: 'KIOSK' | 'TV' | 'DOOR' | 'EDGE';
+  label: string;
+  station_ids: string[];
+  service_point_id?: string | null;
+  location_code?: string | null;
+  allowed_ip?: string | null;
+  status: 'ACTIVE' | 'DISABLED';
+  online: boolean;
+  last_seen_at?: string | null;
+  heartbeat_at?: string | null;
+  online_since?: string | null;
+  version?: string | null;
+  last_errors?: string | null;
+}
+
 export interface PublicCheckInRequest {
   token?: string;
   qr_payload?: string;

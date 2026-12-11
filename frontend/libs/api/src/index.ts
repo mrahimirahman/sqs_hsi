@@ -7,3 +7,4 @@ export * from './lib/kiosk.api';
 export * from './lib/device.api';
 export * from './lib/staff.api';
 export * from './lib/admin.api';
+export * from './lib/device-heartbeat';

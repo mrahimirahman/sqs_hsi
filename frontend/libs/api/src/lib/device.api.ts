@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { ApiHttp } from './http';
-import { DisplaySnapshot, DoorSnapshot } from './models';
+import { DisplaySnapshot, DoorSnapshot, HeartbeatRequest } from './models';
 
 /**
  * TV and door display endpoints (device key). The SSE streams need the `X-Device-Key` header,
@@ -34,6 +34,15 @@ export class DeviceDisplaysApi {
   /** API-D06. */
   doorStreamUrl(servicePointId: string): string {
     return this.http.url(`/device/doors/${encodeURIComponent(servicePointId)}/stream`);
+  }
+
+  /** API-D09. Reports the device every minute; see `provideDeviceHeartbeat`. */
+  heartbeat(request: HeartbeatRequest): Promise<{ device_id: string; server_time: string }> {
+    return this.http.post<{ device_id: string; server_time: string }>('/device/heartbeat', request, { headers: this.deviceHeaders() });
+  }
+
+  hasDeviceKey(): boolean {
+    return !!this.http.config.deviceKey;
   }
 
   /** Headers for a fetch-based stream or snapshot call. */

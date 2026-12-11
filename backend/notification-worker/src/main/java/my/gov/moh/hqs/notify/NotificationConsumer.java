@@ -40,7 +40,7 @@ public class NotificationConsumer {
             TopicExchange ex = new TopicExchange(exchange, true, false);
             Queue q = QueueBuilder.durable(queue).build();
             return new Declarables(ex, q,
-                    BindingBuilder.bind(q).to(ex).with("entry.called"),
+                    BindingBuilder.bind(q).to(ex).with("tracker.called"),
                     BindingBuilder.bind(q).to(ex).with("entry.recalled"),
                     BindingBuilder.bind(q).to(ex).with("qms.notify.#"),
                     BindingBuilder.bind(q).to(ex).with("qms.visit.completed"),
@@ -64,7 +64,7 @@ public class NotificationConsumer {
         @SuppressWarnings("unchecked")
         Map<String, Object> payload = (Map<String, Object>) envelope.getOrDefault("payload", Map.of());
         String kind = switch (type) {
-            case "entry.called" -> "CALLED";
+            case "tracker.called" -> "CALLED"; // carries the station name and room label (docs/spec/04 EV-10)
             case "entry.recalled" -> "RECALLED";
             case "qms.notify.five_left" -> "FIVE_LEFT";
             case "qms.visit.completed" -> "VISIT_DONE";

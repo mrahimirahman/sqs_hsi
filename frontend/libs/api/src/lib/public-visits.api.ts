@@ -6,6 +6,8 @@ import {
   LookupResponse,
   PhoneSelfCheckInRequest,
   PublicCheckInRequest,
+  PushConfig,
+  PushSubscriptionRequest,
   SelfCheckInResponse,
   VisitView,
 } from './models';
@@ -33,6 +35,16 @@ export class PublicVisitsApi {
   /** API-P01 (SCR-10). Rejects 403 on a wrong poster code, NOT_FOUND, TOO_MANY_ATTEMPTS (429). */
   lookup(request: LookupRequest): Promise<LookupResponse> {
     return this.http.post<LookupResponse>('/public/appointments/lookup', request);
+  }
+
+  /** API-P07. The VAPID public key the browser subscribes with; `enabled` false when push is not configured. */
+  pushConfig(): Promise<PushConfig> {
+    return this.http.get<PushConfig>('/public/push/config');
+  }
+
+  /** API-P07. Register (201) or refresh (200) this browser's subscription for the visit. */
+  subscribePush(token: string, request: PushSubscriptionRequest): Promise<{ subscription_id: string }> {
+    return this.http.post<{ subscription_id: string }>(`/public/visits/${encodeURIComponent(token)}/push-subscription`, request);
   }
 
   /** API-P15. 201 → `ticket` set; 202 → only `payment` with the pay_url to open on this phone. */

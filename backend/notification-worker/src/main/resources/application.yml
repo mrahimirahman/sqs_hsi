@@ -31,3 +31,14 @@ hqs:
     sms-fallback-sec: 60
     sms-max-chars: 160
     reminder-hour: "09:00"
+  core:
+    base-url: ${QMS_CORE_URL:http://localhost:8080}
+    integration-key: ${QMS_INTEGRATION_KEY:dev-integration-key}
+  push:
+    enabled: ${QMS_PUSH_ENABLED:true}
+    ttl-sec: 900
+    vapid:
+      # Development pair, matching qms-core's public key; production sets all three from the secret store
+      public-key: ${QMS_VAPID_PUBLIC_KEY:BAzLmOHjnRbKTz7AoQuHHwrhBTLxp6uDkn61OQyHbTW4EiOAfxl5Idr1M3RzWSggAsXcb35lgC0dgEtyeUOxanE}
+      private-key: ${QMS_VAPID_PRIVATE_KEY:ywFZ-jP5RLqrl_Zzfi0IagUOwanuypx8SMM3v_QXFzo}
+      subject: ${QMS_VAPID_SUBJECT:mailto:qms@hsi.moh.gov.my}

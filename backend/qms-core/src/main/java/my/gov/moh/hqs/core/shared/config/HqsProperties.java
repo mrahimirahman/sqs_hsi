@@ -22,6 +22,7 @@ public class HqsProperties {
     private final Queue queue = new Queue();
     private final Events events = new Events();
     private final Payment payment = new Payment();
+    private final Push push = new Push();
 
     public ZoneId zone() {
         return ZoneId.of(timezone);
@@ -37,12 +38,14 @@ public class HqsProperties {
     public Queue getQueue() { return queue; }
     public Events getEvents() { return events; }
     public Payment getPayment() { return payment; }
+    public Push getPush() { return push; }
 
     public static class Security {
         private String jwtSecret;
         private Duration staffJwtTtl = Duration.ofHours(8);
         private boolean devLoginEnabled = false;
         private Map<String, String> deviceKeys = new LinkedHashMap<>();
+        private String integrationKey;
 
         public String getJwtSecret() { return jwtSecret; }
         public void setJwtSecret(String jwtSecret) { this.jwtSecret = jwtSecret; }
@@ -52,6 +55,8 @@ public class HqsProperties {
         public void setDevLoginEnabled(boolean devLoginEnabled) { this.devLoginEnabled = devLoginEnabled; }
         public Map<String, String> getDeviceKeys() { return deviceKeys; }
         public void setDeviceKeys(Map<String, String> deviceKeys) { this.deviceKeys = deviceKeys; }
+        public String getIntegrationKey() { return integrationKey; }
+        public void setIntegrationKey(String integrationKey) { this.integrationKey = integrationKey; }
     }
 
     /** Queue constants; names follow docs/spec/02 §1. */
@@ -141,5 +146,16 @@ public class HqsProperties {
         public void setMaxAttempts(int v) { this.maxAttempts = v; }
         public java.util.List<String> getSelfServiceCategories() { return selfServiceCategories; }
         public void setSelfServiceCategories(java.util.List<String> v) { this.selfServiceCategories = v; }
+    }
+
+    /** Web Push (docs/spec/07 §2): the VAPID public key the patient app subscribes with; the private key lives in the notification-worker only. */
+    public static class Push {
+        private String vapidPublicKey;
+        private String vapidSubject = "mailto:qms@hsi.moh.gov.my";
+
+        public String getVapidPublicKey() { return vapidPublicKey; }
+        public void setVapidPublicKey(String v) { this.vapidPublicKey = v; }
+        public String getVapidSubject() { return vapidSubject; }
+        public void setVapidSubject(String v) { this.vapidSubject = v; }
     }
 }

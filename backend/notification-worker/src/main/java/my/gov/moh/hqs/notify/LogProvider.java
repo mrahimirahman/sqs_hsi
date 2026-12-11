@@ -18,7 +18,8 @@ public class LogProvider implements NotificationConsumer.Provider {
     public void send(String kind, String visitId, String ticket, Map<String, Object> payload) {
         Object extra = switch (kind) {
             case "FIVE_LEFT" -> "ahead=" + payload.get("ahead") + " estimate_min=" + payload.get("estimate_min");
-            case "CALLED", "RECALLED" -> "service_point=" + (payload.get("service_point") instanceof Map<?, ?> sp ? sp.get("label") : "");
+            case "CALLED", "RECALLED" -> "service_point=" + (payload.get("service_point_label") != null ? payload.get("service_point_label")
+                    : payload.get("service_point") instanceof Map<?, ?> sp ? sp.get("label") : "");
             default -> "";
         };
         log.info("notify kind={} visit={} ticket={} channel=LOG {}", kind, visitId, ticket, extra);

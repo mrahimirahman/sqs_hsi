@@ -223,6 +223,7 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
 
     // 2–4. Nur Aina (standard) and 5–7. Ahmad Sabri (elderly → P)
     const nur = await kioskCheckIn(kiosk, 'HSI10255', 'Nur Aina', 'kiosk-nur', /^A\d{4}$/);
+    const adminHeadersEarly = { Authorization: `Bearer ${(await json(await request.post(`${CORE}/auth/dev-login`, { data: { username: 'admin1', roles: ['ADMIN'], station_ids: [] } }))).access_token}`, 'X-Acting-User': 'admin1' };
     const nurJoined = Date.now();
     const ahmad = await kioskCheckIn(kiosk, 'HSI10241', 'Ahmad Sabri (68 tahun)', 'kiosk-ahmad', /^C\d{4}$/, async (checks) => {
       await expect(kiosk.getByText('Warga emas')).toBeVisible();
@@ -238,6 +239,20 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
       await expect(phone.getByText('di depan').first()).toBeVisible();
       checks.push(`Token pt_… daripada QR kiosk dibuka di /t/…; tiket ${nur.ticket}, stesen Klinik Ortopedik`);
       checks.push('Kedudukan "di depan" dan anggaran menunggu dipaparkan; strim SSE "Langsung"');
+    });
+
+    // 9. TV before any call
+    await step('push-subscribe', { app: 'Penjejak pesakit', ms: 'Telefon Nur Aina: "Hidupkan notifikasi" → langganan Web Push didaftarkan untuk lawatan ini (API-P07)', en: "Nur Aina's phone: \"Turn on notifications\" → the Web Push subscription is registered for this visit (API-P07)", page: phone }, async (checks) => {
+      const cfg = await json(await request.get(`${CORE}/public/push/config`));
+      expect(cfg.enabled).toBeTruthy();
+      await expect(phone.getByRole('button', { name: /notifikasi|notifications/i })).toBeVisible();
+      // headless Chromium cannot grant push permission, so the test registers the subscription the browser would send
+      const resp = await request.post(`${CORE}/public/visits/${trackerPath(nur.tracker_url).split('/').pop()}/push-subscription`, {
+        data: { endpoint: 'https://push.example.invalid/send/nur-aina', keys: { p256dh: 'BPk_test_p256dh', auth: 'test_auth' }, language: 'ms' },
+      });
+      expect(resp.status()).toBe(201);
+      checks.push(`Kunci awam VAPID ${String(cfg.vapid_public_key).slice(0, 12)}… dibaca dari /public/push/config; langganan 1 bagi lawatan ${nur.ticket}`);
+      checks.push('Pelayan hanya menyimpan endpoint dan kunci pelayar bersama URL penjejak; tiada nama atau MRN');
     });
 
     // 9. TV before any call
@@ -373,6 +388,20 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
       await expect(phone.getByText('Giliran anda sekarang').first()).toBeVisible({ timeout: 8000 });
       checks.push('Penjejak bertukar daripada menunggu kepada dipanggil melalui event tracker.called');
     });
+    await step('push-delivery-log', { app: 'notification-worker', ms: `Log penghantaran: panggilan ${nur.ticket} dihantar sebagai Web Push oleh notification-worker; endpoint ujian menolak → FAILED direkod, langganan kekal`, en: `Delivery log: the call of ${nur.ticket} was pushed by the notification-worker; the test endpoint refuses → FAILED recorded, subscription kept`, info: true }, async (checks) => {
+      const visitId = (await json(await request.get(`${CORE}/public/visits/${trackerPath(nur.tracker_url).split('/').pop()}`))).visit_id;
+      let rows: any[] = [];
+      for (let i = 0; i < 20 && !rows.some((r) => r.kind === 'CALLED'); i++) {
+        rows = await json(await request.get(`${CORE}/admin/notifications?visit_id=${visitId}`, { headers: adminHeadersEarly }));
+        if (!rows.some((r) => r.kind === 'CALLED')) await new Promise((res) => setTimeout(res, 1000));
+      }
+      const called = rows.find((r) => r.kind === 'CALLED');
+      expect(called, 'worker reported the CALLED push').toBeTruthy();
+      expect(['FAILED', 'SENT', 'GONE']).toContain(called.status);
+      checks.push(`API-I03: kind=CALLED channel=PUSH status=${called.status} (${called.detail}); worker membaca langganan melalui API-I02 dengan kunci integrasi`);
+      checks.push('Teks mesej (PushMessages): "Giliran anda sekarang · tiket" + bilik dan klinik, dalam bahasa langganan; klik membuka penjejak');
+    });
+
     await step('staff-done-nur', { app: 'Konsol staf', ms: `Selesai ${nur.ticket}: kedua-dua konsultasi tamat`, en: `Done ${nur.ticket}: both consultations complete`, page: staff }, async (checks) => {
       await staff.locator('button[data-action="done"]').click();
       await expect(staff.getByRole('button', { name: 'Panggil seterusnya' })).toBeEnabled({ timeout: 8000 });
@@ -798,6 +827,22 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
       checks.push('Sandaran polling snapshot setiap 3 saat apabila strim gagal (ujian penerimaan T-10)');
     });
     await tv2.close();
+
+    // 22. Evidence from the back end: outbound rows, notification log, KPI
+    await step('devices-online', { app: 'qms-core', ms: 'Daftar peranti (API-A06): kiosk-1, tv-1 dan door-1 dalam talian melalui heartbeat setiap minit (API-D09) dengan versi aplikasi; peranti baharu dicipta dengan kunci sekali-tunjuk', en: 'Device registry (API-A06): kiosk-1, tv-1 and door-1 online through the minute heartbeat (API-D09) with the app version; a new device is created with a one-time key', info: true }, async (checks) => {
+      const devices = await json(await request.get(`${CORE}/admin/devices`, { headers: adminHeadersEarly }));
+      const byId = Object.fromEntries(devices.map((d: any) => [d.id, d]));
+      for (const id of ['kiosk-1', 'tv-1', 'door-1']) {
+        expect(byId[id]?.online, `${id} online`).toBeTruthy();
+      }
+      const created = await request.post(`${CORE}/admin/devices`, { headers: adminHeadersEarly, data: { id: 'tv-e2e', kind: 'TV', label: 'TV, e2e', station_ids: ['CLN-ORT'] } });
+      expect(created.status()).toBe(201);
+      const key = (await created.json()).api_key;
+      const hb = await request.post(`${CORE}/device/heartbeat`, { headers: { 'X-Device-Key': key }, data: { version: 'e2e' } });
+      expect(hb.status()).toBe(200);
+      checks.push(devices.filter((d: any) => d.online).map((d: any) => `${d.id} (${d.kind}, v${d.version ?? '?'})`).join(' · ') || 'tiada peranti dalam talian');
+      checks.push(`Peranti tv-e2e dicipta; kuncinya diterima oleh API-D09 sekali sahaja ditunjukkan (hash disimpan); putaran kunci mematikan kunci lama (ujian integrasi 11)`);
+    });
 
     // 22. Evidence from the back end: outbound rows, notification log, KPI
     await step('outbound-rows', { app: 'his-adapter (tiruan)', ms: 'Baris qms_visit_link yang akan ditulis ke HIS: ID Lawatan, tiket, cap masa', en: 'qms_visit_link rows that would be written to the HIS: visit id, ticket, timestamps', info: true }, async (checks) => {

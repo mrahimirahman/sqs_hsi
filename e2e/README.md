@@ -58,6 +58,13 @@ first time, and the call panel shows "Tiba hh:mm" against "Belum tiba".
 The same run covers self-check-in with payment (docs/spec/13, mock HIS service and mock iPayment in his-adapter): the
 settings switch for REG-MAIN, an exempt patient (number at once), a paying patient (kiosk QR → mock iPayment page on the phone
 → signed callback → HIS receipt → number on the kiosk, tracker on the phone) and a non-citizen sent to the counter.
+Web Push and the device registry (11 Dec 2026): after Nur opens her tracker the test registers a push subscription for
+her visit through API-P07 (headless Chromium cannot grant push permission, so the endpoint is a fake https host); when
+Room 3 calls her, the notification-worker reads the subscription through the integration key, tries the push and reports
+the outcome, which the test reads from GET /admin/notifications (FAILED against the fake endpoint, SENT against a real
+browser). The kiosk, TV and door pages heartbeat every minute, so GET /admin/devices shows them online; the test also
+creates a device and uses its one-time key (steps push-subscribe, push-delivery-log, devices-online).
+
 The phone-only path follows (docs/spec/13 phone path, SCR-10): the REG-MAIN poster QR from API-A21, Rajeswari opens
 `/daftar` on her phone, looks herself up by IC, presses "Daftar masuk & bayar", pays on the mock iPayment page on the
 same phone and lands on the tracker with a series-C number (steps poster-qr … phone-paid-tracker).

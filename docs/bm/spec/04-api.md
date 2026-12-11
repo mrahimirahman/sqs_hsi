@@ -38,7 +38,7 @@
 | API-P04 | `GET /public/visits/{token}/stream` | Kemas kini langsung tracker | SSE: EV-09, EV-10, EV-11, EV-13 | ★ |
 | API-P05 | `POST /public/visits/{token}/presence` | *Saya di sini* / *Tunggu di tempat lain* (REQ-08); tahanan virtual queue stesen dinilai semula ([02 §4](02-queue-algorithm.md)) | `{presence: PHYSICAL \| VIRTUAL}` → 200 `{visit_id, presence}` | ★ |
 | API-P06 | `POST /public/visits/{token}/on-my-way` | Akui panggilan (REQ-09) | → 200; `on_my_way_at` pada baris staf | ★ |
-| API-P07 | `POST /public/visits/{token}/push-subscription` | Daftar Web Push (REQ-36) | `{endpoint, keys{p256dh, auth}}` → 201 | Pilot |
+| API-P07 | `GET /public/push/config`, `POST` / `DELETE /public/visits/{token}/push-subscription` | Web Push (REQ-36): kunci awam VAPID, kemudian daftar atau segarkan langganan pelayar (maksimum 5 bagi setiap lawatan), atau matikan | `{endpoint, keys{p256dh, auth}, language}` → 201 (baharu) / 200 (disegarkan) `{subscription_id}`; DELETE `{endpoint}` → 204 | ★ |
 | API-P08 | `GET /public/appointments/{token}` | *Temujanji saya* (REQ-06) | → `[{date, items[{time, station, status}], confirmation, check_in_opens_at}]` | Pilot |
 | API-P09 | `POST /public/appointments/{token}/confirm` | *Saya akan hadir* (REQ-02) | → 200 | Pilot |
 | API-P10 | `POST /public/appointments/{token}/reschedule-request` | *Mohon tarikh baharu* (REQ-02) | `{reason?}` → 202; staf HIS bertindak dalam HIS | Pilot |
@@ -61,7 +61,7 @@
 | API-D06 | `GET /device/doors/{servicePointId}/stream` | Paparan pintu bilik (REQ-26) | SSE: EV-03, EV-04, EV-05, EV-06, EV-13 | ★ |
 | API-D07 | `GET /device/doors/{servicePointId}/snapshot` | Fallback polling paparan pintu bilik | → `{current, next[3], service_point}` | ★ |
 | API-D08 | `GET /device/audio/clips/{clipId}` | Klip pengumuman untuk cache edge (REQ-25) | → audio/ogg | Pilot |
-| API-D09 | `POST /device/heartbeat` | Status peranti untuk monitor | `{version, online_since, errors[]}` → 200 | Pilot |
+| API-D09 | `POST /device/heartbeat` | Status peranti untuk monitor, setiap 60 saat; dalam talian selama 90 saat selepasnya | `{version, online_since, errors[]}` → 200 `{device_id, server_time, status}` | ★ |
 | API-D10 | `POST /device/kiosk/self-checkin` | Daftar masuk sendiri dengan bayaran (REQ-39..41, [13](13-self-payment.md)): HIS-01 membuka encounter; fi sifar → nombor; jika tidak, halaman iPayment | `{identify_ref, language, declared_categories[]}` → `201 {payment, visit_id, ticket, journey[], tracker_token, tracker_url, issued_at, series}` atau `202 {payment{intent_id, state, amount, pay_url, qr_payload, expires_at}}`; 409 `ALREADY_CHECKED_IN` / `COUNTER_REQUIRED` / `SELF_PAYMENT_OFF`; 425 | ★ (HIS tiruan, iPayment tiruan) |
 | API-D11 | `GET /device/kiosk/payments/{intentId}` | Polling semasa pesakit membayar; menyemak semula gerbang | → seperti API-D10 | ★ |
 | API-D12 | `POST /device/kiosk/payments/{intentId}/cancel` | Pesakit berputus asa di kiosk | → seperti API-D10 | ★ |
@@ -118,8 +118,8 @@ Kaunter farmasi memanggil API-S03 pada titik servis masing-masing; hanya entri R
 | API-A02 | `GET /admin/stations`, `PUT /admin/stations/{id}/service-points/{sp}` (label, buka/tutup, serve-start tersirat, siri yang dipanggil); cipta dalam pilot | Stesen dan titik servis (REQ-28, REQ-38) | ★ (dibina 8 Dis) |
 | API-A03 | `GET /admin/rules`, `PUT /admin/rules/{id}` (aktif, keutamaan, config, nota) | Peraturan perjalanan termasuk FIRST ([03](03-journey-rules.md)) | ★ (dibina 8 Dis) |
 | API-A04 | `GET /admin/priority-categories`, `PUT /admin/priority-categories/{code}` | Peraturan kategori dan pemberat (REQ-18, [02 §8.5](02-queue-algorithm.md)) | ★ (dibina 8 Dis) |
-| API-A05 | `GET/PUT /admin/notifications/{channels \| schedules \| templates}` | REQ-29 | Pilot |
-| API-A06 | `GET/POST/PUT /admin/devices[/{id}]`, `POST /admin/devices/{id}/rotate-key` | Daftar peranti | Pilot |
+| API-A05 | `GET /admin/notifications?visit_id=&limit=`; kemudian `GET/PUT …/{channels \| schedules \| templates}` | Log penghantaran 24 jam terakhir atau satu lawatan (★); tetapan saluran, jadual dan templat (REQ-29) | Pilot |
+| API-A06 | `GET/POST/PUT /admin/devices[/{id}]`, `POST /admin/devices/{id}/rotate-key` | Daftar peranti: senarai dengan bendera dalam talian, cipta (kunci ditunjukkan sekali), kemas kini label/stesen/titik servis/lokasi/IP/status, putar kunci (kunci lama terus terhenti); ADMIN | ★ |
 | API-A07 | `GET /admin/integration/messages?type=&direction=&status=` | Log mesej (REQ-30) | Pilot |
 | API-A08 | `POST /admin/integration/messages/{id}/retry` | Cuba semula mesej yang gagal | Pilot |
 | API-A09 | `GET /admin/integration/health` | Sambungan, bilangan, saiz DLQ | ★ |
@@ -141,6 +141,8 @@ Kaunter farmasi memanggil API-S03 pada titik servis masing-masing; hanya entri R
 | Id | Kaedah & laluan | Tujuan | Skeleton |
 |---|---|---|---|
 | API-I01 | `GET /integration/health` | Liveness untuk adapter dan gateway | ★ |
+| API-I02 | `GET /integration/push-subscriptions?visit_id=` | notification-worker membaca langganan sesuatu lawatan (endpoint, kunci, bahasa, URL penjejak; tiada identiti); `X-Integration-Key` | ★ |
+| API-I03 | `POST /integration/notifications` | Worker melaporkan satu hasil penghantaran `{visit_id, kind, channel, status SENT \| FAILED \| GONE \| SUPPRESSED, subscription_id, detail}`; GONE membuang langganan, lima FAILED berturut-turut juga membuangnya | ★ |
 
 Event HIS masuk dan keluar `qms-core` melalui topik RabbitMQ (MSG-nn dalam [05](05-his-integration.md)), bukan REST ([ADR-0004](../../adr/0004-his-events-via-rabbitmq-canonical-contract.md)).
 

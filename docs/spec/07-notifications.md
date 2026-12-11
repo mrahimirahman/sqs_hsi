@@ -73,6 +73,8 @@ Default BM 3-day reminder (from the prototype):
 - Metrics: `notifications_total{kind,channel,status}`, `notification_fallback_total`, `sms_cost_estimate` (count × unit price configured in SCR-20).
 - Cost report: SCR-17 *Notifications and SMS cost* uses these metrics.
 
+**Built 11 Dec 2026 (Web Push only; SMS and CAS deferred):** qms-core owns `push_subscription` and the `notification` log (module `notification`, API-P07, API-I02/I03, the log at `GET /admin/notifications`); the notification-worker's `PushProvider` consumes `tracker.called`, `entry.recalled`, `qms.notify.five_left` and `qms.visit.completed`, reads the visit's subscriptions through the integration key, sends a VAPID-signed, encrypted push (library `nl.martijndwars:web-push`) with the Angular service-worker payload shape (`notification.data.onActionClick` opens the tracker) and reports SENT / FAILED / GONE back; the VAPID private key lives in the worker only (`QMS_VAPID_*`); the tracker button "Hidupkan notifikasi" subscribes with `SwPush`. Texts: `PushMessages` (BM/EN, ticket and station only). Retries and SMS fallback: not yet.
+
 ## 7. Patient controls
 
 - Turning notifications on is a button on SCR-03 and SCR-04 (REQ-36); there is no account, so turning them off is closing the PWA or replying STOP to the SMS sender (gateway opt-out list honoured for reminders, not for CALLED during a visit).

@@ -31,6 +31,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/public/**", "/api/v1/auth/**", "/api/v1/integration/health", "/api/v1/openapi.yaml", "/api/v1/payments/ipayment/callback",
                                 "/actuator/health/**", "/actuator/info", "/actuator/prometheus", "/error").permitAll()
                         .requestMatchers("/api/v1/device/**").hasAuthority("TYPE_DEVICE")
+                        .requestMatchers("/api/v1/integration/**").hasAuthority("TYPE_HIS")
                         .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "MANAGEMENT")
                         .requestMatchers("/api/v1/staff/**").hasAuthority("TYPE_STAFF")
                         .anyRequest().authenticated());

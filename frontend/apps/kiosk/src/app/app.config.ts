@@ -3,7 +3,7 @@ import {
   provideBrowserGlobalErrorListeners,
   isDevMode,
 } from '@angular/core';
-import { provideQmsApi } from '@hqs/api';
+import { provideDeviceHeartbeat, provideQmsApi } from '@hqs/api';
 import { COMMON_TRANSLATIONS, provideTranslations } from '@hqs/i18n';
 import { environment } from '../environments/environment';
 import { KIOSK_TRANSLATIONS } from './kiosk.translations';
@@ -19,6 +19,7 @@ export const appConfig: ApplicationConfig = {
     }),
     provideTranslations(COMMON_TRANSLATIONS),
     provideTranslations(KIOSK_TRANSLATIONS),
+    provideDeviceHeartbeat('0.1.0'),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
       registrationStrategy: 'registerWhenStable:30000',

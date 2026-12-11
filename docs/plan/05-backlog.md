@@ -78,7 +78,7 @@
 | E6.3 Door display app (T-10) | REQ-26 | Skeleton | S |
 | E6.4 Audio announcements: clip library, four languages, edge cache | REQ-25, REQ-14 | Pilot | L |
 | E6.5 Edge node relay and outage behaviour (if production is off-site) | REQ-27 | Pilot (conditional) | L |
-| E6.6 Device registry, keys, heartbeats (API-A06, API-D09) | REQ-27 | Pilot | M |
+| E6.6 Device registry, keys, heartbeats (API-A06, API-D09) | REQ-27 | Pilot; **built 11 Dec 2026** (registry CRUD with one-time keys and rotation, heartbeat every 60 s from kiosk, TV and door apps, online flag; settings tab open) | M |
 
 ## E7 · Patient PWA
 
@@ -129,7 +129,7 @@
 | Story | REQ | Tag | Size |
 |---|---|---|---|
 | E11.1 Worker consuming events; logging provider (T-13) | REQ-36 | Skeleton | S |
-| E11.2 Web Push (VAPID) provider and subscription storage | REQ-36 | Skeleton (optional), Pilot | M |
+| E11.2 Web Push (VAPID) provider and subscription storage | REQ-36 | **Built 11 Dec 2026** (API-P07, worker `PushProvider`, integration API I02/I03, delivery log); retries open | M |
 | E11.3 SMS provider for the chosen gateway; fallback after `SMS_FALLBACK_SEC` | REQ-36 | Pilot | M |
 | E11.4 Reminders 3-day and 1-day; schedules; quiet hours | REQ-02 | Pilot | M |
 | E11.5 Templates per language with length check (API-A05) | REQ-29 | Pilot | S |

@@ -3,7 +3,7 @@ import {
   provideBrowserGlobalErrorListeners,
   isDevMode,
 } from '@angular/core';
-import { provideQmsApi } from '@hqs/api';
+import { provideDeviceHeartbeat, provideQmsApi } from '@hqs/api';
 import { COMMON_TRANSLATIONS, provideTranslations } from '@hqs/i18n';
 import { resolveTvConfig, TV_CONFIG } from './tv-config';
 import { TV_TRANSLATIONS } from './tv.translations';
@@ -23,6 +23,7 @@ export const appConfig: ApplicationConfig = {
     { provide: TV_CONFIG, useValue: config },
     provideTranslations(COMMON_TRANSLATIONS),
     provideTranslations(TV_TRANSLATIONS),
+    provideDeviceHeartbeat('0.1.0'),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
       registrationStrategy: 'registerWhenStable:30000',

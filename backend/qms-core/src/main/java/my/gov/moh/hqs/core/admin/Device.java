@@ -41,8 +41,30 @@ public class Device {
     private String status = "ACTIVE";
     @Column(name = "location_code")
     private String locationCode;
+    @Column(length = 40)
+    private String version;
+    @Column(name = "online_since")
+    private Instant onlineSince;
+    @Column(name = "heartbeat_at")
+    private Instant heartbeatAt;
+    @Column(name = "last_errors", length = 1000)
+    private String lastErrors;
+    @Column(name = "created_at")
+    private Instant createdAt;
+    @Column(name = "updated_at")
+    private Instant updatedAt;
 
     protected Device() {
+    }
+
+    public Device(String id, String facilityCode, Kind kind, String label, String apiKeyHash, Instant now) {
+        this.id = id;
+        this.facilityCode = facilityCode;
+        this.kind = kind;
+        this.label = label;
+        this.apiKeyHash = apiKeyHash;
+        this.createdAt = now;
+        this.updatedAt = now;
     }
 
     public List<String> stationIdList() {
@@ -59,6 +81,38 @@ public class Device {
     public boolean isActive() {
         return "ACTIVE".equals(status);
     }
+
+    /** API-D09: what the device reports about itself every minute. */
+    public void heartbeat(String version, Instant onlineSince, List<String> errors, Instant now) {
+        if (version != null && !version.isBlank()) {
+            this.version = version.length() > 40 ? version.substring(0, 40) : version;
+        }
+        if (onlineSince != null) {
+            this.onlineSince = onlineSince;
+        }
+        String joined = errors == null || errors.isEmpty() ? null : String.join("; ", errors);
+        this.lastErrors = joined == null ? null : joined.length() > 1000 ? joined.substring(0, 1000) : joined;
+        this.heartbeatAt = now;
+        this.lastSeenAt = now;
+        this.updatedAt = now;
+    }
+
+    public void rotateKey(String apiKeyHash, Instant now) {
+        this.apiKeyHash = apiKeyHash;
+        this.updatedAt = now;
+    }
+
+    public void touch(Instant now) { this.updatedAt = now; }
+    public void setLabel(String label) { this.label = label; }
+    public void setStationIds(String stationIds) { this.stationIds = stationIds; }
+    public void setServicePointId(String servicePointId) { this.servicePointId = servicePointId; }
+    public void setLocationCode(String locationCode) { this.locationCode = locationCode; }
+    public void setAllowedIp(String allowedIp) { this.allowedIp = allowedIp; }
+    public void setStatus(String status) { this.status = status; }
+    public String getVersion() { return version; }
+    public Instant getOnlineSince() { return onlineSince; }
+    public Instant getHeartbeatAt() { return heartbeatAt; }
+    public String getLastErrors() { return lastErrors; }
 
     public String getId() { return id; }
     public String getFacilityCode() { return facilityCode; }

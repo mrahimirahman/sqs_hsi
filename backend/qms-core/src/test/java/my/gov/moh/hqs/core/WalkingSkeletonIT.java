@@ -633,6 +633,81 @@ class WalkingSkeletonIT {
         assertThat(tracker.get("status")).isEqualTo("ABANDONED");
     }
 
+    @Test
+    @Order(11)
+    void pushSubscriptionsAndDeviceRegistry() {
+        // API-P07, API-I02/I03, API-A05 log, API-D09, API-A06 (docs/spec/07, spec/08 §2)
+        RestClient client = RestClient.builder().baseUrl("http://localhost:" + port + "/api/v1").build();
+        String admin = jwt(client, "admin1", List.of("ADMIN"), List.of());
+        String counter = jwt(client, "kaunter3", List.of("COUNTER"), List.of());
+        hisData.upsertPatient(new HisDataService.PatientData("HSI10337", "930707015555", "FARAH BINTI ZAIN", LocalDate.of(1993, 7, 7), "F", "0121110005", Set.of()), "p1", Instant.now());
+        hisData.upsertAppointment("APPT-T11-FARAH", "HSI10337", "MED-OPD", Instant.now().plus(10, ChronoUnit.MINUTES), "SCHEDULED", "p2", Instant.now());
+        Map<?, ?> farah = json(postJson(client, counter, "/staff/visits", Map.of("mrn", "HSI10337")).getBody());
+        String token = String.valueOf(farah.get("tracker_token"));
+        String visitId = String.valueOf(farah.get("visit_id"));
+
+        // the tracker reads the VAPID public key, then registers the browser's subscription; the same endpoint again is a refresh
+        Map<?, ?> cfg = client.get().uri("/public/push/config").retrieve().body(Map.class);
+        assertThat(cfg.get("enabled")).isEqualTo(true);
+        assertThat(String.valueOf(cfg.get("vapid_public_key"))).startsWith("B").hasSizeGreaterThan(80);
+        Map<String, Object> sub = Map.of("endpoint", "https://push.example.invalid/send/abc123", "keys", Map.of("p256dh", "BPk_p256dh_test", "auth", "auth_test"), "language", "ms");
+        ResponseEntity<String> first = postJson(client, null, "/public/visits/" + token + "/push-subscription", sub);
+        assertThat(first.getStatusCode()).as(first.getBody()).isEqualTo(HttpStatus.CREATED);
+        String subscriptionId = String.valueOf(json(first.getBody()).get("subscription_id"));
+        assertThat(postJson(client, null, "/public/visits/" + token + "/push-subscription", sub).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(postJson(client, null, "/public/visits/" + token + "/push-subscription", Map.of("endpoint", "http://insecure.example/x", "keys", Map.of("p256dh", "a", "auth", "b"))).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        // the worker's view: integration key required, then endpoint + keys + tracker URL, never the patient
+        ResponseEntity<String> noKey = client.get().uri("/integration/push-subscriptions?visit_id=" + visitId).retrieve().onStatus(x -> true, (q, r) -> { }).toEntity(String.class);
+        assertThat(noKey.getStatusCode()).isIn(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN);
+        List<?> subs = new tools.jackson.databind.ObjectMapper().readValue(client.get().uri("/integration/push-subscriptions?visit_id=" + visitId)
+                .header("X-Integration-Key", "dev-integration-key").retrieve().body(String.class), List.class);
+        assertThat(subs).hasSize(1);
+        Map<?, ?> row = (Map<?, ?>) subs.get(0);
+        assertThat(row.get("endpoint")).isEqualTo("https://push.example.invalid/send/abc123");
+        assertThat(String.valueOf(row.get("tracker_url"))).contains("/t/" + token);
+        assertThat(row.keySet().stream().map(String::valueOf).toList()).doesNotContain("name", "mrn", "masked_name");
+
+        // outcomes: SENT keeps the subscription, GONE removes it; the admin log shows both
+        ResponseEntity<String> sent = client.post().uri("/integration/notifications").header("X-Integration-Key", "dev-integration-key").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("visit_id", visitId, "kind", "FIVE_LEFT", "channel", "PUSH", "status", "SENT", "subscription_id", subscriptionId, "detail", "HTTP 201"))
+                .retrieve().onStatus(x -> true, (q, r) -> { }).toEntity(String.class);
+        assertThat(sent.getStatusCode()).as(sent.getBody()).isEqualTo(HttpStatus.CREATED);
+        client.post().uri("/integration/notifications").header("X-Integration-Key", "dev-integration-key").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("visit_id", visitId, "kind", "CALLED", "channel", "PUSH", "status", "GONE", "subscription_id", subscriptionId, "detail", "HTTP 410"))
+                .retrieve().toBodilessEntity();
+        assertThat(jdbc.queryForObject("select count(*) from push_subscription where visit_id = ?::uuid", Integer.class, visitId)).isZero();
+        List<?> logRows = new tools.jackson.databind.ObjectMapper().readValue(client.get().uri("/admin/notifications?visit_id=" + visitId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin).retrieve().body(String.class), List.class);
+        assertThat(logRows.stream().map(r -> String.valueOf(((Map<?, ?>) r).get("status"))).toList()).containsExactly("GONE", "SENT");
+
+        // devices: the seeded TV heartbeats and shows online with its version; a new device gets a key once; rotation kills the old key
+        ResponseEntity<String> hb = client.post().uri("/device/heartbeat").header("X-Device-Key", "dev-tv-1").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("version", "0.1.0-test", "online_since", Instant.now().minusSeconds(3600).toString(), "errors", List.of()))
+                .retrieve().onStatus(x -> true, (q, r) -> { }).toEntity(String.class);
+        assertThat(hb.getStatusCode()).as(hb.getBody()).isEqualTo(HttpStatus.OK);
+        List<?> devices = new tools.jackson.databind.ObjectMapper().readValue(client.get().uri("/admin/devices").header(HttpHeaders.AUTHORIZATION, "Bearer " + admin).retrieve().body(String.class), List.class);
+        Map<?, ?> tv1 = devices.stream().map(d -> (Map<?, ?>) d).filter(d -> "tv-1".equals(d.get("id"))).findFirst().orElseThrow();
+        assertThat(tv1.get("online")).isEqualTo(true);
+        assertThat(tv1.get("version")).isEqualTo("0.1.0-test");
+        Map<?, ?> door2 = devices.stream().map(d -> (Map<?, ?>) d).filter(d -> "door-1".equals(d.get("id"))).findFirst().orElseThrow();
+        assertThat(door2.get("online")).as("never heartbeated in this run").isEqualTo(false);
+
+        ResponseEntity<String> created = postJson(client, admin, "/admin/devices", Map.of("id", "tv-9", "kind", "TV", "label", "TV, test bay", "station_ids", List.of("CLN-ORT")));
+        assertThat(created.getStatusCode()).as(created.getBody()).isEqualTo(HttpStatus.CREATED);
+        String key = String.valueOf(json(created.getBody()).get("api_key"));
+        assertThat(key).startsWith("tv_");
+        assertThat(client.post().uri("/device/heartbeat").header("X-Device-Key", key).contentType(MediaType.APPLICATION_JSON).body(Map.of("version", "0.1.0"))
+                .retrieve().onStatus(x -> true, (q, r) -> { }).toBodilessEntity().getStatusCode()).isEqualTo(HttpStatus.OK);
+        String rotated = String.valueOf(json(postJson(client, admin, "/admin/devices/tv-9/rotate-key", Map.of()).getBody()).get("api_key"));
+        assertThat(rotated).isNotEqualTo(key);
+        assertThat(client.post().uri("/device/heartbeat").header("X-Device-Key", key).contentType(MediaType.APPLICATION_JSON).body(Map.of("version", "0.1.0"))
+                .retrieve().onStatus(x -> true, (q, r) -> { }).toBodilessEntity().getStatusCode()).as("old key refused").isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(client.post().uri("/device/heartbeat").header("X-Device-Key", rotated).contentType(MediaType.APPLICATION_JSON).body(Map.of("version", "0.1.0"))
+                .retrieve().onStatus(x -> true, (q, r) -> { }).toBodilessEntity().getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(postJson(client, counter, "/admin/devices", Map.of("id", "tv-10", "kind", "TV", "label", "x")).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
     private static Map<?, ?> eyeRow(RestClient client, String jwt, String ticket) {
         Map<?, ?> q = client.get().uri("/staff/stations/CLN-EYE/queue").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt).retrieve().body(Map.class);
         return ((List<?>) q.get("entries")).stream().map(r -> (Map<?, ?>) r).filter(r -> ticket.equals(r.get("ticket"))).findFirst().orElseThrow();

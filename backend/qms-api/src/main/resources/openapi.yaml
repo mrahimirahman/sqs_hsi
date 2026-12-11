@@ -92,6 +92,15 @@ paths:
         '425': { $ref: '#/components/responses/BeforeWindow' }
         default: { $ref: '#/components/responses/Problem' }
 
+  /device/heartbeat:
+    post:
+      x-api-id: API-D09
+      tags: [device]
+      summary: Device status for the monitor, every minute (online for 90 s after)
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { version: { type: string }, online_since: { type: string, format: date-time }, errors: { type: array, items: { type: string } } } } } } }
+      responses:
+        '200': { description: Recorded, content: { application/json: { schema: { type: object, properties: { device_id: { type: string }, server_time: { type: string, format: date-time }, status: { type: string }, heartbeat_every_sec: { type: integer } } } } } }
+        default: { $ref: '#/components/responses/Problem' }
   /device/kiosk/self-checkin:
     post:
       x-api-id: API-D10
@@ -222,6 +231,34 @@ paths:
       responses:
         '201': { description: Recorded, content: { application/json: { schema: { type: object, properties: { visit_id: { type: string, format: uuid }, score: { type: integer } } } } } }
         '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /public/push/config:
+    get:
+      x-api-id: API-P07
+      tags: [public]
+      summary: What the tracker needs to subscribe to Web Push (REQ-36)
+      responses:
+        '200': { description: Push configuration, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, vapid_public_key: { type: string } } } } } }
+  /public/visits/{token}/push-subscription:
+    post:
+      x-api-id: API-P07
+      tags: [public]
+      summary: Register or refresh the browser's Web Push subscription for this visit (REQ-36); at most 5 per visit
+      parameters: [ { $ref: '#/components/parameters/Token' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [endpoint, keys], properties: { endpoint: { type: string, format: uri }, keys: { type: object, required: [p256dh, auth], properties: { p256dh: { type: string }, auth: { type: string } } }, language: { type: string } } } } } }
+      responses:
+        '201': { description: Registered, content: { application/json: { schema: { type: object, properties: { subscription_id: { type: string, format: uuid }, visit_id: { type: string, format: uuid }, language: { type: string } } } } } }
+        '200': { description: Refreshed (same endpoint), content: { application/json: { schema: { type: object } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      x-api-id: API-P07
+      tags: [public]
+      summary: Switch notifications off for this browser
+      parameters: [ { $ref: '#/components/parameters/Token' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [endpoint], properties: { endpoint: { type: string, format: uri } } } } } }
+      responses:
+        '204': { description: Removed }
         default: { $ref: '#/components/responses/Problem' }
   /public/payments/{intentId}:
     get:
@@ -453,6 +490,69 @@ paths:
       parameters: [ { name: visitId, in: path, required: true, schema: { type: string, format: uuid } } ]
       responses:
         '200': { description: Journey, content: { application/json: { schema: { type: object, properties: { visit_id: { type: string, format: uuid }, journey: { type: array, items: { $ref: '#/components/schemas/JourneyStepView' } } } } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/devices:
+    get:
+      x-api-id: API-A06
+      tags: [admin]
+      summary: Device registry with the online flag (heartbeat or any call in the last 90 s)
+      responses:
+        '200': { description: Devices, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/DeviceView' } } } } }
+    post:
+      x-api-id: API-A06
+      tags: [admin]
+      summary: Register a device; the key is returned once (ADMIN)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DeviceRequest' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, properties: { device: { $ref: '#/components/schemas/DeviceView' }, api_key: { type: string } } } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/devices/{id}:
+    put:
+      x-api-id: API-A06
+      tags: [admin]
+      summary: Update label, stations, service point, location, allowed IP or status (ACTIVE / DISABLED); ADMIN
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DeviceRequest' } } } }
+      responses:
+        '200': { description: Device, content: { application/json: { schema: { $ref: '#/components/schemas/DeviceView' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/devices/{id}/rotate-key:
+    post:
+      x-api-id: API-A06
+      tags: [admin]
+      summary: Replace the device key; the old key stops at once, the new one is returned once (ADMIN)
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200': { description: New key, content: { application/json: { schema: { type: object, properties: { device_id: { type: string }, api_key: { type: string } } } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/notifications:
+    get:
+      x-api-id: API-A05
+      tags: [admin]
+      summary: Delivery log of the last 24 hours, or of one visit (docs/spec/07 §6); never a name or phone
+      parameters:
+        - { name: visit_id, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 500 } }
+      responses:
+        '200': { description: Rows, content: { application/json: { schema: { type: array, items: { type: object } } } } }
+  /integration/push-subscriptions:
+    get:
+      x-api-id: API-I02
+      tags: [integration]
+      summary: The push subscriptions of a visit, for the notification-worker (integration key)
+      parameters: [ { name: visit_id, in: query, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Subscriptions, content: { application/json: { schema: { type: array, items: { type: object } } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /integration/notifications:
+    post:
+      x-api-id: API-I03
+      tags: [integration]
+      summary: One delivery outcome from the worker (SENT, FAILED, GONE, SUPPRESSED); GONE removes the subscription
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [visit_id, kind, channel, status], properties: { visit_id: { type: string, format: uuid }, kind: { type: string }, channel: { type: string }, status: { type: string }, subscription_id: { type: string, format: uuid }, detail: { type: string } } } } } }
+      responses:
+        '201': { description: Logged, content: { application/json: { schema: { type: object } } } }
         default: { $ref: '#/components/responses/Problem' }
   /admin/audit:
     get:
@@ -845,6 +945,34 @@ components:
         redirect: { $ref: '#/components/schemas/RedirectRef' }
         declarable_categories: { type: array, items: { $ref: '#/components/schemas/CategoryRef' } }
         location: { type: object, properties: { code: { type: string }, name_ms: { type: string }, name_en: { type: string }, self_payment: { type: boolean } } }
+    DeviceView:
+      type: object
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [KIOSK, TV, DOOR, EDGE] }
+        label: { type: string }
+        station_ids: { type: array, items: { type: string } }
+        service_point_id: { type: string }
+        location_code: { type: string }
+        allowed_ip: { type: string }
+        status: { type: string, enum: [ACTIVE, DISABLED] }
+        online: { type: boolean }
+        last_seen_at: { type: string, format: date-time }
+        heartbeat_at: { type: string, format: date-time }
+        online_since: { type: string, format: date-time }
+        version: { type: string }
+        last_errors: { type: string }
+    DeviceRequest:
+      type: object
+      properties:
+        id: { type: string, description: Required on create }
+        kind: { type: string, enum: [KIOSK, TV, DOOR, EDGE] }
+        label: { type: string }
+        station_ids: { type: array, items: { type: string } }
+        service_point_id: { type: string }
+        location_code: { type: string }
+        allowed_ip: { type: string }
+        status: { type: string, enum: [ACTIVE, DISABLED] }
     StaffVisitRow:
       type: object
       properties:

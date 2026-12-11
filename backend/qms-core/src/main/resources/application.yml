@@ -62,6 +62,7 @@ hqs:
   public-base-url: ${QMS_PUBLIC_BASE_URL:http://localhost:4200}
   security:
     jwt-secret: ${QMS_JWT_SECRET:dev-only-change-me-dev-only-change-me-dev-only}
+    integration-key: ${QMS_INTEGRATION_KEY:dev-integration-key}
     staff-jwt-ttl: 8h
     dev-login-enabled: false
     device-keys:
@@ -89,6 +90,10 @@ hqs:
     sse-retention-hours: 24
   # Self-check-in with payment (docs/spec/13 §7). Mode http talks to the HIS service and iPayment (the his-adapter mock in
   # the skeleton); mode fake keeps both in process for tests and for running without the adapter.
+  push:
+    # Development VAPID pair; production sets both from the secret store (the private key only in notification-worker)
+    vapid-public-key: ${QMS_VAPID_PUBLIC_KEY:BAzLmOHjnRbKTz7AoQuHHwrhBTLxp6uDkn61OQyHbTW4EiOAfxl5Idr1M3RzWSggAsXcb35lgC0dgEtyeUOxanE}
+    vapid-subject: ${QMS_VAPID_SUBJECT:mailto:qms@hsi.moh.gov.my}
   payment:
     mode: ${QMS_PAYMENT_MODE:http}
     his-api-base-url: ${QMS_HIS_API_BASE_URL:http://localhost:8081/mock/his-api}

@@ -41,7 +41,7 @@
 | [REQ-33](00-overview.md) | | 05 §2, §6 | SCR-18 | — | MSG-01 to MSG-08 | T-03 | Skeleton (mock); Pilot |
 | [REQ-34](00-overview.md) | | 05 §3; 01 INV-8 | SCR-18 | — | MSG-10 to MSG-13 | T-12 | Skeleton (mock); Pilot |
 | [REQ-35](00-overview.md) | | 08 §2 | SCR-11 | `/staff/**` | — | — | Pilot |
-| [REQ-36](00-overview.md) | | 07 §2, §4 | SCR-03, SCR-04 | API-P07 | — | T-13 | Pilot |
+| [REQ-36](00-overview.md) | | 07 §2, §4, §6 | SCR-03, SCR-04 | API-P07, API-I02, API-I03 | — | T-13, WalkingSkeletonIT 11, PushMessagesTest | Pilot (Web Push built 11 Dec 2026; SMS fallback deferred) |
 | [REQ-37](00-overview.md) | | 08 §5; 01 INV-9 | SCR-10, SCR-14, SCR-15 | API-P12 | EV-03 | T-10 | Skeleton |
 | [REQ-38](00-overview.md) | | 02 §8; 01 §2 | SCR-01, SCR-02, SCR-12, SCR-14, SCR-19 | API-D01, API-D02, API-S11, API-A02..A04, API-A16..A19 | — | — | Pilot |
 | [REQ-39](00-overview.md) | | 13 §1–§5 | SCR-01, SCR-02, SCR-03 | API-D10, API-A16, HIS-01 (mock) | MSG-02 | WalkingSkeletonIT 8, e2e | Pilot (kiosk path built 10 Dec 2026) |

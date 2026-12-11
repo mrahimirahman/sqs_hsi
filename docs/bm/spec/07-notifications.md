@@ -75,6 +75,8 @@ Peringatan 3 hari BM lalai (daripada prototaip):
 - Metrik: `notifications_total{kind,channel,status}`, `notification_fallback_total`, `sms_cost_estimate` (bilangan × harga seunit yang dikonfigurasi dalam SCR-20).
 - Report kos: SCR-17 *Notifikasi dan kos SMS* menggunakan metrik ini.
 
+**Dibina 11 Dis 2026 (Web Push sahaja; SMS dan CAS ditangguhkan):** qms-core memiliki `push_subscription` dan log `notification` (modul `notification`, API-P07, API-I02/I03, log di `GET /admin/notifications`); `PushProvider` dalam notification-worker menggunakan `tracker.called`, `entry.recalled`, `qms.notify.five_left` dan `qms.visit.completed`, membaca langganan lawatan melalui kunci integrasi, menghantar push yang ditandatangani VAPID dan disulitkan (pustaka `nl.martijndwars:web-push`) dengan bentuk muatan service worker Angular (`notification.data.onActionClick` membuka penjejak) dan melaporkan SENT / FAILED / GONE; kunci peribadi VAPID hanya dalam worker (`QMS_VAPID_*`); butang penjejak "Hidupkan notifikasi" melanggan dengan `SwPush`. Teks: `PushMessages` (BM/EN, tiket dan stesen sahaja). Cubaan semula dan sandaran SMS: belum.
+
 ## 7. Kawalan pesakit
 
 - Menghidupkan notifikasi ialah satu butang pada SCR-03 dan SCR-04 (REQ-36); tiada akaun, maka mematikannya bermaksud menutup PWA atau membalas STOP kepada pengirim SMS (senarai keluar (opt-out) gateway dihormati bagi peringatan, bukan bagi CALLED semasa lawatan).

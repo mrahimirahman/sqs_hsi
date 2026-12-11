@@ -75,7 +75,7 @@
 | E6.3 Aplikasi paparan pintu (T-10) | REQ-26 | Skeleton | S |
 | E6.4 Pengumuman audio: pustaka klip, empat bahasa, cache edge | REQ-25, REQ-14 | Pilot | L |
 | E6.5 Relay edge node dan kelakuan semasa gangguan (jika produksi berada di luar tapak) | REQ-27 | Pilot (bersyarat) | L |
-| E6.6 Daftar peranti, kunci, heartbeat (API-A06, API-D09) | REQ-27 | Pilot | M |
+| E6.6 Daftar peranti, kunci, heartbeat (API-A06, API-D09) | REQ-27 | Pilot; **dibina 11 Dis 2026** (CRUD daftar dengan kunci sekali-tunjuk dan putaran, heartbeat setiap 60 saat daripada aplikasi kiosk, TV dan pintu, bendera dalam talian; tab tetapan masih terbuka) | M |
 
 ## E7 · PWA pesakit
 
@@ -126,7 +126,7 @@
 | Cerita | REQ | Tag | Saiz |
 |---|---|---|---|
 | E11.1 Worker yang menggunakan event; penyedia pengelogan (T-13) | REQ-36 | Skeleton | S |
-| E11.2 Penyedia Web Push (VAPID) dan storan langganan | REQ-36 | Skeleton (pilihan), Pilot | M |
+| E11.2 Penyedia Web Push (VAPID) dan storan langganan | REQ-36 | **Dibina 11 Dis 2026** (API-P07, `PushProvider` worker, API integrasi I02/I03, log penghantaran); cubaan semula masih terbuka | M |
 | E11.3 Penyedia SMS bagi gateway yang dipilih; fallback selepas `SMS_FALLBACK_SEC` | REQ-36 | Pilot | M |
 | E11.4 Peringatan 3 hari dan 1 hari; jadual; waktu senyap | REQ-02 | Pilot | M |
 | E11.5 Templat bagi setiap bahasa dengan semakan panjang (API-A05) | REQ-29 | Pilot | S |

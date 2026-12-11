@@ -105,6 +105,8 @@ services:
       QMS_IPAYMENT_BASE_URL: http://his-adapter:8081/mock/ipayment
       QMS_IPAYMENT_CALLBACK_BASE_URL: http://qms-core:8080
       QMS_IPAYMENT_SECRET: ${IPAYMENT_SECRET:-dev-ipayment-secret}
+      QMS_INTEGRATION_KEY: ${QMS_INTEGRATION_KEY:-dev-integration-key}
+      QMS_VAPID_PUBLIC_KEY: ${QMS_VAPID_PUBLIC_KEY:-BAzLmOHjnRbKTz7AoQuHHwrhBTLxp6uDkn61OQyHbTW4EiOAfxl5Idr1M3RzWSggAsXcb35lgC0dgEtyeUOxanE}
       TZ: Asia/Kuala_Lumpur
     ports:
       - "${QMS_CORE_PORT:-8080}:8080"
@@ -146,6 +148,12 @@ services:
       QMS_RABBIT_HOST: rabbitmq
       QMS_RABBIT_USER: ${RABBITMQ_USER:-qms}
       QMS_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD:-qms}
+      QMS_CORE_URL: http://qms-core:8080
+      QMS_INTEGRATION_KEY: ${QMS_INTEGRATION_KEY:-dev-integration-key}
+      QMS_PUSH_ENABLED: "true"
+      QMS_VAPID_PUBLIC_KEY: ${QMS_VAPID_PUBLIC_KEY:-BAzLmOHjnRbKTz7AoQuHHwrhBTLxp6uDkn61OQyHbTW4EiOAfxl5Idr1M3RzWSggAsXcb35lgC0dgEtyeUOxanE}
+      QMS_VAPID_PRIVATE_KEY: ${QMS_VAPID_PRIVATE_KEY:-ywFZ-jP5RLqrl_Zzfi0IagUOwanuypx8SMM3v_QXFzo}
+      QMS_VAPID_SUBJECT: ${QMS_VAPID_SUBJECT:-mailto:qms@hsi.moh.gov.my}
       TZ: Asia/Kuala_Lumpur
     ports:
       - "${NOTIFICATION_PORT:-8082}:8082"

@@ -36,7 +36,7 @@
 | API-P04 | `GET /public/visits/{token}/stream` | Tracker live updates | SSE: EV-09, EV-10, EV-11, EV-13 | ★ |
 | API-P05 | `POST /public/visits/{token}/presence` | *I'm here* / *Wait elsewhere* (REQ-08); the station's virtual-queue hold is re-evaluated ([02 §4](02-queue-algorithm.md)) | `{presence: PHYSICAL \| VIRTUAL}` → 200 `{visit_id, presence}` | ★ |
 | API-P06 | `POST /public/visits/{token}/on-my-way` | Acknowledge a call (REQ-09) | → 200; `on_my_way_at` on the staff row | ★ |
-| API-P07 | `POST /public/visits/{token}/push-subscription` | Register Web Push (REQ-36) | `{endpoint, keys{p256dh, auth}}` → 201 | Pilot |
+| API-P07 | `GET /public/push/config`, `POST` / `DELETE /public/visits/{token}/push-subscription` | Web Push (REQ-36): the VAPID public key, then register or refresh the browser's subscription (at most 5 per visit), or switch it off | `{endpoint, keys{p256dh, auth}, language}` → 201 (new) / 200 (refreshed) `{subscription_id}`; DELETE `{endpoint}` → 204 | ★ |
 | API-P08 | `GET /public/appointments/{token}` | *My appointments* (REQ-06) | → `[{date, items[{time, station, status}], confirmation, check_in_opens_at}]` | Pilot |
 | API-P09 | `POST /public/appointments/{token}/confirm` | *I will attend* (REQ-02) | → 200 | Pilot |
 | API-P10 | `POST /public/appointments/{token}/reschedule-request` | *Request a new date* (REQ-02) | `{reason?}` → 202; HIS staff act in HIS | Pilot |
@@ -59,7 +59,7 @@
 | API-D06 | `GET /device/doors/{servicePointId}/stream` | Door display (REQ-26) | SSE: EV-03, EV-04, EV-05, EV-06, EV-13 | ★ |
 | API-D07 | `GET /device/doors/{servicePointId}/snapshot` | Door polling fallback | → `{current, next[3], service_point}` | ★ |
 | API-D08 | `GET /device/audio/clips/{clipId}` | Announcement clips for the edge cache (REQ-25) | → audio/ogg | Pilot |
-| API-D09 | `POST /device/heartbeat` | Device status for the monitor | `{version, online_since, errors[]}` → 200 | Pilot |
+| API-D09 | `POST /device/heartbeat` | Device status for the monitor, every 60 s; online for 90 s after | `{version, online_since, errors[]}` → 200 `{device_id, server_time, status}` | ★ |
 | API-D10 | `POST /device/kiosk/self-checkin` | Self-check-in with payment (REQ-39..41, [13](13-self-payment.md)): HIS-01 opens the encounter; fee zero → number; else the iPayment page | `{identify_ref, language, declared_categories[]}` → `201 {payment, visit_id, ticket, journey[], tracker_token, tracker_url, issued_at, series}` or `202 {payment{intent_id, state, amount, pay_url, qr_payload, expires_at}}`; 409 `ALREADY_CHECKED_IN` / `COUNTER_REQUIRED` / `SELF_PAYMENT_OFF`; 425 | ★ (mock HIS, mock iPayment) |
 | API-D11 | `GET /device/kiosk/payments/{intentId}` | Poll while the patient pays; re-queries the gateway | → as API-D10 | ★ |
 | API-D12 | `POST /device/kiosk/payments/{intentId}/cancel` | The patient gives up at the kiosk | → as API-D10 | ★ |
@@ -116,8 +116,8 @@ Pharmacy counters call API-S03 on their own service point; only READY entries ar
 | API-A02 | `GET /admin/stations`, `PUT /admin/stations/{id}/service-points/{sp}` (label, open/closed, implicit serve-start, series the point calls); create in the pilot | Stations and service points (REQ-28, REQ-38) | ★ (built 8 Dec) |
 | API-A03 | `GET /admin/rules`, `PUT /admin/rules/{id}` (active, priority, config, note) | Journey rules incl. FIRST ([03](03-journey-rules.md)) | ★ (built 8 Dec) |
 | API-A04 | `GET /admin/priority-categories`, `PUT /admin/priority-categories/{code}` | Category rules and weights (REQ-18, [02 §8.5](02-queue-algorithm.md)) | ★ (built 8 Dec) |
-| API-A05 | `GET/PUT /admin/notifications/{channels \| schedules \| templates}` | REQ-29 | Pilot |
-| API-A06 | `GET/POST/PUT /admin/devices[/{id}]`, `POST /admin/devices/{id}/rotate-key` | Device registry | Pilot |
+| API-A05 | `GET /admin/notifications?visit_id=&limit=`; later `GET/PUT …/{channels \| schedules \| templates}` | Delivery log of the last 24 h or one visit (★); channel, schedule and template settings (REQ-29) | Pilot |
+| API-A06 | `GET/POST/PUT /admin/devices[/{id}]`, `POST /admin/devices/{id}/rotate-key` | Device registry: list with the online flag, create (key shown once), update label/stations/service point/location/IP/status, rotate the key (old one stops at once); ADMIN | ★ |
 | API-A07 | `GET /admin/integration/messages?type=&direction=&status=` | Message log (REQ-30) | Pilot |
 | API-A08 | `POST /admin/integration/messages/{id}/retry` | Retry a failed message | Pilot |
 | API-A09 | `GET /admin/integration/health` | Connection, counts, DLQ size | ★ |
@@ -139,6 +139,8 @@ Pharmacy counters call API-S03 on their own service point; only READY entries ar
 | Id | Method & path | Purpose | Skeleton |
 |---|---|---|---|
 | API-I01 | `GET /integration/health` | Liveness for the adapter and gateway | ★ |
+| API-I02 | `GET /integration/push-subscriptions?visit_id=` | The notification-worker reads a visit's subscriptions (endpoint, keys, language, tracker URL; no identity); `X-Integration-Key` | ★ |
+| API-I03 | `POST /integration/notifications` | The worker reports one delivery outcome `{visit_id, kind, channel, status SENT \| FAILED \| GONE \| SUPPRESSED, subscription_id, detail}`; GONE removes the subscription, five FAILED in a row remove it | ★ |
 
 HIS events enter and leave `qms-core` over RabbitMQ topics (MSG-nn in [05](05-his-integration.md)), not REST ([ADR-0004](../adr/0004-his-events-via-rabbitmq-canonical-contract.md)).
 

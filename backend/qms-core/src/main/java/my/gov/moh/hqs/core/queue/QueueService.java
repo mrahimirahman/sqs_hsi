@@ -519,6 +519,7 @@ public class QueueService {
                 Map<String, Object> payload = basePayload(e);
                 payload.put("ahead", i);
                 payload.put("estimate_min", queries.estimateMinutes(station, i));
+                payload.put("station_name", Map.of("ms", station.getNameBm(), "en", station.getNameEn()));
                 outbox.publish(DomainEvent.of(EventTypes.FIVE_LEFT, "visit", e.getVisitId().toString(), payload).at(station.getId(), null, e.getVisitId()));
             }
         }

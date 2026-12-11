@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import my.gov.moh.hqs.core.admin.AdminRepositories;
 import my.gov.moh.hqs.core.admin.Device;
 import my.gov.moh.hqs.core.shared.security.Actor;
+import my.gov.moh.hqs.core.shared.config.HqsProperties;
 import my.gov.moh.hqs.core.shared.security.Hashing;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
@@ -34,11 +35,13 @@ public class AuthFilter extends OncePerRequestFilter {
     private final JwtService jwt;
     private final AdminRepositories.Devices devices;
     private final Clock clock;
+    private final HqsProperties props;
 
-    public AuthFilter(JwtService jwt, AdminRepositories.Devices devices, Clock clock) {
+    public AuthFilter(JwtService jwt, AdminRepositories.Devices devices, Clock clock, HqsProperties props) {
         this.jwt = jwt;
         this.devices = devices;
         this.clock = clock;
+        this.props = props;
     }
 
     @Override
@@ -62,6 +65,13 @@ public class AuthFilter extends OncePerRequestFilter {
                 List<String> stations = new ArrayList<>(d.stationIdList());
                 actor = new Actor(Actor.Type.DEVICE, d.getId(), null, d.getServicePointId(), List.of("DEVICE", d.getKind().name()), stations, requestId);
             }
+        }
+        // the notification-worker (and later the HIS adapter's REST calls) present the shared integration key
+        String integrationKey = req.getHeader("X-Integration-Key");
+        String expected = props.getSecurity().getIntegrationKey();
+        if (actor == null && integrationKey != null && expected != null && !expected.isBlank()
+                && java.security.MessageDigest.isEqual(integrationKey.getBytes(java.nio.charset.StandardCharsets.UTF_8), expected.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+            actor = new Actor(Actor.Type.HIS, "integration", null, null, List.of("INTEGRATION"), List.of(), requestId);
         }
         if (actor != null) {
             SecurityContextHolder.getContext().setAuthentication(new ActorAuthentication(actor));
