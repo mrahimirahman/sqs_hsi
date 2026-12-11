@@ -47,6 +47,10 @@ Since 9 Dec 2026 it also covers configurable ticket series (REQ-38, ADR-0018): t
 series C, the registration TV (tv-3) and the EC-23 category change. Appointments are booked 20 minutes from the run time,
 so the 60-minute check-in window is open at any hour.
 
+Every browser context is created with `serviceWorkers: 'block'`: the apps register an Angular service worker in
+production builds and requests made by a worker bypass Playwright route interception (the TV polling-fallback step blocks
+the stream with a route). The PWA behaviour itself is covered by the Nx unit tests, not here.
+
 Since 10 Dec 2026 it also covers the clinic counter arrival (REQ-43, SCR-21): Nur scans her slip QR at the clinic
 counter scanner (the test types the tracker URL and presses Enter, as a wedge scanner does), the second scan keeps the
 first time, and the call panel shows "Tiba hh:mm" against "Belum tiba".
@@ -57,4 +61,4 @@ settings switch for REG-MAIN, an exempt patient (number at once), a paying patie
 The phone-only path follows (docs/spec/13 phone path, SCR-10): the REG-MAIN poster QR from API-A21, Rajeswari opens
 `/daftar` on her phone, looks herself up by IC, presses "Daftar masuk & bayar", pays on the mock iPayment page on the
 same phone and lands on the tracker with a series-C number (steps poster-qr … phone-paid-tracker).
-`MOCK_PUBLIC_BASE_URL` is where the phone reaches the mock iPayment page; `QMS_PUBLIC_BASE_URL` is where the page sends it back. Kept copies: docs/test-reports/2026-12-11-phone-self-payment/ (70 steps, latest), 2026-12-10-self-payment/, 2026-12-10-clinic-arrival/, 2026-12-09-walking-skeleton-ticket-series/.
+`MOCK_PUBLIC_BASE_URL` is where the phone reaches the mock iPayment page; `QMS_PUBLIC_BASE_URL` is where the page sends it back. Kept copies: docs/test-reports/2026-12-11-week1-pwa-staffops/ (70 steps, latest: PWA frontend, service workers blocked, backend with migration V7), 2026-12-11-phone-self-payment/, 2026-12-10-self-payment/, 2026-12-10-clinic-arrival/, 2026-12-09-walking-skeleton-ticket-series/.

@@ -4,6 +4,11 @@ import my.gov.moh.hqs.core.admin.SequencingRule;
 import my.gov.moh.hqs.core.admin.Station;
 import my.gov.moh.hqs.core.admin.StationService;
 import my.gov.moh.hqs.core.queue.QueueQueries;
+import my.gov.moh.hqs.core.queue.QueueService;
+import my.gov.moh.hqs.core.shared.audit.AuditService;
+import my.gov.moh.hqs.core.shared.config.HqsProperties;
+import my.gov.moh.hqs.core.shared.security.Actor;
+import my.gov.moh.hqs.core.shared.web.ApiException;
 import my.gov.moh.hqs.core.shared.outbox.EventTypes;
 import my.gov.moh.hqs.core.shared.outbox.OutboxPublisher;
 import my.gov.moh.hqs.core.visit.Appointment;
@@ -17,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -51,10 +59,13 @@ public class JourneyEngine {
     private final QueueQueries queueQueries;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final QueueService queue;
+    private final AuditService audit;
+    private final HqsProperties props;
 
     public JourneyEngine(VisitRepositories.JourneySteps steps, VisitRepositories.Visits visits, VisitRepositories.Appointments appointments,
                          VisitRepositories.HisOrders orders, VisitService visitService, StationService stations, QueueQueries queueQueries,
-                         ApplicationEventPublisher events, Clock clock) {
+                         ApplicationEventPublisher events, Clock clock, QueueService queue, AuditService audit, HqsProperties props) {
         this.steps = steps;
         this.visits = visits;
         this.appointments = appointments;
@@ -64,6 +75,9 @@ public class JourneyEngine {
         this.queueQueries = queueQueries;
         this.events = events;
         this.clock = clock;
+        this.queue = queue;
+        this.audit = audit;
+        this.props = props;
     }
 
     // ---- build at check-in (docs/spec/03 §2) --------------------------------------------------------------
@@ -161,6 +175,107 @@ public class JourneyEngine {
         existing.stream().filter(s -> stepId != null && s.getId().toString().equals(stepId.toString())).forEach(s -> s.done(now));
         Map<String, Station> stationById = stations.stations().stream().collect(Collectors.toMap(Station::getId, Function.identity()));
         advance(v, existing, stationById);
+    }
+
+    // ---- staff operations (API-S13, API-S14, API-S09) and the end-of-day sweep (EC-10) ----------------------
+
+    public enum Position { NEXT, LAST }
+
+    /**
+     * API-S13 (EC-03, EC-08): a STAFF step at the station. NEXT makes every other pending step wait for it, so it is
+     * activated as soon as the current station is done (or at once when nothing is live); LAST waits for everything.
+     */
+    @Transactional
+    public List<JourneyStep> addStep(UUID visitId, String stationId, Position position, Actor actor) {
+        Visit v = visitService.get(visitId);
+        if (v.isTerminal() || v.getStatus() == Visit.Status.PLANNED) {
+            throw ApiException.conflict("STATE_CONFLICT", "Visit is " + v.getStatus());
+        }
+        Station target = stations.station(stationId);
+        if (!target.isOpen()) {
+            throw ApiException.conflict("STATION_CLOSED", "Station " + stationId + " is closed");
+        }
+        List<JourneyStep> journey = new ArrayList<>(steps.findByVisitIdOrderBySeqAsc(visitId));
+        if (journey.stream().anyMatch(s -> s.getStationId().equals(stationId) && s.isPendingOrLive())) {
+            throw ApiException.conflict("STEP_EXISTS", "The journey already has a step at " + stationId);
+        }
+        JourneyStep added = new JourneyStep(visitId, stationId, journey.size() + 1, JourneyStep.Origin.STAFF, null, null);
+        if (position == Position.LAST) {
+            journey.stream().filter(JourneyStep::isPendingOrLive).forEach(added::dependOn);
+        } else {
+            journey.stream().filter(s -> s.getStatus() == JourneyStep.Status.PLANNED || s.getStatus() == JourneyStep.Status.READY).forEach(s -> s.dependOn(added));
+        }
+        journey.add(added);
+        Map<String, Station> stationById = stations.stations().stream().collect(Collectors.toMap(Station::getId, Function.identity()));
+        renumber(journey, stationById);
+        steps.saveAll(journey);
+        advance(v, journey, stationById);
+        audit.record(actor, "journey.add_step", "visit", visitId.toString(), null, Map.of("station", stationId, "position", position.name()));
+        return steps.findByVisitIdOrderBySeqAsc(visitId);
+    }
+
+    /** API-S14: the counter releases the next pending step now (the check-in window is enforced at check-in, not here). */
+    @Transactional
+    public List<JourneyStep> allowEarly(UUID visitId, Actor actor) {
+        Visit v = visitService.get(visitId);
+        List<JourneyStep> journey = new ArrayList<>(steps.findByVisitIdOrderBySeqAsc(visitId));
+        journey.stream().filter(s -> s.getStatus() == JourneyStep.Status.PLANNED || s.getStatus() == JourneyStep.Status.READY)
+                .findFirst().ifPresent(s -> s.allowEarly(actor.effectiveUser()));
+        Map<String, Station> stationById = stations.stations().stream().collect(Collectors.toMap(Station::getId, Function.identity()));
+        advance(v, journey, stationById);
+        audit.record(actor, "journey.allow_early", "visit", visitId.toString(), null, Map.of());
+        return steps.findByVisitIdOrderBySeqAsc(visitId);
+    }
+
+    /** API-S09: the current step ends (SKIPPED, "transferred") and a STAFF step at the target becomes ACTIVE at once. */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onTransferRequested(VisitEvents.TransferRequested e) {
+        Instant now = Instant.now(clock);
+        Visit v = visitService.get(e.visitId());
+        List<JourneyStep> journey = new ArrayList<>(steps.findByVisitIdOrderBySeqAsc(v.getId()));
+        JourneyStep from = journey.stream().filter(s -> s.getId().equals(e.fromStepId())).findFirst()
+                .orElseThrow(() -> ApiException.notFound("journey step"));
+        if (!from.isFinished()) {
+            from.skip(now);
+        }
+        JourneyStep to = new JourneyStep(v.getId(), e.toStationId(), from.getSeq(), JourneyStep.Origin.STAFF, from.getAppointmentId(), from.getHisOrderId());
+        journey.stream().filter(s -> s != from && s.getDependsOn().contains(from.getId())).forEach(s -> s.dependOn(to));
+        journey.add(to);
+        Map<String, Station> stationById = stations.stations().stream().collect(Collectors.toMap(Station::getId, Function.identity()));
+        renumber(journey, stationById);
+        to.activate(now);
+        steps.saveAll(journey);
+        events.publishEvent(new VisitEvents.StepActivated(v.getId(), to.getId(), to.getStationId(), null));
+    }
+
+    /** EC-10: one hour after the latest station closing time, what is still open today becomes ABANDONED. Every 10 minutes. */
+    @Scheduled(cron = "0 */10 * * * *")
+    public void endOfDayTick() {
+        LocalDate today = LocalDate.now(clock);
+        LocalTime latest = stations.stations().stream().map(Station::getClosesAt).filter(java.util.Objects::nonNull).max(LocalTime::compareTo).orElse(null);
+        if (latest == null) {
+            return;
+        }
+        ZonedDateTime cutoff = today.atTime(latest).plusHours(1).atZone(clock.getZone());
+        if (!Instant.now(clock).isBefore(cutoff.toInstant())) {
+            int n = sweepEndOfDay(today, Actor.system());
+            if (n > 0) {
+                log.info("end-of-day sweep closed {} visits of {}", n, today);
+            }
+        }
+    }
+
+    /** The sweep itself, callable from tests and operations: live entries cancelled, open steps cancelled, visits ABANDONED. */
+    @Transactional
+    public int sweepEndOfDay(LocalDate day, Actor actor) {
+        int n = 0;
+        for (Visit v : visits.findActiveOn(props.getFacility(), day)) {
+            queue.cancelLive(v.getId(), actor);
+            visitService.abandon(v.getId(), actor);
+            n++;
+        }
+        return n;
     }
 
     // ---- internals ----------------------------------------------------------------------------------------

@@ -3,6 +3,7 @@ package my.gov.moh.hqs.core;
 import my.gov.moh.hqs.core.queue.QueueEntry;
 import my.gov.moh.hqs.core.queue.QueueQueries;
 import my.gov.moh.hqs.core.queue.QueueService;
+import my.gov.moh.hqs.core.journey.JourneyEngine;
 import my.gov.moh.hqs.core.payment.FakeHisApiClient;
 import my.gov.moh.hqs.core.payment.FakeIpaymentGateway;
 import my.gov.moh.hqs.core.payment.PaymentService;
@@ -63,6 +64,7 @@ class WalkingSkeletonIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired FakeHisApiClient fakeHis;
     @Autowired FakeIpaymentGateway fakeIpayment;
+    @Autowired JourneyEngine journeyEngine;
     @Autowired PaymentService paymentService;
     @org.springframework.boot.test.web.server.LocalServerPort int port;
 
@@ -512,6 +514,136 @@ class WalkingSkeletonIT {
             regMain.put("self_payment_enabled", false);
             put(client, admin, "/admin/issuing-locations/REG-MAIN", regMain);
         }
+    }
+
+    @Test
+    @Order(10)
+    void staffOperationsTransferUrgentPresenceAndEndOfDay() {
+        // API-S11..S14, S09, S10, P05, P06, P11, A15 and the EC-10 sweep (docs/spec/02 §4, §6; spec/10)
+        RestClient client = RestClient.builder().baseUrl("http://localhost:" + port + "/api/v1").build();
+        String counter = jwt(client, "kaunter2", List.of("COUNTER"), List.of());
+        String clinic = jwt(client, "drsiti", List.of("CLINIC"), List.of("CLN-ORT", "CLN-EYE"));
+        String admin = jwt(client, "admin1", List.of("ADMIN"), List.of());
+        Instant soon = Instant.now().plus(10, ChronoUnit.MINUTES);
+        hisData.upsertPatient(new HisDataService.PatientData("HSI10333", "900303015511", "AINA BINTI ROSLI", LocalDate.of(1990, 3, 3), "F", "0121110001", Set.of()), "s1", Instant.now());
+        hisData.upsertAppointment("APPT-T10-AINA", "HSI10333", "ORT-OPD", soon, "SCHEDULED", "s2", Instant.now());
+        hisData.upsertPatient(new HisDataService.PatientData("HSI10334", "880404015522", "BALA A/L KUMAR", LocalDate.of(1988, 4, 4), "M", "0121110002", Set.of()), "s3", Instant.now());
+        hisData.upsertPatient(new HisDataService.PatientData("HSI10335", "950505015533", "CHONG MEI", LocalDate.of(1995, 5, 5), "F", "0121110003", Set.of()), "s4", Instant.now());
+        hisData.upsertAppointment("APPT-T10-CHONG", "HSI10335", "ORT-OPD", Instant.now().plus(5, ChronoUnit.HOURS), "SCHEDULED", "s5", Instant.now());
+        hisData.upsertPatient(new HisDataService.PatientData("HSI10336", "920606015544", "DEVI A/P RAJ", LocalDate.of(1992, 6, 6), "F", "0121110004", Set.of()), "s6", Instant.now());
+        hisData.upsertAppointment("APPT-T10-DEVI", "HSI10336", "EYE-OPD", soon, "SCHEDULED", "s7", Instant.now());
+
+        // S11: counter check-in with an appointment, and a walk-in without one
+        ResponseEntity<String> ainaResp = postJson(client, counter, "/staff/visits", Map.of("mrn", "HSI10333"));
+        assertThat(ainaResp.getStatusCode()).as(ainaResp.getBody()).isEqualTo(HttpStatus.CREATED);
+        Map<?, ?> aina = json(ainaResp.getBody());
+        assertThat(String.valueOf(aina.get("ticket"))).matches("[A-Z]\\d{4}");
+        assertThat(((Map<?, ?>) aina.get("print_payload")).get("qr")).asString().contains("/t/");
+        ResponseEntity<String> balaResp = postJson(client, counter, "/staff/visits", Map.of("mrn", "HSI10334", "walk_in", true, "first_station_id", "CLN-MED"));
+        assertThat(balaResp.getStatusCode()).as(balaResp.getBody()).isEqualTo(HttpStatus.CREATED);
+        Map<?, ?> bala = json(balaResp.getBody());
+        UUID balaVisit = UUID.fromString(String.valueOf(bala.get("visit_id")));
+        assertThat(((List<?>) bala.get("journey"))).hasSize(1);
+
+        // S14: Chong's appointment is five hours away (visit PLANNED from the HIS event); the counter lets her in early
+        UUID chongVisit = jdbc.queryForObject("select v.id from visit v join patient p on p.id = v.patient_id where p.mrn = 'HSI10335' and v.status = 'PLANNED'", UUID.class);
+        ResponseEntity<String> early = postJson(client, counter, "/staff/visits/" + chongVisit + "/allow-early", Map.of());
+        assertThat(early.getStatusCode()).as(early.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(jdbc.queryForObject("select status from visit where id = ?::uuid", String.class, chongVisit.toString())).isEqualTo("CHECKED_IN");
+
+        // S12: the patients-in-hospital grid finds them by MRN and by station
+        List<?> rows = new tools.jackson.databind.ObjectMapper().readValue(client.get().uri("/staff/visits?q=HSI1033").header(HttpHeaders.AUTHORIZATION, "Bearer " + counter).retrieve().body(String.class), List.class);
+        assertThat(rows.size()).isGreaterThanOrEqualTo(3);
+        List<?> atMed = new tools.jackson.databind.ObjectMapper().readValue(client.get().uri("/staff/visits?station=CLN-MED").header(HttpHeaders.AUTHORIZATION, "Bearer " + counter).retrieve().body(String.class), List.class);
+        assertThat(atMed.stream().anyMatch(r -> String.valueOf(((Map<?, ?>) r).get("ticket")).equals(bala.get("ticket")))).isTrue();
+
+        // S10: only CLINIC may mark urgent; Aina then heads the orthopaedic queue
+        assertThat(postJson(client, counter, "/staff/visits/" + aina.get("visit_id") + "/mark-urgent", Map.of("reason", "test")).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postJson(client, clinic, "/staff/visits/" + aina.get("visit_id") + "/mark-urgent", Map.of("reason", "chest pain")).getStatusCode()).isEqualTo(HttpStatus.OK);
+        arrive(client, clinic, "CLN-ORT", String.valueOf(aina.get("tracker_url")));
+        Map<?, ?> ortQueue = client.get().uri("/staff/stations/CLN-ORT/queue").header(HttpHeaders.AUTHORIZATION, "Bearer " + clinic).retrieve().body(Map.class);
+        List<?> ortEntries = (List<?>) ortQueue.get("entries");
+        int ainaIndex = -1, firstOtherWaiting = Integer.MAX_VALUE;
+        for (int i = 0; i < ortEntries.size(); i++) {
+            Map<?, ?> row = (Map<?, ?>) ortEntries.get(i);
+            if (aina.get("ticket").equals(row.get("ticket"))) {
+                ainaIndex = i;
+                assertThat(row.get("urgent")).isEqualTo(true);
+            } else if ("WAITING".equals(row.get("status")) && Boolean.TRUE.equals(row.get("eligible"))) {
+                firstOtherWaiting = Math.min(firstOtherWaiting, i);
+            }
+        }
+        assertThat(ainaIndex).isNotNegative();
+        assertThat(ainaIndex).as("urgent first").isLessThan(firstOtherWaiting);
+
+        // S09: Bala moves from the medical to the eye clinic and keeps his place in line (EC-08)
+        Map<?, ?> medQueue = client.get().uri("/staff/stations/CLN-MED/queue").header(HttpHeaders.AUTHORIZATION, "Bearer " + counter).retrieve().body(Map.class);
+        Map<?, ?> balaRow = ((List<?>) medQueue.get("entries")).stream().map(r -> (Map<?, ?>) r).filter(r -> bala.get("ticket").equals(r.get("ticket"))).findFirst().orElseThrow();
+        ResponseEntity<String> moved = postJson(client, counter, "/staff/entries/" + balaRow.get("entry_id") + "/transfer", Map.of("target_station_id", "CLN-EYE", "keep_position", true));
+        assertThat(moved.getStatusCode()).as(moved.getBody()).isEqualTo(HttpStatus.OK);
+        Map<?, ?> newEntry = (Map<?, ?>) json(moved.getBody()).get("new_entry");
+        assertThat(newEntry.get("ticket")).isEqualTo(bala.get("ticket"));
+        assertThat(newEntry.get("joined_at")).isEqualTo(balaRow.get("joined_at"));
+        assertThat(jdbc.queryForObject("select status from queue_entry where id = ?::uuid", String.class, String.valueOf(balaRow.get("entry_id")))).isEqualTo("TRANSFERRED");
+
+        // S13: a station added at the end of Bala's journey
+        ResponseEntity<String> added = postJson(client, counter, "/staff/visits/" + balaVisit + "/steps", Map.of("station_id", "CLN-ORT", "position", "LAST"));
+        assertThat(added.getStatusCode()).as(added.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(((List<?>) json(added.getBody()).get("journey")).stream().map(x -> String.valueOf(((Map<?, ?>) ((Map<?, ?>) x).get("station")).get("id"))).toList()).contains("CLN-ORT");
+        assertThat(postJson(client, counter, "/staff/visits/" + balaVisit + "/steps", Map.of("station_id", "CLN-ORT", "position", "LAST")).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+
+        // P05 + hold: the eye clinic's waiting area takes one person; a virtual patient is held until she says "I'm here"
+        put(client, admin, "/admin/stations/CLN-EYE", Map.of("waiting_capacity", 1));
+        ResponseEntity<String> deviResp = postJson(client, counter, "/staff/visits", Map.of("mrn", "HSI10336", "presence", "VIRTUAL"));
+        assertThat(deviResp.getStatusCode()).as(deviResp.getBody()).isEqualTo(HttpStatus.CREATED);
+        Map<?, ?> devi = json(deviResp.getBody());
+        Map<?, ?> deviRow = eyeRow(client, counter, String.valueOf(devi.get("ticket")));
+        assertThat(deviRow.get("held")).as("virtual patient held while the area is full").isEqualTo(true);
+        assertThat(deviRow.get("eligible")).isEqualTo(false);
+        assertThat(postJson(client, null, "/public/visits/" + devi.get("tracker_token") + "/presence", Map.of("presence", "PHYSICAL")).getStatusCode()).isEqualTo(HttpStatus.OK);
+        deviRow = eyeRow(client, counter, String.valueOf(devi.get("ticket")));
+        assertThat(deviRow.get("held")).isEqualTo(false);
+        assertThat(deviRow.get("presence")).isEqualTo("PHYSICAL");
+        put(client, admin, "/admin/stations/CLN-EYE", Map.of("waiting_capacity", 0));
+
+        // P06: Aina is called at room 3 and answers "on my way"; the row carries the hint
+        Map<?, ?> called = json(postJson(client, clinic, "/staff/service-points/ORT-R3/call-next", Map.of()).getBody());
+        assertThat(((Map<?, ?>) called.get("entry")).get("ticket")).as("urgent patient called first").isEqualTo(aina.get("ticket"));
+        assertThat(postJson(client, null, "/public/visits/" + aina.get("tracker_token") + "/on-my-way", Map.of()).getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map<?, ?> afterAck = client.get().uri("/staff/stations/CLN-ORT/queue").header(HttpHeaders.AUTHORIZATION, "Bearer " + clinic).retrieve().body(Map.class);
+        assertThat(((List<?>) afterAck.get("entries")).stream().map(r -> (Map<?, ?>) r).filter(r -> aina.get("ticket").equals(r.get("ticket"))).findFirst().orElseThrow().get("on_my_way_at")).isNotNull();
+
+        // P11: one rating per visit
+        assertThat(postJson(client, null, "/public/visits/" + aina.get("tracker_token") + "/feedback", Map.of("score", 5, "comment", "cepat")).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(postJson(client, null, "/public/visits/" + aina.get("tracker_token") + "/feedback", Map.of("score", 4)).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(postJson(client, null, "/public/visits/" + aina.get("tracker_token") + "/feedback", Map.of("score", 9)).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        // A15: the trail shows the transfer, newest first, ADMIN only
+        List<?> trail = new tools.jackson.databind.ObjectMapper().readValue(client.get().uri("/admin/audit?action=queue.transfer").header(HttpHeaders.AUTHORIZATION, "Bearer " + admin).retrieve().body(String.class), List.class);
+        assertThat(trail).isNotEmpty();
+        assertThat(((Map<?, ?>) trail.get(0)).get("action")).isEqualTo("queue.transfer");
+        assertThat(client.get().uri("/admin/audit").header(HttpHeaders.AUTHORIZATION, "Bearer " + counter).retrieve().onStatus(x -> true, (q, r) -> { }).toBodilessEntity().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        // EC-10: the end-of-day sweep closes what is still open today
+        int swept = journeyEngine.sweepEndOfDay(LocalDate.now(KL), Actor.system());
+        assertThat(swept).isGreaterThanOrEqualTo(3);
+        assertThat(jdbc.queryForObject("select status from visit where id = ?::uuid", String.class, balaVisit.toString())).isEqualTo("ABANDONED");
+        assertThat(jdbc.queryForObject("select count(*) from queue_entry where visit_id = ?::uuid and status in ('WAITING','CALLED','SERVING')", Integer.class, balaVisit.toString())).isZero();
+        Map<?, ?> tracker = client.get().uri("/public/visits/" + bala.get("tracker_token")).retrieve().body(Map.class);
+        assertThat(tracker.get("status")).isEqualTo("ABANDONED");
+    }
+
+    private static Map<?, ?> eyeRow(RestClient client, String jwt, String ticket) {
+        Map<?, ?> q = client.get().uri("/staff/stations/CLN-EYE/queue").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt).retrieve().body(Map.class);
+        return ((List<?>) q.get("entries")).stream().map(r -> (Map<?, ?>) r).filter(r -> ticket.equals(r.get("ticket"))).findFirst().orElseThrow();
+    }
+
+    private static ResponseEntity<String> postJson(RestClient client, String jwt, String uri, Map<String, ?> body) {
+        var req = client.post().uri(uri).contentType(MediaType.APPLICATION_JSON);
+        if (jwt != null) {
+            req = req.header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt);
+        }
+        return req.body(body).retrieve().onStatus(x -> true, (q, r) -> { }).toEntity(String.class);
     }
 
     private static ResponseEntity<String> lookup(RestClient client, String posterCode, Map<String, String> who) {

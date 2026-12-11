@@ -7,6 +7,9 @@ import my.gov.moh.hqs.core.admin.PosterCodes;
 import my.gov.moh.hqs.core.payment.PaymentIntent;
 import my.gov.moh.hqs.core.payment.PaymentService;
 import my.gov.moh.hqs.core.payment.PaymentViews;
+import my.gov.moh.hqs.core.queue.QueueEntry;
+import my.gov.moh.hqs.core.queue.QueueService;
+import my.gov.moh.hqs.core.visit.Feedback;
 import my.gov.moh.hqs.core.queue.QueueQueries;
 import my.gov.moh.hqs.core.shared.config.HqsProperties;
 import my.gov.moh.hqs.core.shared.security.Actor;
@@ -32,6 +35,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -50,10 +54,12 @@ public class PublicVisitController {
     private final LookupThrottle throttle;
     private final HqsProperties props;
     private final Clock clock;
+    private final QueueService queue;
+    private final VisitRepositories.Feedbacks feedbacks;
 
     public PublicVisitController(VisitService visits, VisitRepositories.Visits visitRepo, VisitRepositories.Appointments appointments, TokenService tokens,
                                  QueueQueries queueQueries, NumberingService numbering, PaymentService payments, LookupThrottle throttle,
-                                 HqsProperties props, Clock clock) {
+                                 HqsProperties props, Clock clock, QueueService queue, VisitRepositories.Feedbacks feedbacks) {
         this.visits = visits;
         this.visitRepo = visitRepo;
         this.appointments = appointments;
@@ -64,6 +70,8 @@ public class PublicVisitController {
         this.throttle = throttle;
         this.props = props;
         this.clock = clock;
+        this.queue = queue;
+        this.feedbacks = feedbacks;
     }
 
     // ---- poster QR flow (SCR-10): lookup, then self-check-in with or without payment ----------------------------
@@ -158,6 +166,53 @@ public class PublicVisitController {
         VisitDtos.SeriesRef series = numbering.series(r.visit().getSeriesCode()).map(KioskController::seriesRef).orElse(null);
         return ResponseEntity.status(HttpStatus.CREATED).body(new VisitDtos.CheckInResponse(r.visit().getId(), r.visit().getTicketNo(), journey,
                 r.trackerToken(), r.trackerUrl(), null, series, r.visit().getPriorityCategory()));
+    }
+
+    // ---- presence, acknowledgement, feedback (API-P05, API-P06, API-P11) -------------------------------------
+
+    public record PresenceRequest(String presence) {
+    }
+
+    /** API-P05 (REQ-08): "Saya di sini" / "Tunggu di tempat lain". */
+    @PostMapping("/visits/{token}/presence")
+    public Map<String, Object> presence(@PathVariable String token, @RequestBody PresenceRequest req) {
+        PatientToken t = visitToken(token);
+        QueueEntry.Presence presence = "VIRTUAL".equalsIgnoreCase(req.presence()) ? QueueEntry.Presence.VIRTUAL : QueueEntry.Presence.PHYSICAL;
+        queue.setPresence(t.getVisitId(), presence, Actor.patient(t.getTokenHash().substring(0, 12)));
+        return Map.of("visit_id", t.getVisitId(), "presence", presence.name());
+    }
+
+    /** API-P06 (REQ-09): the patient is on the way; shown to the counter as a hint. */
+    @PostMapping("/visits/{token}/on-my-way")
+    public Map<String, Object> onMyWay(@PathVariable String token) {
+        PatientToken t = visitToken(token);
+        queue.onMyWay(t.getVisitId(), Actor.patient(t.getTokenHash().substring(0, 12)));
+        return Map.of("visit_id", t.getVisitId(), "acknowledged", true);
+    }
+
+    public record FeedbackRequest(Integer score, String comment) {
+    }
+
+    /** API-P11 (REQ-10): one rating per visit, 1 to 5. */
+    @PostMapping("/visits/{token}/feedback")
+    public ResponseEntity<Map<String, Object>> feedback(@PathVariable String token, @RequestBody FeedbackRequest req) {
+        PatientToken t = visitToken(token);
+        if (req.score() == null || req.score() < 1 || req.score() > 5) {
+            throw ApiException.validation("score must be between 1 and 5");
+        }
+        if (feedbacks.existsById(t.getVisitId())) {
+            throw ApiException.conflict("FEEDBACK_EXISTS", "This visit was already rated");
+        }
+        Feedback f = feedbacks.save(new Feedback(t.getVisitId(), req.score(), req.comment(), java.time.Instant.now(clock)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("visit_id", f.getVisitId(), "score", f.getScore()));
+    }
+
+    private PatientToken visitToken(String token) {
+        PatientToken t = tokens.resolve(token);
+        if (t.getScope() != PatientToken.Scope.VISIT || t.getVisitId() == null) {
+            throw ApiException.validation("Not a visit token");
+        }
+        return t;
     }
 
     // ---- tracker (API-P03) ---------------------------------------------------------------------------------------

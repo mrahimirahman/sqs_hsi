@@ -34,13 +34,13 @@
 | API-P02 | `POST /public/check-in` | Check in with an appointment token or kiosk QR payload (REQ-03, REQ-05) | `{token \| qr_payload, presence, language}` → `201 {visit_id, ticket, tracker_token, journey[]}`; 409 already checked in (returns existing tracker token); 425 before window `{opens_at}` (EC-14) | ★ |
 | API-P03 | `GET /public/visits/{token}` | Tracker snapshot (REQ-07) | → `{ticket, status, current{station, position, ahead, estimate_min, now_calling}, journey[{station, status, times}], presence, notifications{push_subscribed}}` | ★ |
 | API-P04 | `GET /public/visits/{token}/stream` | Tracker live updates | SSE: EV-09, EV-10, EV-11, EV-13 | ★ |
-| API-P05 | `POST /public/visits/{token}/presence` | *I'm here* / *Wait elsewhere* (REQ-08) | `{presence: PHYSICAL \| VIRTUAL}` → 200 | Pilot |
-| API-P06 | `POST /public/visits/{token}/on-my-way` | Acknowledge a call (REQ-09) | → 200; shown to staff as a hint | Pilot |
+| API-P05 | `POST /public/visits/{token}/presence` | *I'm here* / *Wait elsewhere* (REQ-08); the station's virtual-queue hold is re-evaluated ([02 §4](02-queue-algorithm.md)) | `{presence: PHYSICAL \| VIRTUAL}` → 200 `{visit_id, presence}` | ★ |
+| API-P06 | `POST /public/visits/{token}/on-my-way` | Acknowledge a call (REQ-09) | → 200; `on_my_way_at` on the staff row | ★ |
 | API-P07 | `POST /public/visits/{token}/push-subscription` | Register Web Push (REQ-36) | `{endpoint, keys{p256dh, auth}}` → 201 | Pilot |
 | API-P08 | `GET /public/appointments/{token}` | *My appointments* (REQ-06) | → `[{date, items[{time, station, status}], confirmation, check_in_opens_at}]` | Pilot |
 | API-P09 | `POST /public/appointments/{token}/confirm` | *I will attend* (REQ-02) | → 200 | Pilot |
 | API-P10 | `POST /public/appointments/{token}/reschedule-request` | *Request a new date* (REQ-02) | `{reason?}` → 202; HIS staff act in HIS | Pilot |
-| API-P11 | `POST /public/visits/{token}/feedback` | Rating after the visit (REQ-10) | `{score 1–5}` → 201; one per visit | Pilot |
+| API-P11 | `POST /public/visits/{token}/feedback` | Rating after the visit (REQ-10) | `{score 1–5, comment?}` → 201; 409 `FEEDBACK_EXISTS` (one per visit) | ★ |
 | API-P12 | `GET /public/tickets?facility&station&number` | *Find my ticket* (REQ-11): queue position only | → `{ticket, station, status, ahead, estimate_min}`; never a token or name | Pilot |
 | API-P13 | `GET /public/payments/{intentId}`, `GET …/return` | Payment state for the phone (never patient data); the return lands on the tracker once a number exists | → `{intent_id, state, amount, exempt, receipt_no}`; return → 302 | ★ |
 | API-P16 | `POST /public/tickets/recover` | Restore a lost tracker link | `{facility, station, number, ic_last4 \| mrn}` → `{tracker_token}`; 5 attempts per hour per IP ([08](08-security-pdpa.md)) | Pilot |
@@ -89,8 +89,8 @@ Display payloads obey INV-9: ticket number, station, service point, language cod
 | API-S06 | `POST /staff/entries/{entryId}/no-show` | Mark no-show | → `{entry}` | ★ |
 | API-S07 | `POST /staff/entries/{entryId}/serve-start` | Start serving | → `{entry}` | ★ |
 | API-S08 | `POST /staff/entries/{entryId}/serve-complete` | Done; journey advances ([03 §4](03-journey-rules.md)) | → `{entry, next_step?}` | ★ |
-| API-S09 | `POST /staff/entries/{entryId}/transfer` | Transfer to another station | `{target_station_id, keep_position: bool}` → `{new_entry}` | Pilot |
-| API-S10 | `POST /staff/visits/{visitId}/mark-urgent` | Doctor's order: U ordering (REQ-18) | `{reason}` → 200; role CLINIC | Pilot |
+| API-S09 | `POST /staff/entries/{entryId}/transfer` | Transfer to another station (EC-08): the entry becomes TRANSFERRED, its step SKIPPED, a STAFF step at the target is ACTIVE at once | `{target_station_id, keep_position: bool}` → `{new_entry}`; 409 `STATION_CLOSED` / `STATE_CONFLICT` | ★ |
+| API-S10 | `POST /staff/visits/{visitId}/mark-urgent` | Doctor's order: U ordering (REQ-18, EC-19) | `{reason}` → 200 `{visit_id, urgent}`; role CLINIC (403 otherwise); audited | ★ |
 | API-S21 | `POST /staff/visits/{visitId}/category` | Change the visit's priority category, e.g. to STANDARD when no card is shown (EC-23); number and series stay, WAITING entries take the new weight | `{category, reason}` → `{visit_id, ticket, series, category}`; operator of a live entry's station or ADMIN | ★ (built 9 Dec) |
 | API-S22 | `POST /staff/stations/{stationId}/arrivals` | Record the arrival from the ticket QR scanned at the counter, or a typed ticket number (REQ-43, [02 §10](02-queue-algorithm.md)); idempotent | `{qr_payload}` → `200 {entry, first_arrival, arrived_at, position{ahead, estimate_min}}`; 404 unknown; 409 `NOT_AT_STATION` / `NOT_CHECKED_IN` / `VISIT_COMPLETED`; 410 expired | ★ |
 | API-S17 | `POST /staff/pharmacy/entries/{entryId}/stage` | Screening → Preparation → Ready (REQ-23) | `{stage}` → `{entry}`; READY makes the entry eligible | ★ |
@@ -101,10 +101,10 @@ Pharmacy counters call API-S03 on their own service point; only READY entries ar
 
 | Id | Method & path | Purpose | Request → response | Skeleton |
 |---|---|---|---|---|
-| API-S11 | `POST /staff/visits` | Counter check-in or walk-in (REQ-04, REQ-22) | `{mrn \| ic, priority_category?, first_station_id?, walk_in: bool, allow_early: bool, companion_phone?}` → `201 {visit, ticket, print_payload}`; 409 exists | Pilot |
-| API-S12 | `GET /staff/visits?q=&station=&status=&category=` | Patients-in-hospital grid | → page of `{visit_id, ticket, patient, current_station, next_station, waiting_min, status, flags}` | Pilot |
-| API-S13 | `POST /staff/visits/{visitId}/steps` | Add a station to the journey | `{station_id, position: NEXT \| LAST}` → `{journey}` | Pilot |
-| API-S14 | `POST /staff/visits/{visitId}/allow-early` | Activate before the window (REQ-05) | → `{journey}` | Pilot |
+| API-S11 | `POST /staff/visits` | Counter check-in, early entry or walk-in (REQ-04, REQ-22); the counter's location decides the series | `{mrn \| ic, priority_category?, first_station_id?, walk_in: bool, allow_early: bool, presence?, language?, series_override?}` → `201` CheckInResponse with `print_payload`; 409 `ALREADY_CHECKED_IN`; roles COUNTER or CLINIC. `companion_phone` moves to API-S15 | ★ |
+| API-S12 | `GET /staff/visits?q=&station=&status=&category=&language=` | Patients-in-hospital grid (SCR-12) | → up to 200 rows `{visit_id, ticket, series, status, priority_category, urgent, patient, current_station, entry_status, waiting_min, presence, opened_at, journey[]}`, newest first; `q` matches ticket, MRN or name | ★ |
+| API-S13 | `POST /staff/visits/{visitId}/steps` | Add a STAFF step to the journey (EC-03, EC-08): NEXT is activated as soon as the current station is done, LAST waits for everything | `{station_id, position: NEXT \| LAST}` → `{visit_id, journey[]}`; 409 `STEP_EXISTS` / `STATION_CLOSED` | ★ |
+| API-S14 | `POST /staff/visits/{visitId}/allow-early` | Activate before the window (REQ-05, EC-14): a PLANNED visit is checked in by the counter; a checked-in one has its next step released | → `{visit_id, journey[]}` | ★ |
 | API-S15 | `POST /staff/visits/{visitId}/send-link` | Send or resend the tracker SMS | `{phone?}` → 202 | Pilot |
 | API-S16 | `POST /staff/entries/{entryId}/print` | Ticket print payload | → `{ticket, journey[], qr_url, issued_at}` | Pilot |
 
@@ -126,7 +126,7 @@ Pharmacy counters call API-S03 on their own service point; only READY entries ar
 | API-A12 | `GET /admin/kpi/heatmap?week=` | Check-ins per hour per weekday | Pilot |
 | API-A13 | `GET /admin/reports/{type}?from=&to=&department=&format=pdf \| xlsx` | Seven report types (REQ-32) | Pilot |
 | API-A14 | `GET/POST/PUT/DELETE /admin/reports/schedules[/{id}]` | Scheduled email | Pilot |
-| API-A15 | `GET /admin/audit?actor=&action=&from=&to=` | Audit trail (REQ-24) | Pilot |
+| API-A15 | `GET /admin/audit?actor=&action=&from=&to=&limit=` | Audit trail (REQ-24), newest first; `action` is a prefix (e.g. `queue.`), default window 7 days, up to 500 rows; ADMIN or MANAGEMENT | ★ |
 | API-A16 | `GET /admin/config` (everything below in one read), `GET /admin/issuing-locations`, `PUT /admin/issuing-locations/{code}`, `PUT /admin/facility` (default location, ticket scope) | Issuing locations (REQ-38) | ★ (built 8 Dec) |
 | API-A17 | `GET /admin/ticket-series`, `PUT /admin/ticket-series/{code}` | Ticket series: names, counters text, digits, FIFO or weighted (REQ-38) | ★ (built 8 Dec) |
 | API-A18 | `GET/POST /admin/ticket-series-rules`, `PUT/DELETE /admin/ticket-series-rules/{id}` | Series rules: CATEGORY, DEPARTMENT, REDIRECT, DEFAULT ([02 §8.2](02-queue-algorithm.md)) | ★ (built 8 Dec) |

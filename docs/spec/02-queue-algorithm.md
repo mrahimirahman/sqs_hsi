@@ -61,6 +61,8 @@ A patient is `presence` = VIRTUAL after choosing *Wait elsewhere* in the tracker
 
 Whether "hold" means *defer the call* (above) or *defer only the notification* is **OQ-03**; the default here is defer the call, which is what keeps the area from overfilling.
 
+**Built 11 Dec 2026:** `QueueService.rebalanceHold` runs on entry creation, call-next, every release of a service point, on API-P05 and every 60 s (max-hold release); a station with `waiting_capacity` 0 never holds (API-A20 sets the capacity). The held flag is on the staff row (`held`) and in the tracker position (`held`). WalkingSkeletonIT 10.
+
 ## 5. The *5 left* trigger
 
 For each WAITING entry *e* with a push subscription or phone, when the number of eligible entries ahead of *e* in the current order first becomes ≤ `FIVE_LEFT_THRESHOLD`, a FIVE_LEFT Notification is scheduled once per entry. Because weighted ordering can move an entry backwards briefly, the trigger is latched: once fired it is not fired again for that entry. Held entries do not fire until released (§4).

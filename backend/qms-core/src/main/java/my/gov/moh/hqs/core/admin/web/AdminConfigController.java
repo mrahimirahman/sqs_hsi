@@ -364,7 +364,7 @@ public class AdminConfigController {
                 stations.servicePoints(st.getId()).stream().map(this::view).toList());
     }
 
-    public record StationRequest(Boolean arrivalRequired) {
+    public record StationRequest(Boolean arrivalRequired, Integer waitingCapacity) {
     }
 
     /** API-A20 (REQ-43): per-station switch "arrival required": call-next sees only patients scanned in at the counter. */
@@ -373,6 +373,9 @@ public class AdminConfigController {
         requireAdmin(actor);
         Station st = stations.station(stationId);
         Map<String, Object> before = map(stationView(st));
+        if (req.waitingCapacity() != null) {
+            st.setWaitingCapacity(req.waitingCapacity()); // virtual-queue hold threshold base (docs/spec/02 §4)
+        }
         if (req.arrivalRequired() != null) {
             st.setArrivalRequired(req.arrivalRequired());
         }

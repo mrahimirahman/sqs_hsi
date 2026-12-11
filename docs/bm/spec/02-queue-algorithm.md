@@ -63,6 +63,8 @@ Pesakit mempunyai `presence` = VIRTUAL selepas memilih *Tunggu di tempat lain* d
 
 Sama ada "hold" bermaksud *menangguhkan panggilan* (seperti di atas) atau *menangguhkan notifikasi sahaja* ialah **OQ-03**; lalai di sini ialah menangguhkan panggilan, iaitu kaedah yang mengelakkan ruang menunggu daripada terlebih penuh.
 
+**Dibina 11 Dis 2026:** `QueueService.rebalanceHold` berjalan semasa entri dicipta, panggil seterusnya, setiap kali titik servis dilepaskan, pada API-P05 dan setiap 60 saat (pelepasan tahanan maksimum); stesen dengan `waiting_capacity` 0 tidak pernah menahan (API-A20 menetapkan kapasiti). Bendera tahanan ada pada baris staf (`held`) dan dalam kedudukan penjejak (`held`). WalkingSkeletonIT 10.
+
 ## 5. Pencetus *5 lagi*
 
 Bagi setiap entri WAITING *e* yang mempunyai langganan push atau nombor telefon, apabila bilangan entri layak di hadapan *e* dalam susunan semasa buat pertama kalinya menjadi ≤ `FIVE_LEFT_THRESHOLD`, satu Notification FIVE_LEFT dijadualkan sekali bagi setiap entri. Oleh sebab susunan berpemberat boleh mengalihkan sesuatu entri ke belakang buat seketika, pencetus ini berkunci (latched): setelah tercetus, ia tidak dicetuskan lagi bagi entri tersebut. Entri yang ditahan tidak mencetus sehingga dilepaskan (§4).

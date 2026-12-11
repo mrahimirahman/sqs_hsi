@@ -26,7 +26,7 @@ public final class QueueViews {
     public record EntryView(UUID entryId, String ticket, String series, String status, boolean eligible, String reason, String category, boolean urgent,
                             int callCount, Integer waitingMin, Instant joinedAt, Instant appointmentAt, String pharmacyStage, String presence,
                             PatientRef patient, ServicePointRef servicePoint, List<StepView> journey, Instant calledAt, UUID visitId,
-                            Instant arrivedAt) {
+                            Instant arrivedAt, Instant onMyWayAt, boolean held) {
     }
 
     public record Counts(int waiting, int called, int done, int noShow, int priority) {

@@ -281,6 +281,49 @@ public class VisitService {
         outbox.publish(DomainEvent.of(EventTypes.TRACKER_DONE, "visit", visitId.toString(), payload).at(null, null, visitId));
     }
 
+    /** API-S10 (REQ-18): the doctor's order; the queue module reorders the live entries. */
+    @Transactional
+    public Visit markUrgent(UUID visitId, String reason, Actor actor) {
+        Instant now = Instant.now(clock);
+        Visit v = get(visitId);
+        if (v.isTerminal()) {
+            throw ApiException.conflict("STATE_CONFLICT", "Visit is " + v.getStatus());
+        }
+        v.markUrgent(now);
+        audit.record(actor, "visit.mark_urgent", "visit", visitId.toString(), null, Map.of("reason", String.valueOf(reason), "ticket", String.valueOf(v.getTicketNo())));
+        return v;
+    }
+
+    /** API-P05 (REQ-08): "I'm here" / "wait elsewhere"; the queue module applies it to the live entries and the hold. */
+    @Transactional
+    public Visit setPresence(UUID visitId, Visit.Presence presence) {
+        Visit v = get(visitId);
+        v.setPresence(presence, Instant.now(clock));
+        return v;
+    }
+
+    /** EC-10: the end-of-day sweep closes what is still open as ABANDONED, with the same events a completion sends. */
+    @Transactional
+    public void abandon(UUID visitId, Actor actor) {
+        Instant now = Instant.now(clock);
+        Visit v = get(visitId);
+        if (v.isTerminal()) {
+            return;
+        }
+        v.abandon(now);
+        List<JourneyStep> journey = steps.findByVisitIdOrderBySeqAsc(visitId);
+        journey.stream().filter(s -> !s.isFinished()).forEach(s -> s.cancel(now));
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("visit_id", visitId.toString());
+        payload.put("ticket", v.getTicketNo());
+        payload.put("completed_at", now.toString());
+        payload.put("status", "ABANDONED");
+        payload.put("total_min", v.getOpenedAt() == null ? 0 : Duration.between(v.getOpenedAt(), now).toMinutes());
+        outbox.publish(DomainEvent.of(EventTypes.VISIT_COMPLETED, "visit", visitId.toString(), payload).at(null, null, visitId));
+        outbox.publish(DomainEvent.of(EventTypes.TRACKER_DONE, "visit", visitId.toString(), payload).at(null, null, visitId));
+        audit.record(actor, "visit.abandon", "visit", visitId.toString(), null, Map.of("ticket", String.valueOf(v.getTicketNo()), "reason", "END_OF_DAY"));
+    }
+
     @Transactional(readOnly = true)
     public List<JourneyStep> journey(UUID visitId) {
         return steps.findByVisitIdOrderBySeqAsc(visitId);

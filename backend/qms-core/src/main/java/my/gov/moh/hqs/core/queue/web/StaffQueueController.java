@@ -94,6 +94,29 @@ public class StaffQueueController {
         });
     }
 
+    public record TransferRequest(String targetStationId, Boolean keepPosition) {
+    }
+
+    /** API-S09 (EC-08): move the entry to another station; "keep position" carries the joining time. */
+    @PostMapping("/entries/{entryId}/transfer")
+    public Map<String, Object> transfer(@PathVariable UUID entryId, @RequestBody TransferRequest req, Actor actor) {
+        if (req.targetStationId() == null || req.targetStationId().isBlank()) {
+            throw my.gov.moh.hqs.core.shared.web.ApiException.validation("target_station_id is required");
+        }
+        QueueEntry created = queue.transfer(entryId, req.targetStationId().trim(), Boolean.TRUE.equals(req.keepPosition()), actor);
+        return Map.of("new_entry", view(created));
+    }
+
+    public record UrgentRequest(String reason) {
+    }
+
+    /** API-S10 (REQ-18): the doctor marks the patient urgent; the visit's entries go to the front (U ordering). */
+    @PostMapping("/visits/{visitId}/mark-urgent")
+    public Map<String, Object> markUrgent(@PathVariable UUID visitId, @RequestBody(required = false) UrgentRequest req, Actor actor) {
+        queue.markUrgent(visitId, req == null ? null : req.reason(), actor);
+        return Map.of("visit_id", visitId, "urgent", true);
+    }
+
     @PostMapping("/entries/{entryId}/recall")
     public ResponseEntity<String> recall(@PathVariable UUID entryId, Actor actor, @RequestHeader(value = "Idempotency-Key", required = false) String key) {
         return respond(key, "recall:" + entryId, () -> Map.of("entry", view(queue.recall(entryId, actor))));

@@ -37,8 +37,8 @@
 | E3.2 Check-in kiosk melalui MRN atau QR (API-D01, API-D02) | REQ-03 | Skeleton | M |
 | E3.3 Pengagihan nombor giliran (TicketSequence, skop FACILITY) | REQ-19 | Skeleton | S |
 | E3.4 Token pesakit: pengeluaran, skop, luput, pembatalan (T-08) | REQ-13 | Skeleton | S |
-| E3.5 Check-in kaunter dan walk-in (API-S11) | REQ-04 | Pilot | M |
-| E3.6 Tetingkap daftar masuk, kemasukan awal (API-S14), EC-14 | REQ-05 | Pilot | S |
+| E3.5 Check-in kaunter dan walk-in (API-S11) | REQ-04 | Pilot; **dibina 11 Dis 2026** (API-S11, S12; skrin staff-web SCR-12 masih terbuka) | M |
+| E3.6 Tetingkap daftar masuk, kemasukan awal (API-S14), EC-14 | REQ-05 | Pilot; **dibina 11 Dis 2026** (API-S14) | S |
 | E3.7 Carian self check-in dengan kawalan (API-P01, API-P02) | REQ-05 | Pilot | M |
 | E3.8 Integrasi agen pembaca MyKad pada kiosk | REQ-03 | Pilot | L |
 | E3.9 Hantar SMS pautan dari kiosk dan kaunter (API-D03, API-S15) | REQ-03, REQ-04 | Pilot | S |
@@ -51,9 +51,9 @@
 |---|---|---|---|
 | E4.1 Model peraturan, DEPENDENCY dan LAST, kemajuan langkah (T-05) | REQ-15, REQ-16 | Skeleton | M |
 | E4.2 CONDITIONAL (bil) dan LOAD_BALANCE | REQ-15, REQ-17 | Pilot | M |
-| E4.3 Staf menambah stesen, pindah, override kebergantungan (EC-03, EC-08) | REQ-21, REQ-22 | Pilot | M |
+| E4.3 Staf menambah stesen, pindah, override kebergantungan (EC-03, EC-08) | REQ-21, REQ-22 | Pilot; **tambah stesen dan pindah dibina 11 Dis 2026** (API-S13, API-S09); override kebergantungan masih terbuka | M |
 | E4.4 Pengendalian pembatalan dan penjadualan semula temujanji dalam perjalanan | REQ-15 | Pilot | S |
-| E4.5 Sapuan akhir hari (EC-10) | REQ-01 | Pilot | S |
+| E4.5 Sapuan akhir hari (EC-10) | REQ-01 | Pilot; **dibina 11 Dis 2026** (`JourneyEngine.endOfDayTick`, setiap 10 minit, waktu tutup terakhir + 1 jam) | S |
 
 ## E5 · Giliran dan arahan staf
 
@@ -61,9 +61,9 @@
 |---|---|---|---|
 | E5.1 Penyusunan berwajaran, kelayakan, projeksi Redis (T-07) | REQ-18 | Skeleton | M |
 | E5.2 call-next, recall, skip, no-show, serve-start, serve-complete dengan audit (T-07) | REQ-20, REQ-21 | Skeleton | M |
-| E5.3 Tahan dan lepas virtual queue dengan histerisis | REQ-08 | Pilot | M |
+| E5.3 Tahan dan lepas virtual queue dengan histerisis | REQ-08 | Pilot; **dibina 11 Dis 2026** (API-P05, `rebalanceHold`, sapuan 60 saat); butang kehadiran penjejak masih terbuka (E7.7) | M |
 | E5.4 Anggaran masa menunggu (EWMA) | REQ-07 | Skeleton (ringkas), Pilot (ditala) | S |
-| E5.5 Tanda sebagai segera, panggilan luar urutan dengan sebab (EC-19) | REQ-18 | Pilot | S |
+| E5.5 Tanda sebagai segera, panggilan luar urutan dengan sebab (EC-19) | REQ-18 | Pilot; **tanda segera dibina 11 Dis 2026** (API-S10); panggilan luar urutan masih terbuka | S |
 | E5.6 Aliran buka, jeda, tutup stesen (EC-07) | REQ-28 | Pilot | M |
 
 ## E6 · Kemas kini langsung dan paparan
@@ -88,7 +88,7 @@
 | E7.5 UI self check-in dengan QR kamera dan padanan bertopeng (SCR-10) | REQ-05 | Pilot | M |
 | E7.6 Cari nombor giliran saya dan pulihkan (SCR-07) | REQ-11 | Pilot | S |
 | E7.7 Kehadiran (Saya di sini / tunggu di tempat lain), sedang menuju | REQ-08, REQ-09 | Pilot | S |
-| E7.8 Gesaan pemasangan PWA, UI langganan Web Push | REQ-36 | Pilot | M |
+| E7.8 Gesaan pemasangan PWA, UI langganan Web Push | REQ-36 | Pilot; **sepanduk pasang, bar versi baharu dan bar luar talian dibina 11 Dis 2026** untuk kesemua lima aplikasi (PwaService dikongsi dalam libs/ui; setiap aplikasi kini mempunyai service worker dan manifest); UI Web Push masih terbuka | M |
 | E7.9 Terjemahan Mandarin dan Tamil; audit kebolehcapaian | REQ-14, NFR-14 | Pilot | M |
 | E7.10 Direktori fasiliti (SCR-08) | REQ-12 | Later | S |
 
@@ -104,7 +104,7 @@
 
 | Cerita | REQ | Tag | Saiz |
 |---|---|---|---|
-| E9.1 staff-web sementara: panel klinik dan konsol farmasi (T-11) | REQ-21, REQ-23 | Skeleton | L |
+| E9.1 staff-web sementara: panel klinik dan konsol farmasi (T-11) | REQ-21, REQ-23 | Skeleton; rangka responsif (bar tab bawah, baris kad) dan pintasan papan kekunci ditambah 11 Dis 2026 | L |
 | E9.2 Pustaka Java 8 `qms-client`; skeleton modul QMS di dalam binaan HIS dengan satu view contoh | REQ-35, NFR-17 | Skeleton (sampel), Pilot | M |
 | E9.3 Panel panggilan Vaadin 7 di dalam rekod pesakit HIS (SCR-11) | REQ-21 | Pilot | L |
 | E9.4 Konsol kaunter Vaadin 7 (SCR-12) | REQ-22 | Pilot | L |

@@ -61,6 +61,8 @@ public class QueueEntry {
     /** First seen at this station: the ticket QR scanned at the counter, or implied by serving (REQ-43). */
     @Column(name = "arrived_at")
     private Instant arrivedAt;
+    @Column(name = "on_my_way_at")
+    private Instant onMyWayAt;
     @Column(name = "held_since")
     private Instant heldSince;
     @Column(name = "five_left_sent", nullable = false)
@@ -137,6 +139,9 @@ public class QueueEntry {
     public void release(Instant now) { held = false; heldSince = null; updatedAt = now; }
     public void markFiveLeftSent() { fiveLeftSent = true; }
     public void setPresence(Presence presence, Instant now) { this.presence = presence; updatedAt = now; }
+    public void onMyWay(Instant now) { if (onMyWayAt == null) onMyWayAt = now; updatedAt = now; }
+    /** EC-08 "keep position": the transferred entry carries the original joining time. */
+    public void keepPosition(Instant originalJoinedAt, Instant now) { if (originalJoinedAt != null) joinedAt = originalJoinedAt; updatedAt = now; }
 
     /** Records the arrival once; a later scan keeps the first time. The patient is in person from now on. */
     public boolean arrive(Instant now) {
@@ -170,6 +175,7 @@ public class QueueEntry {
     public PharmacyStage getPharmacyStage() { return pharmacyStage; }
     public boolean isHeld() { return held; }
     public Instant getHeldSince() { return heldSince; }
+    public Instant getOnMyWayAt() { return onMyWayAt; }
     public boolean isFiveLeftSent() { return fiveLeftSent; }
     public Instant getServedStart() { return servedStart; }
     public Instant getArrivedAt() { return arrivedAt; }

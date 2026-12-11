@@ -30,4 +30,8 @@ public final class VisitEvents {
     /** A journey step is live at its station and needs a queue entry (or already has one). */
     public record StepActivated(UUID visitId, UUID stepId, String stationId, String initialPharmacyStage) {
     }
+
+    /** Staff transfer (API-S09, EC-08): the journey ends the current step and activates a STAFF step at the target station. */
+    public record TransferRequested(UUID visitId, UUID fromStepId, String toStationId) {
+    }
 }

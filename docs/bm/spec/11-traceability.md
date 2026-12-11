@@ -11,13 +11,13 @@
 | [REQ-01](00-overview.md) | | 01 §2.3, INV-1; 02 §8 | SCR-02, SCR-04 | API-P02, API-D02, API-S11 | EV-09 | T-04 | Skeleton |
 | [REQ-02](00-overview.md) | | 07 §3; 01 §3.3 | SCR-03, SCR-09 | API-P08, API-P09, API-P10 | — | — | Pilot |
 | [REQ-03](00-overview.md) | | 03 §5; 06 §2 | SCR-01, SCR-02 | API-D01, API-D02, API-D03 | — | T-04, T-09 | Skeleton (QR, MRN); Pilot (MyKad) |
-| [REQ-04](00-overview.md) | | 03 §5, §6 | SCR-12 | API-S11, API-S15, API-S16 | — | — | Pilot |
+| [REQ-04](00-overview.md) | | 03 §5, §6 | SCR-12 | API-S11, API-S15, API-S16 | — | WalkingSkeletonIT 10 | Pilot (API-S11 dibina 11 Dis 2026) |
 | [REQ-05](00-overview.md) | | 03 §5; 08 §4; 02 §1; 13 §12 | SCR-10 | API-A21, API-P01, API-P15, API-P02, API-S14 | — | WalkingSkeletonIT 9, e2e | Pilot (laluan telefon QR poster dibina 10 Dis 2026; kemasukan awal oleh staf kaunter masih terbuka) |
 | [REQ-06](00-overview.md) | | 01 §3.3 | SCR-09 | API-P08 | — | — | Pilot |
 | [REQ-07](00-overview.md) | | 02 §3, §7 | SCR-04 | API-P03, API-P04 | EV-09 | T-09 | Skeleton |
-| [REQ-08](00-overview.md) | | 02 §4, §5; 07 §3 | SCR-04 | API-P05 | EV-09 | T-07 | Skeleton (kedudukan); Pilot (notifikasi) |
-| [REQ-09](00-overview.md) | | 02 §6; 07 §3 | SCR-05, SCR-14, SCR-15 | API-P06 | EV-03, EV-08, EV-10 | T-10 | Skeleton (paparan); Pilot (push) |
-| [REQ-10](00-overview.md) | | 01 §5 | SCR-06 | API-P11 | EV-11 | — | Pilot |
+| [REQ-08](00-overview.md) | | 02 §4, §5; 07 §3 | SCR-04 | API-P05 | EV-09 | T-07, WalkingSkeletonIT 10 | Skeleton (kedudukan); tahanan dan API-P05 dibina 11 Dis 2026; Pilot (notifikasi) |
+| [REQ-09](00-overview.md) | | 02 §6; 07 §3 | SCR-05, SCR-14, SCR-15 | API-P06 | EV-03, EV-08, EV-10 | T-10, WalkingSkeletonIT 10 | Skeleton (paparan); API-P06 dibina 11 Dis 2026; Pilot (push) |
+| [REQ-10](00-overview.md) | | 01 §5 | SCR-06 | API-P11 | EV-11 | WalkingSkeletonIT 10 | Pilot (API-P11 dibina 11 Dis 2026; pendawaian skrin selesai masih terbuka) |
 | [REQ-11](00-overview.md) | | 08 §4 | SCR-07 | API-P12, API-P13 | — | — | Pilot |
 | [REQ-12](00-overview.md) | | 06 §2 | SCR-08 | API-P14 | — | — | Kemudian |
 | [REQ-13](00-overview.md) | | 08 §3; 01 INV-7 | SCR-06 | semua `/public/**` | — | T-08 | Skeleton |
@@ -25,13 +25,13 @@
 | [REQ-15](00-overview.md) | | 03 §3 | SCR-19 | API-A03 | — | T-05 | Skeleton (DEPENDENCY, LAST) |
 | [REQ-16](00-overview.md) | | 03 §3.2; 01 INV-4; 05 §2 | SCR-13 | API-S17 | MSG-06 | T-12 | Skeleton |
 | [REQ-17](00-overview.md) | | 03 §3.3; 05 §2 | — | — | MSG-07, MSG-08 | — | Pilot (OQ-06) |
-| [REQ-18](00-overview.md) | | 02 §3, §8.5; 01 INV-6 | SCR-20, SCR-12 | API-A04, API-S10 | — | T-07 | Skeleton |
+| [REQ-18](00-overview.md) | | 02 §3, §8.5; 01 INV-6 | SCR-20, SCR-12 | API-A04, API-S10 | — | T-07, WalkingSkeletonIT 10 | Skeleton; API-S10 dibina 11 Dis 2026 |
 | [REQ-19](00-overview.md) | | 02 §8; 01 INV-3 | SCR-02 | — | — | T-04 | Skeleton |
 | [REQ-20](00-overview.md) | | 02 §6; 01 §3.2 | SCR-11, SCR-05 | API-S04, API-S05, API-S06 | EV-07 | T-07 | Skeleton |
 | [REQ-21](00-overview.md) | | 06 §3; 04 §5.2 | SCR-11 | API-S01 hingga API-S09 | EV-01 hingga EV-07 | T-11 | Skeleton (staff-web); Pilot (Vaadin 7) |
-| [REQ-22](00-overview.md) | | 06 §3 | SCR-12 | API-S11 hingga API-S16 | — | — | Pilot |
+| [REQ-22](00-overview.md) | | 06 §3 | SCR-12 | API-S11 hingga API-S16 | — | WalkingSkeletonIT 10 | Pilot (S09–S14 dibina 11 Dis 2026; S15, S16 masih terbuka) |
 | [REQ-23](00-overview.md) | | 02 §2; 06 §3 | SCR-13 | API-S17, API-S03 | — | T-11, T-12 | Skeleton (peringkat, call); Pilot (penuh) |
-| [REQ-24](00-overview.md) | | 08 §2, §6 | — | API-S19, API-A15 | — | T-08 | Pilot (dev login dalam skeleton) |
+| [REQ-24](00-overview.md) | | 08 §2, §6 | — | API-S19, API-A15 | — | T-08, WalkingSkeletonIT 10 | Pilot (dev login dalam skeleton; API-A15 dibina 11 Dis 2026) |
 | [REQ-25](00-overview.md) | | 06 §4; 07 §2 | SCR-14 | API-D04, API-D05, API-D08 | EV-03, EV-08 | T-10 | Skeleton (visual); Pilot (audio) |
 | [REQ-26](00-overview.md) | | 06 §4 | SCR-15 | API-D06, API-D07 | EV-03 hingga EV-06 | T-10 | Skeleton |
 | [REQ-27](00-overview.md) | | 09 §3, NFR-08, NFR-09 | SCR-01, SCR-14 | API-D05, API-D09 | — | — | Pilot |

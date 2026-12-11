@@ -36,13 +36,13 @@
 | API-P02 | `POST /public/check-in` | Daftar masuk dengan token temujanji atau payload QR kiosk (REQ-03, REQ-05) | `{token \| qr_payload, presence, language}` → `201 {visit_id, ticket, tracker_token, journey[]}`; 409 sudah daftar masuk (memulangkan token tracker sedia ada); 425 sebelum tetingkap `{opens_at}` (EC-14) | ★ |
 | API-P03 | `GET /public/visits/{token}` | Snapshot tracker (REQ-07) | → `{ticket, status, current{station, position, ahead, estimate_min, now_calling}, journey[{station, status, times}], presence, notifications{push_subscribed}}` | ★ |
 | API-P04 | `GET /public/visits/{token}/stream` | Kemas kini langsung tracker | SSE: EV-09, EV-10, EV-11, EV-13 | ★ |
-| API-P05 | `POST /public/visits/{token}/presence` | *Saya di sini* / *Tunggu di tempat lain* (REQ-08) | `{presence: PHYSICAL \| VIRTUAL}` → 200 | Pilot |
-| API-P06 | `POST /public/visits/{token}/on-my-way` | Akui panggilan (REQ-09) | → 200; dipaparkan kepada staf sebagai petunjuk | Pilot |
+| API-P05 | `POST /public/visits/{token}/presence` | *Saya di sini* / *Tunggu di tempat lain* (REQ-08); tahanan virtual queue stesen dinilai semula ([02 §4](02-queue-algorithm.md)) | `{presence: PHYSICAL \| VIRTUAL}` → 200 `{visit_id, presence}` | ★ |
+| API-P06 | `POST /public/visits/{token}/on-my-way` | Akui panggilan (REQ-09) | → 200; `on_my_way_at` pada baris staf | ★ |
 | API-P07 | `POST /public/visits/{token}/push-subscription` | Daftar Web Push (REQ-36) | `{endpoint, keys{p256dh, auth}}` → 201 | Pilot |
 | API-P08 | `GET /public/appointments/{token}` | *Temujanji saya* (REQ-06) | → `[{date, items[{time, station, status}], confirmation, check_in_opens_at}]` | Pilot |
 | API-P09 | `POST /public/appointments/{token}/confirm` | *Saya akan hadir* (REQ-02) | → 200 | Pilot |
 | API-P10 | `POST /public/appointments/{token}/reschedule-request` | *Mohon tarikh baharu* (REQ-02) | `{reason?}` → 202; staf HIS bertindak dalam HIS | Pilot |
-| API-P11 | `POST /public/visits/{token}/feedback` | Penilaian selepas lawatan (REQ-10) | `{score 1–5}` → 201; satu bagi setiap lawatan | Pilot |
+| API-P11 | `POST /public/visits/{token}/feedback` | Penilaian selepas lawatan (REQ-10) | `{score 1–5, comment?}` → 201; 409 `FEEDBACK_EXISTS` (satu bagi setiap lawatan) | ★ |
 | API-P12 | `GET /public/tickets?facility&station&number` | *Cari nombor giliran saya* (REQ-11): posisi giliran sahaja | → `{ticket, station, status, ahead, estimate_min}`; tidak sekali-kali token atau nama | Pilot |
 | API-P13 | `GET /public/payments/{intentId}`, `GET …/return` | Status bayaran untuk telefon (tiada data pesakit); pengembalian mendarat di penjejak sebaik nombor wujud | → `{intent_id, state, amount, exempt, receipt_no}`; return → 302 | ★ |
 | API-P16 | `POST /public/tickets/recover` | Pulihkan pautan tracker yang hilang | `{facility, station, number, ic_last4 \| mrn}` → `{tracker_token}`; 5 cubaan per jam per IP ([08](08-security-pdpa.md)) | Pilot |
@@ -91,8 +91,8 @@ Payload paparan mematuhi INV-9: nombor giliran, stesen, titik servis, kod bahasa
 | API-S06 | `POST /staff/entries/{entryId}/no-show` | Tanda no-show | → `{entry}` | ★ |
 | API-S07 | `POST /staff/entries/{entryId}/serve-start` | Mula melayan | → `{entry}` | ★ |
 | API-S08 | `POST /staff/entries/{entryId}/serve-complete` | Selesai; perjalanan dimajukan ([03 §4](03-journey-rules.md)) | → `{entry, next_step?}` | ★ |
-| API-S09 | `POST /staff/entries/{entryId}/transfer` | Pindah ke stesen lain | `{target_station_id, keep_position: bool}` → `{new_entry}` | Pilot |
-| API-S10 | `POST /staff/visits/{visitId}/mark-urgent` | Arahan doktor: susunan U (REQ-18) | `{reason}` → 200; peranan CLINIC | Pilot |
+| API-S09 | `POST /staff/entries/{entryId}/transfer` | Pindah ke stesen lain (EC-08): entri menjadi TRANSFERRED, langkahnya SKIPPED, langkah STAFF di sasaran terus ACTIVE | `{target_station_id, keep_position: bool}` → `{new_entry}`; 409 `STATION_CLOSED` / `STATE_CONFLICT` | ★ |
+| API-S10 | `POST /staff/visits/{visitId}/mark-urgent` | Arahan doktor: susunan U (REQ-18, EC-19) | `{reason}` → 200 `{visit_id, urgent}`; peranan CLINIC (403 jika tidak); diaudit | ★ |
 | API-S21 | `POST /staff/visits/{visitId}/category` | Tukar kategori keutamaan lawatan, cth. kepada STANDARD apabila tiada kad ditunjukkan (EC-23); nombor dan siri kekal, entri WAITING menerima pemberat baharu | `{category, reason}` → `{visit_id, ticket, series, category}`; operator stesen entri aktif atau ADMIN | ★ (dibina 9 Dis) |
 | API-S22 | `POST /staff/stations/{stationId}/arrivals` | Merekod ketibaan daripada QR tiket yang diimbas di kaunter, atau nombor tiket yang ditaip (REQ-43, [02 §10](02-queue-algorithm.md)); idempoten | `{qr_payload}` → `200 {entry, first_arrival, arrived_at, position{ahead, estimate_min}}`; 404 tidak dikenali; 409 `NOT_AT_STATION` / `NOT_CHECKED_IN` / `VISIT_COMPLETED`; 410 tamat tempoh | ★ |
 | API-S17 | `POST /staff/pharmacy/entries/{entryId}/stage` | Saringan → Penyediaan → Sedia (REQ-23) | `{stage}` → `{entry}`; READY menjadikan entri layak | ★ |
@@ -103,10 +103,10 @@ Kaunter farmasi memanggil API-S03 pada titik servis masing-masing; hanya entri R
 
 | Id | Kaedah & laluan | Tujuan | Permintaan → respons | Skeleton |
 |---|---|---|---|---|
-| API-S11 | `POST /staff/visits` | Daftar masuk di kaunter atau walk-in (REQ-04, REQ-22) | `{mrn \| ic, priority_category?, first_station_id?, walk_in: bool, allow_early: bool, companion_phone?}` → `201 {visit, ticket, print_payload}`; 409 sudah wujud | Pilot |
-| API-S12 | `GET /staff/visits?q=&station=&status=&category=` | Grid pesakit dalam hospital | → halaman `{visit_id, ticket, patient, current_station, next_station, waiting_min, status, flags}` | Pilot |
-| API-S13 | `POST /staff/visits/{visitId}/steps` | Tambah stesen ke perjalanan | `{station_id, position: NEXT \| LAST}` → `{journey}` | Pilot |
-| API-S14 | `POST /staff/visits/{visitId}/allow-early` | Aktifkan sebelum tetingkap (REQ-05) | → `{journey}` | Pilot |
+| API-S11 | `POST /staff/visits` | Daftar masuk di kaunter, kemasukan awal atau walk-in (REQ-04, REQ-22); lokasi kaunter menentukan siri | `{mrn \| ic, priority_category?, first_station_id?, walk_in: bool, allow_early: bool, presence?, language?, series_override?}` → `201` CheckInResponse dengan `print_payload`; 409 `ALREADY_CHECKED_IN`; peranan COUNTER atau CLINIC. `companion_phone` berpindah ke API-S15 | ★ |
+| API-S12 | `GET /staff/visits?q=&station=&status=&category=&language=` | Grid pesakit dalam hospital (SCR-12) | → sehingga 200 baris `{visit_id, ticket, series, status, priority_category, urgent, patient, current_station, entry_status, waiting_min, presence, opened_at, journey[]}`, terbaharu dahulu; `q` memadankan tiket, MRN atau nama | ★ |
+| API-S13 | `POST /staff/visits/{visitId}/steps` | Tambah langkah STAFF ke perjalanan (EC-03, EC-08): NEXT diaktifkan sebaik stesen semasa selesai, LAST menunggu semuanya | `{station_id, position: NEXT \| LAST}` → `{visit_id, journey[]}`; 409 `STEP_EXISTS` / `STATION_CLOSED` | ★ |
+| API-S14 | `POST /staff/visits/{visitId}/allow-early` | Aktifkan sebelum tetingkap (REQ-05, EC-14): lawatan PLANNED didaftar masuk oleh kaunter; yang sudah daftar masuk dilepaskan langkah seterusnya | → `{visit_id, journey[]}` | ★ |
 | API-S15 | `POST /staff/visits/{visitId}/send-link` | Hantar atau hantar semula SMS tracker | `{phone?}` → 202 | Pilot |
 | API-S16 | `POST /staff/entries/{entryId}/print` | Payload cetakan nombor giliran | → `{ticket, journey[], qr_url, issued_at}` | Pilot |
 
@@ -128,7 +128,7 @@ Kaunter farmasi memanggil API-S03 pada titik servis masing-masing; hanya entri R
 | API-A12 | `GET /admin/kpi/heatmap?week=` | Daftar masuk per jam per hari dalam minggu | Pilot |
 | API-A13 | `GET /admin/reports/{type}?from=&to=&department=&format=pdf \| xlsx` | Tujuh jenis laporan (REQ-32) | Pilot |
 | API-A14 | `GET/POST/PUT/DELETE /admin/reports/schedules[/{id}]` | E-mel berjadual | Pilot |
-| API-A15 | `GET /admin/audit?actor=&action=&from=&to=` | Jejak audit (REQ-24) | Pilot |
+| API-A15 | `GET /admin/audit?actor=&action=&from=&to=&limit=` | Jejak audit (REQ-24), terbaharu dahulu; `action` ialah awalan (cth. `queue.`), tetingkap lalai 7 hari, sehingga 500 baris; ADMIN atau MANAGEMENT | ★ |
 | API-A16 | `GET /admin/config` (semua di bawah dalam satu bacaan), `GET /admin/issuing-locations`, `PUT /admin/issuing-locations/{code}`, `PUT /admin/facility` (lokasi lalai, skop tiket) | Lokasi pengeluaran (REQ-38) | ★ (dibina 8 Dis) |
 | API-A17 | `GET /admin/ticket-series`, `PUT /admin/ticket-series/{code}` | Siri tiket: nama, teks kaunter, digit, FIFO atau berpemberat (REQ-38) | ★ (dibina 8 Dis) |
 | API-A18 | `GET/POST /admin/ticket-series-rules`, `PUT/DELETE /admin/ticket-series-rules/{id}` | Peraturan siri: CATEGORY, DEPARTMENT, REDIRECT, DEFAULT ([02 §8.2](02-queue-algorithm.md)) | ★ (dibina 8 Dis) |

@@ -88,6 +88,7 @@ public class Station {
     public String getLocationCode() { return locationCode; }
     public boolean isArrivalRequired() { return arrivalRequired; }
     public void setArrivalRequired(boolean arrivalRequired) { this.arrivalRequired = arrivalRequired; }
+    public void setWaitingCapacity(int waitingCapacity) { this.waitingCapacity = Math.max(0, waitingCapacity); }
 
     /** Keys a series rule can match this station by: id, HIS code, department and names (docs/spec/02 §8.2). */
     public java.util.Set<String> matchKeys() {

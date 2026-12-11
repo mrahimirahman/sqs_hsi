@@ -193,6 +193,36 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '425': { $ref: '#/components/responses/BeforeWindow' }
         default: { $ref: '#/components/responses/Problem' }
+  /public/visits/{token}/presence:
+    post:
+      x-api-id: API-P05
+      tags: [public]
+      summary: "I'm here / wait elsewhere (REQ-08): the station's virtual-queue hold is re-evaluated"
+      parameters: [ { $ref: '#/components/parameters/Token' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [presence], properties: { presence: { type: string, enum: [PHYSICAL, VIRTUAL] } } } } } }
+      responses:
+        '200': { description: Presence recorded, content: { application/json: { schema: { type: object, properties: { visit_id: { type: string, format: uuid }, presence: { type: string } } } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /public/visits/{token}/on-my-way:
+    post:
+      x-api-id: API-P06
+      tags: [public]
+      summary: Acknowledge a call (REQ-09); shown to staff as a hint on the row
+      parameters: [ { $ref: '#/components/parameters/Token' } ]
+      responses:
+        '200': { description: Acknowledged, content: { application/json: { schema: { type: object, properties: { visit_id: { type: string, format: uuid }, acknowledged: { type: boolean } } } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /public/visits/{token}/feedback:
+    post:
+      x-api-id: API-P11
+      tags: [public]
+      summary: Rating after the visit (REQ-10); one per visit
+      parameters: [ { $ref: '#/components/parameters/Token' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [score], properties: { score: { type: integer, minimum: 1, maximum: 5 }, comment: { type: string, maxLength: 280 } } } } } }
+      responses:
+        '201': { description: Recorded, content: { application/json: { schema: { type: object, properties: { visit_id: { type: string, format: uuid }, score: { type: integer } } } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
   /public/payments/{intentId}:
     get:
       x-api-id: API-P13
@@ -359,6 +389,85 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         default: { $ref: '#/components/responses/Problem' }
 
+  /staff/entries/{entryId}/transfer:
+    post:
+      x-api-id: API-S09
+      tags: [staff]
+      summary: Transfer the entry to another station (EC-08); keep_position carries the joining time
+      parameters: [ { $ref: '#/components/parameters/EntryId' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [target_station_id], properties: { target_station_id: { type: string }, keep_position: { type: boolean } } } } } }
+      responses:
+        '200': { description: The new entry at the target station, content: { application/json: { schema: { type: object, properties: { new_entry: { $ref: '#/components/schemas/QueueEntryView' } } } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /staff/visits/{visitId}/mark-urgent:
+    post:
+      x-api-id: API-S10
+      tags: [staff]
+      summary: "Doctor's order (REQ-18, EC-19): the visit's entries go to the front of their queues; role CLINIC"
+      parameters: [ { name: visitId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { reason: { type: string } } } } } }
+      responses:
+        '200': { description: Marked, content: { application/json: { schema: { type: object, properties: { visit_id: { type: string, format: uuid }, urgent: { type: boolean } } } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /staff/visits:
+    post:
+      x-api-id: API-S11
+      tags: [staff]
+      summary: Counter check-in, early entry or walk-in (REQ-04, REQ-22); the counter's location decides the series
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { mrn: { type: string }, ic: { type: string }, priority_category: { type: string }, first_station_id: { type: string }, walk_in: { type: boolean }, allow_early: { type: boolean }, language: { type: string }, presence: { type: string, enum: [PHYSICAL, VIRTUAL] }, series_override: { type: string } } } } } }
+      responses:
+        '201': { description: Visit created, content: { application/json: { schema: { $ref: '#/components/schemas/CheckInResponse' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+    get:
+      x-api-id: API-S12
+      tags: [staff]
+      summary: Patients in the hospital today (SCR-12 grid), filtered by text, current station, visit status and category
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: station, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: language, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Rows, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StaffVisitRow' } } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /staff/visits/{visitId}/steps:
+    post:
+      x-api-id: API-S13
+      tags: [staff]
+      summary: Add a station to the journey (EC-03, EC-08), right after the current one or at the end
+      parameters: [ { name: visitId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [station_id], properties: { station_id: { type: string }, position: { type: string, enum: [NEXT, LAST] } } } } } }
+      responses:
+        '200': { description: Journey, content: { application/json: { schema: { type: object, properties: { visit_id: { type: string, format: uuid }, journey: { type: array, items: { $ref: '#/components/schemas/JourneyStepView' } } } } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /staff/visits/{visitId}/allow-early:
+    post:
+      x-api-id: API-S14
+      tags: [staff]
+      summary: Activate before the window (REQ-05, EC-14); a planned visit is checked in by the counter
+      parameters: [ { name: visitId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Journey, content: { application/json: { schema: { type: object, properties: { visit_id: { type: string, format: uuid }, journey: { type: array, items: { $ref: '#/components/schemas/JourneyStepView' } } } } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/audit:
+    get:
+      x-api-id: API-A15
+      tags: [admin]
+      summary: Audit trail (REQ-24), newest first; ADMIN or MANAGEMENT
+      parameters:
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string }, description: Prefix, e.g. queue. }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 500 } }
+      responses:
+        '200': { description: Rows, content: { application/json: { schema: { type: array, items: { type: object } } } } }
+        default: { $ref: '#/components/responses/Problem' }
   /staff/entries/{entryId}/recall:
     post: { x-api-id: API-S04, tags: [staff], summary: Recall, parameters: [ { $ref: '#/components/parameters/EntryId' }, { $ref: '#/components/parameters/IdempotencyKey' } ], responses: { '200': { description: Entry, content: { application/json: { schema: { $ref: '#/components/schemas/EntryResponse' } } } }, '409': { $ref: '#/components/responses/Problem' } } }
   /staff/entries/{entryId}/skip:
@@ -736,6 +845,22 @@ components:
         redirect: { $ref: '#/components/schemas/RedirectRef' }
         declarable_categories: { type: array, items: { $ref: '#/components/schemas/CategoryRef' } }
         location: { type: object, properties: { code: { type: string }, name_ms: { type: string }, name_en: { type: string }, self_payment: { type: boolean } } }
+    StaffVisitRow:
+      type: object
+      properties:
+        visit_id: { type: string, format: uuid }
+        ticket: { type: string }
+        series: { type: string }
+        status: { type: string }
+        priority_category: { type: string }
+        urgent: { type: boolean }
+        patient: { $ref: '#/components/schemas/PatientRef' }
+        current_station: { type: object, properties: { id: { type: string }, name: { type: string } } }
+        entry_status: { type: string }
+        waiting_min: { type: integer }
+        presence: { type: string }
+        opened_at: { type: string, format: date-time }
+        journey: { type: array, items: { $ref: '#/components/schemas/JourneyStepView' } }
     PaymentView:
       type: object
       required: [intent_id, state, amount, currency, exempt]
@@ -946,6 +1071,8 @@ components:
         called_at: { type: string, format: date-time }
         visit_id: { type: string, format: uuid }
         arrived_at: { type: string, format: date-time, description: First seen at this station (counter scan or implied by serving), REQ-43 }
+        on_my_way_at: { type: string, format: date-time, description: Patient acknowledged the call (API-P06) }
+        held: { type: boolean, description: Virtual patient held while the waiting area is full (spec/02 §4) }
     ServicePointRef:
       type: object
       properties:

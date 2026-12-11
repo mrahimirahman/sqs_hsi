@@ -22,13 +22,16 @@ import my.gov.moh.hqs.core.visit.Visit;
 import my.gov.moh.hqs.core.visit.VisitEvents;
 import my.gov.moh.hqs.core.visit.VisitRepositories;
 import my.gov.moh.hqs.core.visit.VisitService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -54,10 +57,11 @@ public class QueueService {
     private final HqsProperties props;
     private final Clock clock;
     private final TokenService tokens;
+    private final ApplicationEventPublisher events;
 
     public QueueService(QueueRepositories.Entries entries, QueueRepositories.CallEvents callEvents, QueueQueries queries, TicketAllocator tickets,
                         VisitService visitService, VisitRepositories.JourneySteps steps, StationService stations, NumberingService numbering, OutboxPublisher outbox,
-                        AuditService audit, HqsProperties props, Clock clock, TokenService tokens) {
+                        AuditService audit, HqsProperties props, Clock clock, TokenService tokens, ApplicationEventPublisher events) {
         this.entries = entries;
         this.callEvents = callEvents;
         this.queries = queries;
@@ -71,6 +75,7 @@ public class QueueService {
         this.props = props;
         this.clock = clock;
         this.tokens = tokens;
+        this.events = events;
     }
 
     // ---- entry creation (journey → queue) ------------------------------------------------------------------
@@ -118,6 +123,7 @@ public class QueueService {
         entries.save(entry);
         publishQueueUpdated(e.stationId(), v.getId());
         publishPosition(v.getId());
+        rebalanceHold(station);
     }
 
     /** A visit without a series yet (e.g. checked in by the HIS): the default location's rules for this station's department. */
@@ -195,6 +201,7 @@ public class QueueService {
         announce(next, sp, station, EventTypes.ENTRY_CALLED);
         publishQueueUpdated(station.getId(), next.getVisitId());
         evaluateFiveLeft(station, ordered.subList(1, ordered.size()));
+        rebalanceHold(station);
         return Optional.of(next);
     }
 
@@ -428,6 +435,7 @@ public class QueueService {
                 sp.release();
             }
         }
+        rebalanceHold(stations.station(e.getStationId())); // a seat may have freed up for a held virtual patient
     }
 
     private Map<String, Object> basePayload(QueueEntry e) {
@@ -519,5 +527,155 @@ public class QueueService {
     /** Steps the journey engine marks DONE should keep the live entry consistent; nothing to do in the skeleton. */
     public boolean hasLiveEntry(JourneyStep step) {
         return entries.findByStepId(step.getId()).map(QueueEntry::isLive).orElse(false);
+    }
+
+    // ---- staff operations (API-S09, API-S10) and patient presence (API-P05, API-P06) --------------------------
+
+    /**
+     * API-S09, EC-08: the entry leaves this station as TRANSFERRED; the journey module ends its step and activates a
+     * STAFF step at the target, whose entry the listener above creates in this transaction. With "keep position" the
+     * new entry carries the original joining time; otherwise it joins at the end.
+     */
+    @Transactional
+    public QueueEntry transfer(UUID entryId, String targetStationId, boolean keepPosition, Actor actor) {
+        Instant now = Instant.now(clock);
+        QueueEntry e = load(entryId);
+        if (e.getStatus() == QueueEntry.Status.SERVING || !e.isLive()) {
+            throw ApiException.conflict("STATE_CONFLICT", "Only waiting, called, skipped or no-show entries can be transferred");
+        }
+        requireOperator(actor, e.getStationId());
+        Station target = stations.station(targetStationId);
+        if (target.getId().equals(e.getStationId())) {
+            throw ApiException.validation("The entry is already at " + targetStationId);
+        }
+        if (!target.isOpen()) {
+            throw ApiException.conflict("STATION_CLOSED", "Station " + targetStationId + " is closed");
+        }
+        releaseServicePoint(e);
+        events.publishEvent(new VisitEvents.TransferRequested(e.getVisitId(), e.getStepId(), target.getId()));
+        QueueEntry created = entries.liveAtStation(target.getId()).stream()
+                .filter(x -> x.getVisitId().equals(e.getVisitId()) && x.getStatus() == QueueEntry.Status.WAITING)
+                .reduce((first, second) -> second)
+                .orElseThrow(() -> new IllegalStateException("transfer created no entry at " + targetStationId));
+        if (keepPosition) {
+            created.keepPosition(e.getJoinedAt(), now);
+        }
+        e.transferTo(created.getId(), now);
+        callEvents.save(new CallEvent(e, CallEvent.Type.TRANSFER, actor.effectiveUser(), actor.actingLocation(), now, target.getId()));
+        audit.record(actor, "queue.transfer", "entry", e.getId().toString(), Map.of("station", e.getStationId()),
+                Map.of("station", target.getId(), "new_entry", created.getId().toString(), "keep_position", keepPosition, "ticket", e.getTicketNo()));
+        publishQueueUpdated(e.getStationId(), null);
+        publishQueueUpdated(target.getId(), e.getVisitId());
+        rebalanceHold(target);
+        return created;
+    }
+
+    /** API-S10 (REQ-18, EC-19): CLINIC marks the visit urgent; its live entries move to the front of their queues (U ordering). */
+    @Transactional
+    public Visit markUrgent(UUID visitId, String reason, Actor actor) {
+        if (!actor.hasRole("CLINIC")) {
+            throw ApiException.forbidden("CLINIC role required to mark a patient urgent");
+        }
+        Visit v = visitService.markUrgent(visitId, reason, actor);
+        for (QueueEntry e : entries.liveForVisit(visitId)) {
+            publishQueueUpdated(e.getStationId(), visitId);
+        }
+        return v;
+    }
+
+    /** API-P05 (REQ-08): the patient says "I'm here" or "I'll wait elsewhere"; the station's hold is re-evaluated. */
+    @Transactional
+    public void setPresence(UUID visitId, QueueEntry.Presence presence, Actor actor) {
+        Instant now = Instant.now(clock);
+        visitService.setPresence(visitId, Visit.Presence.valueOf(presence.name()));
+        for (QueueEntry e : entries.liveForVisit(visitId)) {
+            if (e.getStatus() == QueueEntry.Status.WAITING) {
+                e.setPresence(presence, now);
+                if (presence == QueueEntry.Presence.PHYSICAL && e.isHeld()) {
+                    e.release(now);
+                }
+                rebalanceHold(stations.station(e.getStationId()));
+                publishQueueUpdated(e.getStationId(), visitId);
+            }
+        }
+        audit.record(actor, "visit.presence", "visit", visitId.toString(), null, Map.of("presence", presence.name()));
+    }
+
+    /** API-P06 (REQ-09): the patient acknowledged the call; the counter sees the hint on the row. */
+    @Transactional
+    public void onMyWay(UUID visitId, Actor actor) {
+        Instant now = Instant.now(clock);
+        for (QueueEntry e : entries.liveForVisit(visitId)) {
+            if (e.getStatus() == QueueEntry.Status.CALLED || e.getStatus() == QueueEntry.Status.SERVING) {
+                e.onMyWay(now);
+                publishQueueUpdated(e.getStationId(), null);
+            }
+        }
+    }
+
+    /**
+     * Virtual-queue hold with hysteresis (docs/spec/02 §4): occupancy = physical patients waiting or called over the
+     * station's waiting capacity. At or above HOLD_ON the virtual entries are held (ineligible, their FIVE_LEFT deferred);
+     * below HOLD_OFF, or after MAX_HOLD_MIN, they are released. A station without a capacity never holds.
+     */
+    @Transactional
+    public void rebalanceHold(Station station) {
+        if (station.getWaitingCapacity() <= 0) {
+            return;
+        }
+        Instant now = Instant.now(clock);
+        List<QueueEntry> live = entries.liveAtStation(station.getId());
+        long physical = live.stream().filter(e -> (e.getStatus() == QueueEntry.Status.WAITING || e.getStatus() == QueueEntry.Status.CALLED)
+                && e.getPresence() == QueueEntry.Presence.PHYSICAL).count();
+        double occupancy = physical / (double) station.getWaitingCapacity();
+        boolean changed = false;
+        for (QueueEntry e : live) {
+            if (e.getStatus() != QueueEntry.Status.WAITING || e.getPresence() != QueueEntry.Presence.VIRTUAL) {
+                continue;
+            }
+            boolean overdue = e.isHeld() && e.getHeldSince() != null
+                    && Duration.between(e.getHeldSince(), now).toMinutes() >= props.getQueue().getMaxHoldMin();
+            if (!e.isHeld() && occupancy >= props.getQueue().getHoldOn()) {
+                e.hold(now);
+                callEvents.save(new CallEvent(e, CallEvent.Type.HOLD, "system", null, now, "occupancy " + occupancy));
+                changed = true;
+            } else if (e.isHeld() && (occupancy < props.getQueue().getHoldOff() || overdue)) {
+                e.release(now);
+                callEvents.save(new CallEvent(e, CallEvent.Type.RELEASE, "system", null, now, overdue ? "max hold" : "occupancy " + occupancy));
+                changed = true;
+            }
+        }
+        if (changed) {
+            publishQueueUpdated(station.getId(), null);
+            live.stream().filter(e -> e.getPresence() == QueueEntry.Presence.VIRTUAL).map(QueueEntry::getVisitId).distinct().forEach(this::publishPosition);
+        }
+    }
+
+    /** Held virtual patients are released after MAX_HOLD_MIN even when nothing else changes at the station. */
+    @Scheduled(fixedDelayString = "PT60S", initialDelayString = "PT60S")
+    @Transactional
+    public void holdSweep() {
+        for (Station s : stations.stations()) {
+            if (s.getWaitingCapacity() > 0) {
+                rebalanceHold(s);
+            }
+        }
+    }
+
+    /** EC-10: the end-of-day sweep cancels what is still live for a visit; the journey module closes the visit. */
+    @Transactional
+    public int cancelLive(UUID visitId, Actor actor) {
+        Instant now = Instant.now(clock);
+        int n = 0;
+        for (QueueEntry e : entries.liveForVisit(visitId)) {
+            releaseServicePoint(e);
+            e.cancel(now);
+            publishQueueUpdated(e.getStationId(), null);
+            n++;
+        }
+        if (n > 0) {
+            audit.record(actor, "queue.cancel_live", "visit", visitId.toString(), null, Map.of("entries", n, "reason", "END_OF_DAY"));
+        }
+        return n;
     }
 }

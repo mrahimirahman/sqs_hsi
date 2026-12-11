@@ -223,7 +223,7 @@ public class QueueQueries {
         int waitingMin = (int) Duration.between(e.getJoinedAt(), now).toMinutes();
         return new QueueViews.EntryView(e.getId(), e.getTicketNo(), e.getSeriesCode(), e.getStatus().name(), eligible, reason, category, urgent || e.isUrgentCategory(),
                 e.getCallCount(), waitingMin, e.getJoinedAt(), apptAt, e.getPharmacyStage() == null ? null : e.getPharmacyStage().name(),
-                e.getPresence().name(), patient, sp, journey, e.getLastCalledAt(), e.getVisitId(), e.getArrivedAt());
+                e.getPresence().name(), patient, sp, journey, e.getLastCalledAt(), e.getVisitId(), e.getArrivedAt(), e.getOnMyWayAt(), e.isHeld());
     }
 
     public List<QueueViews.StepView> journeyView(UUID visitId, String language) {

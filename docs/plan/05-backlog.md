@@ -35,8 +35,8 @@
 | E3.2 Kiosk check-in by MRN or QR (API-D01, API-D02) | REQ-03 | Skeleton | M |
 | E3.3 Ticket allocation (TicketSequence, FACILITY scope) | REQ-19 | Skeleton | S |
 | E3.4 Patient tokens: issue, scope, expiry, revoke (T-08) | REQ-13 | Skeleton | S |
-| E3.5 Counter check-in and walk-in (API-S11) | REQ-04 | Pilot | M |
-| E3.6 Check-in window, early entry (API-S14), EC-14 | REQ-05 | Pilot | S |
+| E3.5 Counter check-in and walk-in (API-S11) | REQ-04 | Pilot; **built 11 Dec 2026** (API-S11, S12; staff-web screen SCR-12 open) | M |
+| E3.6 Check-in window, early entry (API-S14), EC-14 | REQ-05 | Pilot; **built 11 Dec 2026** (API-S14) | S |
 | E3.7 Self check-in lookup with controls (API-P01, API-P02) | REQ-05 | Pilot | M |
 | E3.8 MyKad reader agent integration on the kiosk | REQ-03 | Pilot | L |
 | E3.9 Send link SMS from kiosk and counter (API-D03, API-S15) | REQ-03, REQ-04 | Pilot | S |
@@ -54,9 +54,9 @@
 |---|---|---|---|
 | E4.1 Rule model, DEPENDENCY and LAST, step advancement (T-05) | REQ-15, REQ-16 | Skeleton | M |
 | E4.2 CONDITIONAL (billing) and LOAD_BALANCE | REQ-15, REQ-17 | Pilot | M |
-| E4.3 Staff add station, transfer, dependency override (EC-03, EC-08) | REQ-21, REQ-22 | Pilot | M |
+| E4.3 Staff add station, transfer, dependency override (EC-03, EC-08) | REQ-21, REQ-22 | Pilot; **add station and transfer built 11 Dec 2026** (API-S13, API-S09); dependency override open | M |
 | E4.4 Appointment cancel and reschedule handling in journeys | REQ-15 | Pilot | S |
-| E4.5 End-of-day sweep (EC-10) | REQ-01 | Pilot | S |
+| E4.5 End-of-day sweep (EC-10) | REQ-01 | Pilot; **built 11 Dec 2026** (`JourneyEngine.endOfDayTick`, every 10 min, latest closing time + 1 h) | S |
 
 ## E5 · Queue and staff commands
 
@@ -64,9 +64,9 @@
 |---|---|---|---|
 | E5.1 Weighted ordering, eligibility, Redis projection (T-07) | REQ-18 | Skeleton | M |
 | E5.2 call-next, recall, skip, no-show, serve-start, serve-complete with audit (T-07) | REQ-20, REQ-21 | Skeleton | M |
-| E5.3 Virtual queue hold and release with hysteresis | REQ-08 | Pilot | M |
+| E5.3 Virtual queue hold and release with hysteresis | REQ-08 | Pilot; **built 11 Dec 2026** (API-P05, `rebalanceHold`, 60 s sweep); tracker presence button open (E7.7) | M |
 | E5.4 Wait estimates (EWMA) | REQ-07 | Skeleton (simple), Pilot (tuned) | S |
-| E5.5 Mark urgent, out-of-order call with reason (EC-19) | REQ-18 | Pilot | S |
+| E5.5 Mark urgent, out-of-order call with reason (EC-19) | REQ-18 | Pilot; **mark urgent built 11 Dec 2026** (API-S10); out-of-order call open | S |
 | E5.6 Station open, pause, close flows (EC-07) | REQ-28 | Pilot | M |
 
 ## E6 · Live updates and displays
@@ -91,7 +91,7 @@
 | E7.5 Self check-in UI with camera QR and masked match (SCR-10) | REQ-05 | Pilot | M |
 | E7.6 Find my ticket and recover (SCR-07) | REQ-11 | Pilot | S |
 | E7.7 Presence (I'm here / wait elsewhere), on-my-way | REQ-08, REQ-09 | Pilot | S |
-| E7.8 PWA install prompt, Web Push subscription UI | REQ-36 | Pilot | M |
+| E7.8 PWA install prompt, Web Push subscription UI | REQ-36 | Pilot; **install banner, update bar and offline bar built 11 Dec 2026** for all five apps (shared PwaService in libs/ui; every app now has a service worker and manifest); Web Push UI open | M |
 | E7.9 Mandarin and Tamil translations; accessibility audit | REQ-14, NFR-14 | Pilot | M |
 | E7.10 Facility directory (SCR-08) | REQ-12 | Later | S |
 
@@ -107,7 +107,7 @@
 
 | Story | REQ | Tag | Size |
 |---|---|---|---|
-| E9.1 Temporary staff-web: clinic panel and pharmacy console (T-11) | REQ-21, REQ-23 | Skeleton | L |
+| E9.1 Temporary staff-web: clinic panel and pharmacy console (T-11) | REQ-21, REQ-23 | Skeleton; responsive shell (bottom tab bar, card rows) and keyboard shortcuts added 11 Dec 2026 | L |
 | E9.2 `qms-client` Java 8 library; QMS module skeleton inside the HIS build with a sample view | REQ-35, NFR-17 | Skeleton (sample), Pilot | M |
 | E9.3 Vaadin 7 call panel inside the HIS patient record (SCR-11) | REQ-21 | Pilot | L |
 | E9.4 Vaadin 7 counter console (SCR-12) | REQ-22 | Pilot | L |

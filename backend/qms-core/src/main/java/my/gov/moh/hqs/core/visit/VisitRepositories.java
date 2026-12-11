@@ -39,11 +39,16 @@ public final class VisitRepositories {
         List<Visit> findActiveOn(@Param("facility") String facility, @Param("date") LocalDate date);
 
         long countByFacilityCodeAndServiceDateAndStatusIn(String facility, LocalDate date, List<Visit.Status> statuses);
+
+        List<Visit> findByFacilityCodeAndServiceDateAndStatus(String facility, LocalDate date, Visit.Status status);
     }
 
     public interface JourneySteps extends JpaRepository<JourneyStep, UUID> {
         List<JourneyStep> findByVisitIdOrderBySeqAsc(UUID visitId);
         Optional<JourneyStep> findByVisitIdAndStationId(UUID visitId, String stationId);
+    }
+
+    public interface Feedbacks extends JpaRepository<Feedback, UUID> {
     }
 
     public interface PatientTokens extends JpaRepository<PatientToken, String> {
