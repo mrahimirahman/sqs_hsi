@@ -1,51 +1,88 @@
-// Design tokens of the HQS queue screens (approved prototypes). Consumed as CSS custom properties
-// so apps and components can use them without SCSS imports. Keep this file free of selectors
-// other than :root.
+// Design tokens of the HQS queue screens, from the SQS HSI design system
+// (docs/design/stitch_hospital_queue_design_system/sqs_hsi_design_system.md). Consumed as CSS custom
+// properties so apps and components can use them without SCSS imports. Keep this file free of
+// selectors other than :root.
 
 :root {
   // Brand
   --hqs-teal: #0f766e;
-  --hqs-teal-dark: #0f5f58;
-  --hqs-teal-soft: #ddf1ee;
-  --hqs-navy: #0f2a3d;
+  --hqs-teal-dark: #00504a;
+  --hqs-teal-soft: #e8f3f0;
+  --hqs-on-teal-soft: #003733;
+  --hqs-navy: #0b1f33;
+  --hqs-navy-card: #1f3246;
+  --hqs-navy-line: #36485e;
+  --hqs-navy-line-strong: #667990;
+  --hqs-teal-on-dark: #64bab0;
 
   // Surfaces and text
-  --hqs-bg: #f7f8fa;
+  --hqs-bg: #f6f8f7;
   --hqs-surface: #ffffff;
-  --hqs-text: #111827;
-  --hqs-muted: #4b5563;
-  --hqs-line: #e3e6ea;
-  --hqs-border-strong: #c7cdd4;
+  --hqs-text: #10283a;
+  --hqs-muted: #5b6b78;
+  --hqs-line: #d7dfe2;
+  --hqs-border-strong: #889391;
   --hqs-on-dark: #ffffff;
-  --hqs-on-dark-muted: rgba(255, 255, 255, 0.72);
+  --hqs-on-dark-muted: #b5c8e3;
 
   // Feedback
-  --hqs-warning-bg: #fff7e8;
-  --hqs-warning-border: #f3d9a4;
-  --hqs-warning-text: #6b4a07;
-  --hqs-success-bg: #ddf1ee;
-  --hqs-success-text: #0f5f58;
-  --hqs-amber-bg: #fdebd2;
-  --hqs-amber-text: #7a3e00;
-  --hqs-danger-bg: #fdecec;
-  --hqs-danger-text: #8a1c1c;
+  --hqs-attention: #f59e0b;
+  --hqs-warning-bg: #fef3c7;
+  --hqs-warning-border: #f59e0b;
+  --hqs-warning-text: #653e00;
+  --hqs-success: #16a34a;
+  --hqs-success-bg: #c5ffc8;
+  --hqs-success-text: #003914;
+  --hqs-amber-bg: #fef3c7;
+  --hqs-amber-text: #653e00;
+  --hqs-danger: #b42318;
+  --hqs-danger-bg: #ffedea;
+  --hqs-danger-text: #930303;
+
+  // Queue series ("Pangkal")
+  --hqs-series-a: #0f766e;
+  --hqs-series-a-bg: #e8f3f0;
+  --hqs-on-series-a-bg: #003733;
+  --hqs-series-b: #4f46e5;
+  --hqs-series-b-bg: #e2dfff;
+  --hqs-on-series-b-bg: #1d00a5;
+  --hqs-series-c: #b45309;
+  --hqs-series-c-bg: #ffede5;
+  --hqs-on-series-c-bg: #532200;
 
   // Shape
+  --hqs-radius-sm: 8px;
   --hqs-radius: 12px;
   --hqs-radius-lg: 16px;
-  --hqs-radius-pill: 999px;
-  --hqs-shadow: 0 1px 2px rgba(15, 42, 61, 0.06), 0 4px 16px rgba(15, 42, 61, 0.06);
+  --hqs-radius-pill: 9999px;
+  --hqs-shadow: 0 2px 8px rgba(16, 40, 58, 0.06);
 
   // Type
   --hqs-font:
-    'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
     sans-serif;
+  --hqs-font-number: 'Sora', 'Plus Jakarta Sans', system-ui, sans-serif;
   --hqs-font-mono:
     ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
+  // Spacing (8px grid, 4px micro-steps)
+  --hqs-space-micro: 4px;
+  --hqs-space-xs: 8px;
+  --hqs-space-sm: 12px;
+  --hqs-space-md: 16px;
+  --hqs-space-lg: 24px;
+  --hqs-space-xl: 32px;
+  --hqs-space-2xl: 48px;
+
   // Sizing
-  --hqs-touch: 44px;
+  --hqs-touch: 48px;
+  --hqs-touch-kiosk: 64px;
   --hqs-btn-h: 48px;
   --hqs-btn-h-lg: 72px;
   --hqs-gutter: 16px;
+
+  // Motion
+  --hqs-ease-state: 150ms ease-out;
+  --hqs-ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --hqs-ease-exit: cubic-bezier(0.3, 0, 1, 1);
 }

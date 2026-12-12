@@ -35,6 +35,9 @@ public class PushSubscription {
     private Instant lastSuccessAt;
     @Column(nullable = false)
     private int failures;
+    /** Set when a companion link registered this browser (V14); removed with the link. */
+    @Column(name = "companion_token_id")
+    private UUID companionTokenId;
 
     protected PushSubscription() {
     }
@@ -82,4 +85,9 @@ public class PushSubscription {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getLastSuccessAt() { return lastSuccessAt; }
     public int getFailures() { return failures; }
+    public UUID getCompanionTokenId() { return companionTokenId; }
+    public boolean isCompanion() { return companionTokenId != null; }
+
+    /** Which companion link this browser follows the visit with; null for the patient's own phone. */
+    public void setCompanionTokenId(UUID companionTokenId) { this.companionTokenId = companionTokenId; }
 }

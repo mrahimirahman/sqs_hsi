@@ -115,6 +115,52 @@ describe('KioskFlow', () => {
     expect(flow.ticket()?.existing).toBe(false);
   });
 
+  it('registers the next family member against the first ticket (REQ-62)', async () => {
+    flow.begin();
+    const identify = flow.identify('HSI10401');
+    http.expectOne('/api/v1/device/kiosk/identify').flush(identified);
+    await identify;
+    const first = flow.checkIn();
+    http.expectOne('/api/v1/device/kiosk/check-in').flush(checkedIn, { status: 201, statusText: 'Created' });
+    await first;
+    expect(flow.step()).toBe('ticket');
+
+    // "Daftar ahli keluarga seterusnya": back to the MRN screen with the first ticket as the anchor
+    flow.addFamilyMember();
+    expect(flow.step()).toBe('identify');
+    expect(flow.groupToken()).toBe('tok-abc');
+    expect(flow.ticket()).toBeNull();
+
+    const identify2 = flow.identify('HSI10402');
+    http.expectOne('/api/v1/device/kiosk/identify').flush({ ...identified, identify_ref: 'p-2' });
+    await identify2;
+    const second = flow.checkIn();
+    const req = http.expectOne('/api/v1/device/kiosk/check-in');
+    expect(req.request.body).toEqual({ identify_ref: 'p-2', language: 'ms', print: true, group_token: 'tok-abc' });
+    const group = {
+      group_id: 'g-1',
+      size: 2,
+      max: 4,
+      members: [
+        { visit_id: 'v-1', ticket: 'A0001', status: 'CHECKED_IN', current: false },
+        { visit_id: 'v-2', ticket: 'A0002', status: 'CHECKED_IN', current: true },
+      ],
+    };
+    req.flush(
+      { ...checkedIn, ticket: 'A0002', tracker_token: 'tok-def', tracker_url: 'http://localhost:4200/t/tok-def', group },
+      { status: 201, statusText: 'Created' },
+    );
+    await second;
+    expect(flow.step()).toBe('ticket');
+    expect(flow.ticket()?.ticket).toBe('A0002');
+    expect(flow.ticket()?.group?.size).toBe(2);
+    expect(flow.ticket()?.group?.members.map((m) => m.ticket)).toEqual(['A0001', 'A0002']);
+
+    // "Selesai" forgets the family: the next patient starts a fresh registration
+    flow.reset();
+    expect(flow.groupToken()).toBeNull();
+  });
+
   it('on 409 ALREADY_CHECKED_IN fetches the existing visit and shows its ticket', async () => {
     flow.begin();
     const identify = flow.identify('HSI10255');

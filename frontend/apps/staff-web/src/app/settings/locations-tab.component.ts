@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } fr
 import { FormsModule } from '@angular/forms';
 import { AdminApi, FacilityNumbering, IssuingLocationConfig, JourneyRuleConfig } from '@hqs/api';
 import { I18nService } from '@hqs/i18n';
+import { GeofenceSectionComponent } from './geofence-section.component';
 import { SettingsStore } from './settings.store';
 
 type LocationDraft = IssuingLocationConfig & { isNew?: boolean };
@@ -10,19 +11,21 @@ type LocationDraft = IssuingLocationConfig & { isNew?: boolean };
 const LOCATION_CODE = /^[A-Z0-9_-]{1,32}$/;
 
 /**
- * Tab 5: issuing locations (API-A16), the facility's numbering defaults (API-A01) and the journey
+ * Tab 5: issuing locations (API-A16), the facility's numbering defaults (API-A01), the geofence of phone check-in by
+ * location (API-A24) and the journey
  * rules (API-A03). The FIRST rule is "registration counter first" and is highlighted.
  */
 @Component({
   selector: 'app-locations-tab',
-  imports: [FormsModule, JsonPipe],
+  imports: [FormsModule, JsonPipe, GeofenceSectionComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="hqs-card set-section">
       <h2>
         {{ t('staff.settings.locations.title') }}
-        <button type="button" class="his-btn" data-action="add-location" [disabled]="store.readOnly()" (click)="add()">
-          {{ t('staff.settings.locations.add') }}
+        <button type="button" class="hqs-btn hqs-btn--ghost" data-action="add-location" [disabled]="store.readOnly()" (click)="add()">
+          <span class="hqs-icon" aria-hidden="true">add</span>
+          <span>{{ t('staff.settings.locations.add') }}</span>
         </button>
       </h2>
       <div class="his-grid-wrap">
@@ -55,11 +58,11 @@ const LOCATION_CODE = /^[A-Z0-9_-]{1,32}$/;
                 <td><input type="checkbox" name="active" [(ngModel)]="l.active" [disabled]="store.readOnly()" /></td>
                 <td>
                   <div class="set-row-actions">
-                    <button type="button" class="his-btn his-btn--blue" data-action="save" [disabled]="store.readOnly() || store.busy()" (click)="saveLocation(l)">
+                    <button type="button" class="hqs-btn hqs-btn--secondary" data-action="save" [disabled]="store.readOnly() || store.busy()" (click)="saveLocation(l)">
                       {{ t('staff.settings.save') }}
                     </button>
                     @if (l.isNew) {
-                      <button type="button" class="his-btn" (click)="discard(l)">{{ t('staff.settings.cancel') }}</button>
+                      <button type="button" class="hqs-btn hqs-btn--ghost" (click)="discard(l)">{{ t('staff.settings.cancel') }}</button>
                     }
                   </div>
                 </td>
@@ -90,12 +93,14 @@ const LOCATION_CODE = /^[A-Z0-9_-]{1,32}$/;
               <option value="STATION">{{ t('staff.settings.scope.STATION') }}</option>
             </select>
           </label>
-          <button type="button" class="his-btn his-btn--blue" data-action="save-facility" [disabled]="store.readOnly() || store.busy()" (click)="saveFacility(f)">
+          <button type="button" class="hqs-btn hqs-btn--primary" data-action="save-facility" [disabled]="store.readOnly() || store.busy()" (click)="saveFacility(f)">
             {{ t('staff.settings.save') }}
           </button>
         </div>
       </section>
     }
+
+    <app-geofence-section />
 
     <section class="hqs-card set-section">
       <h2>{{ t('staff.settings.journey.title') }}</h2>

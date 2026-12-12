@@ -27,7 +27,9 @@ public class DisplayQueries {
     public record DisplaySnapshot(List<QueueViews.DisplayCall> nowCalling, List<QueueViews.DisplayCall> recent, List<QueueViews.StationRef> stations, Instant updatedAt) {
     }
 
-    public record DoorSnapshot(QueueViews.ServicePointRef servicePoint, QueueViews.StationRef station, String current, List<String> next, Instant updatedAt) {
+    /** {@code paused}: the room is on break ("Rehat", API-S23); the door shows no number while it is. */
+    public record DoorSnapshot(QueueViews.ServicePointRef servicePoint, QueueViews.StationRef station, String current, List<String> next,
+                               boolean paused, Instant pausedAt, String pauseReason, Instant updatedAt) {
     }
 
     private final QueueRepositories.Entries entries;
@@ -66,7 +68,8 @@ public class DisplayQueries {
         Station s = stations.station(sp.getStationId());
         String current = entries.currentAtServicePoint(servicePointId).map(QueueEntry::getTicketNo).orElse(null);
         List<String> next = queries.orderedEligible(s.getId()).stream().limit(3).map(QueueEntry::getTicketNo).toList();
-        return new DoorSnapshot(QueueQueries.spRef(sp), QueueQueries.ref(s, "ms"), current, next, Instant.now(clock));
+        return new DoorSnapshot(QueueQueries.spRef(sp), QueueQueries.ref(s, "ms"), current, next, sp.isPaused(), sp.getPausedAt(), sp.getPauseReason(),
+                Instant.now(clock));
     }
 
     private QueueViews.DisplayCall call(QueueEntry e, Station s) {

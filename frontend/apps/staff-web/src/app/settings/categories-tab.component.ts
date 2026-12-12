@@ -17,8 +17,9 @@ const CATEGORY_CODE = /^[A-Z][A-Z0-9_]{1,31}$/;
     <section class="hqs-card set-section">
       <h2>
         {{ t('staff.settings.tab.categories') }}
-        <button type="button" class="his-btn" data-action="add-category" [disabled]="store.readOnly()" (click)="add()">
-          {{ t('staff.settings.categories.add') }}
+        <button type="button" class="hqs-btn hqs-btn--ghost" data-action="add-category" [disabled]="store.readOnly()" (click)="add()">
+          <span class="hqs-icon" aria-hidden="true">add</span>
+          <span>{{ t('staff.settings.categories.add') }}</span>
         </button>
       </h2>
       <p class="hqs-muted">{{ t('staff.settings.categories.hint') }}</p>
@@ -67,11 +68,11 @@ const CATEGORY_CODE = /^[A-Z][A-Z0-9_]{1,31}$/;
                 <td><input type="checkbox" name="active" [(ngModel)]="c.active" [disabled]="store.readOnly()" /></td>
                 <td>
                   <div class="set-row-actions">
-                    <button type="button" class="his-btn his-btn--blue" data-action="save" [disabled]="store.readOnly() || store.busy()" (click)="save(c)">
+                    <button type="button" class="hqs-btn hqs-btn--secondary" data-action="save" [disabled]="store.readOnly() || store.busy()" (click)="save(c)">
                       {{ t('staff.settings.save') }}
                     </button>
                     @if (c.isNew) {
-                      <button type="button" class="his-btn" (click)="discard(c)">{{ t('staff.settings.cancel') }}</button>
+                      <button type="button" class="hqs-btn hqs-btn--ghost" (click)="discard(c)">{{ t('staff.settings.cancel') }}</button>
                     }
                   </div>
                 </td>

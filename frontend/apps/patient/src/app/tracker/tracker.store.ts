@@ -41,10 +41,16 @@ export class TrackerStore {
   /** The patient tapped "I am on my way": show the compact banner instead of the full screen. */
   readonly acknowledged = signal(false);
 
+  /** The patient withdrew this companion link (API-P19): 404 LINK_REVOKED. */
+  readonly revoked = computed(() => !!this.error()?.is('LINK_REVOKED'));
+
   readonly expired = computed(() => {
     const err = this.error();
-    return !!err && (err.status === 410 || err.is(ProblemCodes.TokenExpired));
+    return !!err && (err.status === 410 || err.is(ProblemCodes.TokenExpired) || this.revoked());
   });
+
+  /** Read with a companion link: read-only, no actions that speak for the patient. */
+  readonly isCompanion = computed(() => this.visit()?.role === 'companion');
 
   readonly isCalled = computed(() => {
     const status = this.visit()?.current?.entry_status;
@@ -160,14 +166,21 @@ export class TrackerStore {
       entry_status: data.entry_status ?? visit.current?.entry_status,
       ahead: data.ahead,
       estimate_min: data.estimate_min,
+      // an event without a range (older core) must not leave a stale range next to a fresh estimate_min
+      estimate_range: data.estimate_range ?? null,
+      estimate_source: data.estimate_source ?? null,
+      estimate_confidence: data.estimate_confidence ?? null,
       now_calling: data.now_calling,
       held: data.held,
       pharmacy_stage: data.pharmacy_stage,
+      late: data.late ?? visit.current?.late,
     });
     if (data.entry_status && !CALLED_STATUSES.has(data.entry_status)) {
       this.called.set(null);
       this.acknowledged.set(false);
     }
+    // The lab sample was taken with nothing live after it (V16): the snapshot says what comes next.
+    if (data.entry_status === 'DONE') return 'refresh';
     // A different station means the journey advanced: the step list needs the snapshot.
     return data.station && data.station.id !== previousStation ? 'refresh' : undefined;
   }

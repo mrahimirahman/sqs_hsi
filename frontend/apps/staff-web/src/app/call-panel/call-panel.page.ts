@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { EntryResponse, QueueEntryView } from '@hqs/api';
+import { EntryResponse, QueueEntryView, StaffApi } from '@hqs/api';
 import { I18nService } from '@hqs/i18n';
 import { ToastService } from '@hqs/ui';
 import { environment } from '../../environments/environment';
@@ -23,8 +23,9 @@ import { StaffCommands } from '../queue/staff-commands.service';
 import { HisShellComponent } from '../shell/his-shell.component';
 import { NowServingComponent } from './now-serving.component';
 import { QueueGridComponent } from './queue-grid.component';
+import { CapacityAlertBannerComponent } from './capacity-alert-banner.component';
 
-type GridFilter = 'all' | 'waiting' | 'called' | 'missed';
+type GridFilter = 'all' | 'waiting' | 'called' | 'missed' | 'arrived';
 
 /**
  * `/call/:stationId/:servicePointId` (SCR-11). Left: now serving + commands + counts. Right: the
@@ -32,27 +33,34 @@ type GridFilter = 'all' | 'waiting' | 'called' | 'missed';
  */
 @Component({
   selector: 'app-call-panel-page',
-  imports: [FormsModule, HisShellComponent, NowServingComponent, QueueGridComponent],
+  imports: [FormsModule, HisShellComponent, CapacityAlertBannerComponent, NowServingComponent, QueueGridComponent],
   providers: [StationQueueStore, QueueFeed],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
     <app-his-shell [department]="store.stationName()">
-      <div class="his-titlerow">
+      <div class="his-titlerow" hcTitle>
         <h1 class="his-title">
           {{ t('staff.call.title') }}
           <span class="his-title__sub">{{ stationId() }} · {{ servicePointLabel() }}</span>
         </h1>
-        <span class="hqs-chip" [class.hqs-chip--amber]="feed.polling()" [class.hqs-chip--neutral]="!feed.polling()"
+        <span class="hqs-live conn" [class.hqs-live--limited]="feed.polling()" [attr.data-state]="feed.state()"
           [title]="feed.polling() ? t('staff.conn.polling.hint', { s: pollSeconds }) : ''" data-testid="conn">
-          <span class="conn-dot" [attr.data-state]="feed.state()"></span>
           {{ t('staff.conn.' + feed.state()) }}
         </span>
         <div class="his-actions">
-          <button type="button" class="his-btn" (click)="feed.refresh()">{{ t('staff.shell.refresh') }}</button>
-          <button type="button" class="his-btn" (click)="transferSoon()">{{ t('staff.call.transfer') }}</button>
+          <button type="button" class="hqs-btn hqs-btn--ghost" (click)="feed.refresh()">
+            <span class="hqs-icon" aria-hidden="true">refresh</span>
+            <span>{{ t('staff.shell.refresh') }}</span>
+          </button>
+          <button type="button" class="hqs-btn hqs-btn--ghost" (click)="transferSoon()">
+            <span class="hqs-icon" aria-hidden="true">swap_horiz</span>
+            <span>{{ t('staff.call.transfer') }}</span>
+          </button>
         </div>
       </div>
+
+      <app-capacity-alert-banner [stationId]="stationId()" />
 
       <form class="his-strip" (ngSubmit)="go()">
         <label>
@@ -73,98 +81,93 @@ type GridFilter = 'all' | 'waiting' | 'called' | 'missed';
             }
           </datalist>
         </label>
+        <button type="submit" class="hqs-btn hqs-btn--primary">
+          <span class="hqs-icon" aria-hidden="true">arrow_forward</span>
+          <span>{{ t('staff.call.go') }}</span>
+        </button>
         @if (spSeries().length) {
-          <span class="hqs-chip hqs-chip--neutral" data-testid="sp-series">
+          <span class="hqs-chip hqs-chip--neutral strip-chip" data-testid="sp-series">
             {{ t('staff.call.series_only', { codes: spSeries().join(', ') }) }}
           </span>
         }
-        <button type="submit" class="his-btn his-btn--blue">{{ t('staff.call.go') }}</button>
         @if (stationNote(); as note) {
-          <span class="hqs-chip hqs-chip--amber">{{ note }}</span>
+          <span class="hqs-chip hqs-chip--amber strip-chip">{{ note }}</span>
         }
       </form>
 
-      <div class="layout">
-        <aside class="side">
-          <app-now-serving
-            [entry]="current()"
-            [servicePointLabel]="servicePointLabel()"
-            [busy]="commands.busy()"
-            [canCallNext]="canCallNext()"
-            (callNext)="callNext()"
-            (recall)="recall()"
-            (skip)="skip()"
-            (noShow)="noShow()"
-            (serveStart)="serveStart()"
-            (done)="done()"
-            (removeCategory)="removeCategory()"
-          />
-          <div class="hqs-tiles counts" data-testid="counts">
-            @for (c of countKeys; track c) {
-              <div class="hqs-tile">
-                <div class="hqs-tile__value">{{ store.counts()[c] ?? 0 }}</div>
-                <div class="hqs-tile__label">{{ t('staff.counts.' + c) }}</div>
-              </div>
-            }
-          </div>
-          @if (store.error(); as err) {
-            <p class="hqs-note hqs-note--danger">{{ err.problem.detail || err.problem.title }}</p>
-          }
-          <p class="hqs-muted shortcuts" data-testid="shortcuts">{{ t('staff.call.shortcuts') }}</p>
-        </aside>
+      <app-now-serving
+        [entry]="current()"
+        [servicePointLabel]="servicePointLabel()"
+        [busy]="commands.busy()"
+        [canCallNext]="canCallNext()"
+        [paused]="paused()"
+        [pausedAt]="spState()?.paused_at ?? null"
+        [pauseReason]="spState()?.pause_reason ?? null"
+        [nextEntry]="nextEntry()"
+        [previewLoaded]="previewLoaded()"
+        (callNext)="callNext()"
+        (togglePause)="togglePause()"
+        (recall)="recall()"
+        (skip)="skip()"
+        (noShow)="noShow()"
+        (serveStart)="serveStart()"
+        (done)="done()"
+        (removeCategory)="removeCategory()"
+      />
 
-        <section class="hqs-card grid-card">
-          <div class="his-gridbar">
-            <span class="his-gridbar__show">{{ t('staff.grid.show') }}</span>
-            @for (f of filters; track f) {
-              <button type="button" class="his-filter" [attr.aria-pressed]="filter() === f" (click)="filter.set(f)">
-                {{ t('staff.grid.filter.' + f) }}
-              </button>
-            }
-            <span class="his-gridbar__total">{{ t('staff.grid.total', { n: filtered().length }) }}</span>
+      <div class="hc-counts" data-testid="counts">
+        @for (c of countKeys; track c) {
+          <div class="hc-count" [attr.data-count]="c">
+            <span class="hc-count__label">{{ t('staff.counts.' + c) }}</span>
+            <span class="hc-count__value">{{ store.counts()[c] ?? 0 }}</span>
           </div>
-          <app-queue-grid
-            [entries]="filtered()"
-            [servicePointId]="servicePointId()"
-            [busy]="commands.busy()"
-            (recall)="recall($event)"
-            (noShow)="noShow($event)"
-          />
-        </section>
+        }
+        @if (expectedWait(); as ew) {
+          <div class="hc-count" data-count="expected" data-testid="expected-wait" [attr.data-source]="ew.source"
+            [title]="t('staff.expected_wait.hint', { n: ew.ahead, source: t('staff.expected_wait.source.' + (ew.source ?? 'live')) })">
+            <span class="hc-count__label">{{ t('staff.expected_wait.label') }}</span>
+            <span class="hc-count__value">{{ ew.text }}</span>
+          </div>
+        }
       </div>
+      @if (store.error(); as err) {
+        <p class="hqs-note hqs-note--danger">{{ err.problem.detail || err.problem.title }}</p>
+      }
+
+      <section class="hc-panel" aria-labelledby="cp-grid-title">
+        <h2 id="cp-grid-title" class="hc-panel__bar">{{ t('staff.grid.title') }}</h2>
+        <div class="his-gridbar">
+          <span class="his-gridbar__show">{{ t('staff.grid.show') }}</span>
+          @for (f of filters; track f) {
+            <button type="button" class="his-filter" [attr.data-filter]="f" [attr.data-testid]="'filter-' + f" [attr.aria-pressed]="filter() === f" (click)="filter.set(f)">
+              {{ t('staff.grid.filter.' + f) }}
+            </button>
+          }
+          <span class="his-gridbar__total">{{ t('staff.grid.total', { n: filtered().length }) }}</span>
+        </div>
+        <app-queue-grid
+          [entries]="filtered()"
+          [servicePointId]="servicePointId()"
+          [busy]="commands.busy()"
+          (recall)="recall($event)"
+          (noShow)="noShow($event)"
+        />
+      </section>
+      <p class="hqs-muted shortcuts" data-testid="shortcuts">
+        <span class="hqs-icon" aria-hidden="true">keyboard</span>
+        <span>{{ t('staff.call.shortcuts') }}</span>
+      </p>
     </app-his-shell>
   `,
   styles: `
-    .layout {
-      display: grid;
-      grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
-      gap: 14px;
-      align-items: start;
-    }
-    .side {
-      display: grid;
-      gap: 12px;
-    }
-    .counts {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .counts .hqs-tile:first-child {
-      grid-column: 1 / -1;
-    }
-    .grid-card {
-      padding: 12px 14px 4px;
-      min-width: 0;
-    }
-    .req {
-      color: #b91c1c;
+    .strip-chip {
+      align-self: center;
     }
     .shortcuts {
-      font-size: 12px;
-    }
-    @media (max-width: 960px) {
-      .layout {
-        grid-template-columns: 1fr;
-      }
+      display: flex;
+      align-items: center;
+      gap: var(--hqs-space-xs);
+      font-size: 13px;
     }
   `,
 })
@@ -176,6 +179,7 @@ export class CallPanelPage {
   private readonly config = inject(QueueConfig);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  private readonly api = inject(StaffApi);
   protected readonly t = inject(I18nService).t;
 
   readonly stationId = input.required<string>();
@@ -183,19 +187,45 @@ export class CallPanelPage {
 
   protected readonly pollSeconds = Math.round(environment.pollIntervalMs / 1000);
   protected readonly countKeys = ['waiting', 'called', 'done', 'no_show', 'priority'] as const;
-  protected readonly filters: readonly GridFilter[] = ['all', 'waiting', 'called', 'missed'];
+  protected readonly filters: readonly GridFilter[] = ['all', 'waiting', 'called', 'missed', 'arrived'];
   protected readonly filter = signal<GridFilter>('all');
   protected readonly stationInput = signal('');
   protected readonly spInput = signal('');
 
   protected readonly current = computed(() => this.store.currentAt(this.servicePointId()));
+  /** Expected wait of the last person in the queue (spec/02 §7.1), "~30–40 min"; rooms on break do not count. */
+  protected readonly expectedWait = computed(() => {
+    const ew = this.store.station()?.expected_wait;
+    if (!ew) return null;
+    const range = ew.range;
+    const text =
+      range && range.high > range.low
+        ? this.t('staff.expected_wait.range', { low: range.low, high: range.high })
+        : this.t('staff.expected_wait.single', { n: range?.low ?? ew.estimate_min });
+    return { text, ahead: ew.ahead, source: ew.source ?? null };
+  });
+  /** This room's state (API-S25 / API-S23..S24 / EV-15..16): on break or not. */
+  protected readonly spState = computed(() => this.store.servicePoints()[this.servicePointId()] ?? null);
+  protected readonly paused = computed(() => !!this.spState()?.paused);
+  /** API-S25: who call-next would pick now, from the server's own selector. */
+  protected readonly nextEntry = signal<QueueEntryView | null>(null);
+  protected readonly previewLoaded = signal(false);
   protected readonly canCallNext = computed(
-    () => this.store.loaded() && !this.commands.busy() && !this.current(),
+    () => this.store.loaded() && !this.commands.busy() && !this.current() && !this.paused(),
   );
+  private previewSeq = 0;
+  /**
+   * The room's label ("Room 3"): from the patient at the door, else the room's own state (API-S25 preview,
+   * pause/resume, EV-15/16), else any row seen there. Only the id when none of them names it.
+   */
   protected readonly servicePointLabel = computed(() => {
     const id = this.servicePointId();
-    const known = this.store.entries().find((e) => e.service_point?.id === id);
-    return servicePointLabel(this.current()?.service_point ?? known?.service_point, id);
+    const state = this.spState();
+    const known = this.store.entries().find((e) => e.service_point?.id === id && !!e.service_point?.label);
+    return servicePointLabel(
+      this.current()?.service_point ?? (state?.label ? state : null) ?? known?.service_point,
+      id,
+    );
   });
   protected readonly stations = computed(() => this.context.knownStations(this.stationId()));
   protected readonly servicePoints = computed(() => {
@@ -217,6 +247,8 @@ export class CallPanelPage {
         return entries.filter((e) => e.status === 'CALLED' || e.status === 'SERVING');
       case 'missed':
         return entries.filter((e) => e.status === 'SKIPPED' || e.status === 'NO_SHOW');
+      case 'arrived':
+        return entries.filter((e) => !!e.arrived_at);
       default:
         return entries;
     }
@@ -242,6 +274,32 @@ export class CallPanelPage {
       this.spInput.set(sp);
       untracked(() => this.context.setLocation(sp));
     });
+    // The preview follows every server view of the queue (the feed reloads API-S01 on queue.updated).
+    effect(() => {
+      const sp = this.servicePointId();
+      if (this.store.viewVersion() === 0) return;
+      untracked(() => void this.loadPreview(sp));
+    });
+  }
+
+  /** API-S25. Out-of-order answers are dropped; a failure keeps the last preview. */
+  private async loadPreview(servicePointId: string): Promise<void> {
+    const seq = ++this.previewSeq;
+    try {
+      const preview = await this.api.nextPreview(servicePointId);
+      if (seq !== this.previewSeq || servicePointId !== this.servicePointId()) return;
+      this.store.setServicePoint(preview.service_point);
+      this.nextEntry.set(preview.next ?? null);
+      this.previewLoaded.set(true);
+    } catch {
+      // the room card simply keeps the last preview; commands still report their own errors
+    }
+  }
+
+  protected async togglePause(): Promise<void> {
+    const sp = this.servicePointId();
+    const state = await this.commands.setPaused(sp, !this.paused());
+    if (state) this.store.setServicePoint(state);
   }
 
   protected go(): void {

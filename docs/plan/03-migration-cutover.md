@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 1–3 | Hardware and clinic inventory (MG-01): clinics on iQMS, volumes, TVs, printers, kiosks, posters with QR | HSI IT liaison + PM | Inventory sheet; OQ-13 answered |
 | 3–6 | Hardware decision per device (MG-03): reuse, update, replace; order replacements | HSI IT | Device plan; purchase list |
-| 10–14 | Training material for counter, clinic, pharmacy staff and super-users (MG-07); signage drafts in four languages | Change lead | Slides, quick cards, posters |
+| 10–14 | Training material for counter, clinic, pharmacy staff and super-users (MG-07); signage drafts in BM and EN | Change lead | Slides, quick cards, posters |
 | 13–16 | Install displays and printers in the first pilot clinic alongside iQMS devices | HSI IT, frontend | Devices registered (API-A06), heartbeats green |
 | 15–18 | Staff training sessions per clinic; UAT with the same staff | Change lead, QA | Attendance; UAT sign-off |
 | 17 | Rollback rehearsal on the clinic floor after hours (MG-06) | All | Rehearsal report; RB-08 verified |

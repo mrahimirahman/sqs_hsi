@@ -23,6 +23,9 @@ management:
   endpoint:
     health:
       show-details: when_authorized
+  metrics:
+    tags:
+      application: his-adapter
 
 hqs:
   facility: ${QMS_FACILITY:HSI}

@@ -106,7 +106,9 @@ public class AdminConfigController {
     }
 
     public record StationView(String id, String nameBm, String nameEn, String type, String hisCode, String department, String locationCode,
-                              String status, boolean arrivalRequired, List<ServicePointView> servicePoints) {
+                              String status, boolean arrivalRequired, List<ServicePointView> servicePoints,
+                              boolean autoNoShowEnabled, Integer autoNoShowAfterCalls, boolean autoRequeueOnce, Integer lateArrivalMin,
+                              int maxCalls, int callTimeoutMin) {
     }
 
     public record RuleView(UUID id, String type, Map<String, Object> config, int priority, boolean active, String note) {
@@ -361,13 +363,23 @@ public class AdminConfigController {
     private StationView stationView(Station st) {
         return new StationView(st.getId(), st.getNameBm(), st.getNameEn(), st.getType().name(), st.getHisCode(),
                 st.getDepartment(), st.getLocationCode(), st.getStatus().name(), st.isArrivalRequired(),
-                stations.servicePoints(st.getId()).stream().map(this::view).toList());
+                stations.servicePoints(st.getId()).stream().map(this::view).toList(),
+                st.isAutoNoShowEnabled(), st.getAutoNoShowAfterCalls(), st.isAutoRequeueOnce(), st.getLateArrivalMin(),
+                props.getQueue().getMaxCalls(), props.getQueue().getCallTimeoutMin());
     }
 
-    public record StationRequest(Boolean arrivalRequired, Integer waitingCapacity) {
+    /**
+     * Queue rules ("Peraturan giliran", docs/spec/02 §6): {@code autoNoShowAfterCalls} 1–10 or 0 for MAX_CALLS;
+     * {@code lateArrivalMin} 1–480 or 0 to switch the late-arrival rule off. Absent fields stay as they are.
+     */
+    public record StationRequest(Boolean arrivalRequired, Integer waitingCapacity, Boolean autoNoShowEnabled, Integer autoNoShowAfterCalls,
+                                 Boolean autoRequeueOnce, Integer lateArrivalMin) {
     }
 
-    /** API-A20 (REQ-43): per-station switch "arrival required": call-next sees only patients scanned in at the counter. */
+    /**
+     * API-A20 (REQ-43): per-station switch "arrival required" (call-next sees only patients scanned in at the counter),
+     * waiting capacity and the queue rules: automatic no-show and late arrival (docs/spec/02 §6).
+     */
     @PutMapping("/stations/{stationId}")
     public StationView putStation(@PathVariable String stationId, @RequestBody StationRequest req, Actor actor) {
         requireAdmin(actor);
@@ -379,6 +391,13 @@ public class AdminConfigController {
         if (req.arrivalRequired() != null) {
             st.setArrivalRequired(req.arrivalRequired());
         }
+        if (req.autoNoShowAfterCalls() != null && (req.autoNoShowAfterCalls() < 0 || req.autoNoShowAfterCalls() > 10)) {
+            throw ApiException.validation("auto_no_show_after_calls must be between 1 and 10, or 0 for MAX_CALLS");
+        }
+        if (req.lateArrivalMin() != null && (req.lateArrivalMin() < 0 || req.lateArrivalMin() > 480)) {
+            throw ApiException.validation("late_arrival_min must be between 1 and 480, or 0 to switch the rule off");
+        }
+        st.configureQueueRules(req.autoNoShowEnabled(), req.autoNoShowAfterCalls(), req.autoRequeueOnce(), req.lateArrivalMin());
         stationRepo.save(st);
         audit.record(actor, "config.station.update", "station", stationId, before, map(stationView(st)));
         return stationView(st);

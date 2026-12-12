@@ -6,6 +6,7 @@ type Translate = (key: string, params?: Record<string, string | number | null | 
 /** Problem `code`s the staff screens phrase for the user (docs/spec/04 §7). */
 export const StaffProblemCodes = {
   ServicePointBusy: 'SERVICE_POINT_BUSY',
+  ServicePointPaused: 'SERVICE_POINT_PAUSED',
   MaxCallsReached: 'MAX_CALLS_REACHED',
   StateConflict: 'STATE_CONFLICT',
   Forbidden: 'FORBIDDEN',
@@ -25,6 +26,8 @@ export function problemMessage(err: ApiError, t: Translate): string {
       const ticket = /skip\s+(\S+)\s+first/i.exec(detail)?.[1] ?? detail;
       return t('staff.problem.SERVICE_POINT_BUSY', { ticket });
     }
+    case StaffProblemCodes.ServicePointPaused:
+      return t('staff.problem.SERVICE_POINT_PAUSED');
     case StaffProblemCodes.MaxCallsReached: {
       const n = /(\d+)\s+times/i.exec(detail)?.[1] ?? environment.maxCalls;
       return t('staff.problem.MAX_CALLS_REACHED', { n });

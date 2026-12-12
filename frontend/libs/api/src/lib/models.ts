@@ -3,7 +3,7 @@
  * All JSON is snake_case; optional fields are omitted by the server when null.
  */
 
-export type Language = 'ms' | 'en' | 'zh' | 'ta';
+export type Language = 'ms' | 'en';
 
 export type StationType =
   | 'LAB'
@@ -16,6 +16,14 @@ export interface StationRef {
   id: string;
   name: string;
   type?: StationType | null;
+  /** English name, sent alongside `name` so a client can follow its own language. */
+  name_en?: string | null;
+}
+
+/** A station's name in the client's language: `name_en` when English is chosen and known, else `name`. */
+export function stationName(station: StationRef | null | undefined, lang: string): string {
+  if (!station) return '';
+  return (lang === 'en' && station.name_en) || station.name || '';
 }
 
 export interface ServicePointRef {
@@ -72,10 +80,35 @@ export interface TrackerPosition {
   position?: number | null;
   ahead?: number | null;
   estimate_min?: number | null;
+  /** Predicted wait median..P80 in minutes (spec/02 §7.1): shown as "~15–25 min". */
+  estimate_range?: EstimateRange | null;
+  estimate_source?: EstimateSource | null;
+  estimate_confidence?: EstimateConfidence | null;
   now_calling?: string | null;
   service_point?: string | null;
   held?: boolean;
   pharmacy_stage?: PharmacyStage | string | null;
+  /** Late arrival at this station (spec/02 §6): shown as "Lewat". */
+  late?: boolean;
+}
+
+export interface EstimateRange {
+  low: number;
+  high: number;
+}
+
+/** live = today's service times only, history = nothing served today yet, blend = both. */
+export type EstimateSource = 'live' | 'history' | 'blend';
+export type EstimateConfidence = 'low' | 'medium' | 'high';
+
+/** Expected wait for someone `ahead` places back; the call panel shows it for the last person in the queue. */
+export interface ExpectedWait {
+  ahead: number;
+  estimate_min: number;
+  range?: EstimateRange | null;
+  source?: EstimateSource;
+  confidence?: EstimateConfidence;
+  active_points?: number;
 }
 
 export interface VisitSummary {
@@ -91,6 +124,16 @@ export interface PatientRef {
   mrn?: string | null;
 }
 
+/** The tracker's lab status (API-P03 `lab`, V16). */
+export interface TrackerLab {
+  stage: 'PLANNED' | 'WAITING' | 'CALLED' | 'COLLECTED' | 'RESULT_READY' | string;
+  /** The clinic waits for the result (MSG-09). */
+  awaiting_result?: boolean;
+  fasting?: boolean;
+  service_point?: string | null;
+  next_station?: { id: string; name: string; type?: string | null } | null;
+}
+
 export interface VisitView {
   visit_id: string;
   ticket: string;
@@ -100,6 +143,54 @@ export interface VisitView {
   presence?: 'PHYSICAL' | 'VIRTUAL';
   summary?: VisitSummary | null;
   patient?: PatientRef | null;
+  /** `companion` when read with a companion link (API-P19): read-only, masked name only. */
+  role?: 'patient' | 'companion';
+  /** The lab step for the tracker (V16): Sila ke Makmal darah / sampel diambil / tunggu keputusan. */
+  lab?: TrackerLab | null;
+  /** REQ-62: the family group this visit belongs to (tickets and statuses; the members' tokens come from API-P20). */
+  group?: VisitGroup | null;
+}
+
+/** REQ-62: one member of a family group. `tracker_token` is present only on API-P20. */
+export interface VisitGroupMember {
+  visit_id: string;
+  ticket: string;
+  status: VisitStatus;
+  tracker_token?: string | null;
+  current: boolean;
+}
+
+/** REQ-62: visits registered together by one guardian; adjacent in the queue, called into the same room one after the other. */
+export interface VisitGroup {
+  group_id: string;
+  size: number;
+  max: number;
+  members: VisitGroupMember[];
+}
+
+/** API-P19 POST: the share URL is returned once; only its hash is stored. */
+export interface CompanionCreated {
+  companion_id: string;
+  share_url: string;
+  created_at?: string;
+  expires_at: string;
+  companion_max?: number;
+}
+
+export interface CompanionLink {
+  companion_id: string;
+  created_at?: string;
+  expires_at?: string;
+  revoked_at?: string | null;
+  active: boolean;
+  push_subscribed?: boolean;
+}
+
+/** API-P19 GET: the visit's companion links, oldest first. */
+export interface CompanionList {
+  companion_max: number;
+  active: number;
+  items: CompanionLink[];
 }
 
 // Kiosk
@@ -166,6 +257,8 @@ export interface KioskCheckInRequest {
   language?: Language;
   print?: boolean;
   declared_categories?: string[];
+  /** REQ-62: the first family member's tracker token; this visit joins their group. */
+  group_token?: string;
 }
 
 /** API-D10..D12 (docs/spec/13 §6). */
@@ -200,6 +293,8 @@ export interface SelfCheckInRequest {
   identify_ref: string;
   language?: Language;
   declared_categories?: string[];
+  /** REQ-62: the first family member's tracker token; this visit joins their group. */
+  group_token?: string;
 }
 
 /** 201: the ticket block is filled; 202: only `payment` while the patient pays. */
@@ -213,6 +308,8 @@ export interface SelfCheckInResponse {
   issued_at?: string | null;
   series?: SeriesRef | null;
   priority_category?: QueueCategory | null;
+  /** REQ-62: present once the visit belongs to a family group. */
+  group?: VisitGroup | null;
 }
 
 /** API-P01 (SCR-10): the poster QR's location and code plus the MRN or IC the patient typed. */
@@ -256,6 +353,8 @@ export interface PhoneSelfCheckInRequest {
   poster_code: string;
   language?: Language;
   declared_categories?: string[];
+  /** REQ-62: the first family member's tracker token ("Tambah ahli keluarga" from the tracker). */
+  group_token?: string;
 }
 
 /** API-P07: what the tracker needs before subscribing. */
@@ -318,6 +417,8 @@ export interface CheckInResponse {
   print_payload?: PrintPayload | null;
   series?: SeriesRef | null;
   priority_category?: QueueCategory;
+  /** REQ-62: present once the visit belongs to a family group. */
+  group?: VisitGroup | null;
 }
 
 // Displays
@@ -347,12 +448,26 @@ export interface DoorSnapshot {
   station?: StationRef;
   current?: string | null;
   next?: string[];
+  /** Room on break ("Rehat", API-S23): the door shows no number while it is. */
+  paused?: boolean;
+  paused_at?: string | null;
+  pause_reason?: string | null;
   updated_at?: string;
+}
+
+/** EV-15 `service_point.paused` / EV-16 `service_point.resumed` payload (staff stream and door). */
+export interface ServicePointPauseEvent {
+  station_id?: string;
+  service_point?: ServicePointRef;
+  paused?: boolean;
+  paused_at?: string | null;
+  reason?: string | null;
+  at?: string;
 }
 
 // Staff
 
-export type StaffRole = 'COUNTER' | 'CLINIC' | 'PHARMACY' | 'ADMIN' | 'MANAGEMENT';
+export type StaffRole = 'COUNTER' | 'CLINIC' | 'PHARMACY' | 'LAB' | 'ADMIN' | 'MANAGEMENT';
 
 export interface DevLoginRequest {
   username: string;
@@ -399,6 +514,13 @@ export interface QueueEntryView {
   visit_id?: string;
   /** First seen at this station: counter scan, or implied by serving (REQ-43). */
   arrived_at?: string | null;
+  /** Late arrival rule (spec/02 §6): standard weight, joins at check-in; shown as "Lewat". */
+  late?: boolean;
+  late_min?: number | null;
+  /** Times the automatic no-show rule put the entry back at the end of the waiting list. */
+  requeue_count?: number;
+  /** REQ-62: members in the family group, when more than one. */
+  group_size?: number | null;
 }
 
 export interface StationQueueView {
@@ -409,6 +531,8 @@ export interface StationQueueView {
     status?: string;
     occupancy?: number;
     virtual_hold?: boolean;
+    /** Expected wait of the last person in the queue (absent when nobody is eligible). */
+    expected_wait?: ExpectedWait | null;
   };
   counts: {
     waiting?: number;
@@ -425,6 +549,29 @@ export interface StationQueueView {
 export interface EntryResponse {
   entry: QueueEntryView;
   next_step?: JourneyStepView | null;
+}
+
+/** A room or counter with its break state (API-S23..S25). */
+export interface ServicePointState {
+  id: string;
+  label?: string;
+  station_id?: string;
+  status?: 'OPEN' | 'CLOSED' | (string & {});
+  paused: boolean;
+  paused_at?: string | null;
+  paused_by?: string | null;
+  pause_reason?: string | null;
+}
+
+export interface ServicePointStateResponse {
+  service_point: ServicePointState;
+}
+
+/** API-S25: who call-next would pick now (`next` null when nobody is eligible). */
+export interface NextPreview {
+  service_point: ServicePointState;
+  next?: QueueEntryView | null;
+  at?: string;
 }
 
 /** API-S22: the arrival recorded from a counter scan; `first_arrival` is false when it had been recorded before. */
@@ -470,13 +617,19 @@ export interface KpiSummary {
 // SSE payloads (event name -> data). The envelope is handled by @hqs/sse.
 
 export interface TrackerPositionEvent {
-  station?: { id: string; name: string };
+  station?: { id: string; name: string; name_en?: string | null };
   entry_status?: QueueEntryStatus | string;
   ahead?: number | null;
   estimate_min?: number | null;
+  estimate_range?: EstimateRange | null;
+  estimate_source?: EstimateSource | null;
+  estimate_confidence?: EstimateConfidence | null;
   now_calling?: string | null;
   held?: boolean;
   pharmacy_stage?: PharmacyStage | string | null;
+  late?: boolean;
+  /** Sent with `entry_status: DONE` after the lab sample (V16): the tracker reloads its snapshot. */
+  lab_stage?: string | null;
 }
 
 export interface TrackerCalledEvent {
@@ -608,6 +761,27 @@ export interface StationConfig {
   location_code?: string | null;
   status: string;
   service_points: ServicePointConfig[];
+  arrival_required?: boolean;
+  /** Queue rules (API-A20, spec/02 §6), off by default. */
+  auto_no_show_enabled?: boolean;
+  /** Calls before the automatic rule acts; null = MAX_CALLS. */
+  auto_no_show_after_calls?: number | null;
+  auto_requeue_once?: boolean;
+  /** Minutes after the appointment beyond which a check-in is late; null = rule off. */
+  late_arrival_min?: number | null;
+  /** Facility constants, read-only: MAX_CALLS and CALL_TIMEOUT_MIN. */
+  max_calls?: number;
+  call_timeout_min?: number;
+}
+
+/** API-A20 body: absent fields stay as they are; 0 resets the two numbers (MAX_CALLS / rule off). */
+export interface StationSettingsRequest {
+  arrival_required?: boolean;
+  waiting_capacity?: number;
+  auto_no_show_enabled?: boolean;
+  auto_no_show_after_calls?: number;
+  auto_requeue_once?: boolean;
+  late_arrival_min?: number;
 }
 
 export interface JourneyRuleConfig {

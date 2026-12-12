@@ -11,6 +11,8 @@ export const environment = {
     location: 'ORT-R3',
   },
   pharmacyStation: 'PHM-OP',
+  /** Blood lab station of the lab console (`/lab`, V16). */
+  labStation: 'LAB-01',
   servicePoints: {
     // Main registration: series A on C1–C4, B on C5–C7, C (priority groups) on C8–C10.
     'REG-01': ['REG-C1', 'REG-C2', 'REG-C3', 'REG-C4', 'REG-C5', 'REG-C6', 'REG-C7', 'REG-C8', 'REG-C9', 'REG-C10'],

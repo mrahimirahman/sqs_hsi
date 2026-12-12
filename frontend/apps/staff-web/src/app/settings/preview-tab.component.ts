@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, sig
 import { FormsModule } from '@angular/forms';
 import { AdminApi, SeriesPreview, SeriesPreviewRequest } from '@hqs/api';
 import { I18nService } from '@hqs/i18n';
-import { categoryLabel } from '../queue/labels';
+import { categoryLabel, seriesTone } from '../queue/labels';
 import { problemDetail, SettingsStore } from './settings.store';
 
 type Mode = 'mrn' | 'department';
@@ -69,7 +69,7 @@ type Mode = 'mrn' | 'department';
           </fieldset>
         }
         <div>
-          <button type="button" class="his-btn his-btn--blue" data-action="preview" [disabled]="busy()" (click)="run()">
+          <button type="button" class="hqs-btn hqs-btn--primary" data-action="preview" [disabled]="busy()" (click)="run()">
             {{ t('staff.settings.preview.run') }}
           </button>
         </div>
@@ -79,13 +79,14 @@ type Mode = 'mrn' | 'department';
         <p class="hqs-note hqs-note--danger">{{ err }}</p>
       }
       @if (result(); as r) {
-        <div class="hqs-note hqs-note--info set-result" data-testid="preview-result">
+        <div class="hqs-card set-result" data-testid="preview-result">
           @if (r.redirect; as redirect) {
             <span class="set-result__series">{{ t('staff.settings.preview.redirect') }}</span>
             <span>{{ store.name(redirect.message_ms, redirect.message_en) }}</span>
           } @else if (r.series; as s) {
             <span class="set-result__series">
-              {{ s.code }} · {{ store.name(s.name_ms, s.name_en) }}
+              <span [class]="'hqs-series hqs-series--solid hqs-series--' + seriesTone(s.code)">{{ s.code }}</span>
+              {{ store.name(s.name_ms, s.name_en) }}
               @if (store.name(s.counters_ms, s.counters_en); as counters) {
                 · {{ counters }}
               }
@@ -115,6 +116,10 @@ export class PreviewTabComponent {
   private readonly api = inject(AdminApi);
   private readonly i18n = inject(I18nService);
   protected readonly t = this.i18n.t;
+
+  protected seriesTone(code: string | null | undefined): string {
+    return seriesTone(code);
+  }
 
   protected readonly location = linkedSignal(
     () => this.store.snapshot()?.facility.default_location || this.store.locations()[0]?.code || '',

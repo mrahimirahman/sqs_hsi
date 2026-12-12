@@ -58,7 +58,8 @@
 | `SIU_S12` / `SIU_S13` / `SIU_S15` temujanji dicipta, dijadualkan semula, dibatalkan | `AppReservationsFacade.saveAppointment`, `rescheduleAppointment`, `nextAppointment`, `cancelReservations`, `deleteReservations`; `ReservationProcess.insertNewAppointment`; `PatientEncounterDB.insertAppReservations` (di sebelah baris mirth `APTN`/`APTR` sedia ada) | MSG-02 / MSG-03 |
 | `ENC_A01` kehadiran (encounter dibuka) | `PatientEncounterProcess.insertOP*`, `insertED`, `insertSC*` dan yang seumpamanya, serta-merta selepas `insertEncounter` memulangkan `encounter_id` (tempat yang sama dengan `insertHisLis` / `insertECGADT`) | MSG-02 (status CHECKED_IN di HIS) dan digunakan untuk merekonsiliasi walk-in (EC-02) |
 | `ORM_O01` pesanan makmal dibuat atau dibatalkan | `CreateLabOrderProcessRemote.DoMainSubmitCreateOrderLab` di sebelah sisipan mirth `ORM_LAB`; laluan pembatalan | MSG-04 / MSG-05 |
-| `SPM_COLLECTED` spesimen diambil (pilihan, Fasa 2) | Pengambilan dan penerimaan dalam `SpecimenProcess` | isyarat langkah makmal selesai |
+| `SPM_COLLECTED` spesimen diambil (pilihan, Fasa 2) | Pengambilan dan penerimaan dalam `SpecimenProcess` | isyarat langkah makmal selesai; hari ini "Sampel diambil" pada konsol makmal (API-S28) merekodkan pengambilan sebagai ganti (OQ-31) |
+| `ORU_R01` keputusan makmal sedia (Fasa 2, REQ-61) | Perlu ditetapkan (OQ-31): laluan pengesahan keputusan dalam HIS, atau pulangan LIS yang dibaca daripada `his_lis_mirth` | MSG-09 |
 | `RDE_O11` preskripsi dikeluarkan, diubah, dibatalkan | `CreateOrderMedProcessRemote.DoMainSaveCreateOrderMed`, `DoUpdateModifyActiveorder`, `DoUpdateDrugCancellation` | MSG-06 |
 | `DFT_P03` caj dicatat | `BillDetailDB.insertBillDetail`, `GenerateBilling.DoMain`, `PatientEncounterProcess.insertGetBillMaster` | MSG-07 |
 | `PAY_P05` pembayaran diterima | `BillPaymentDB.insertBillPayment`, `PatientEncounterDB.insertBillPaymentWithReceipt` | Varian MSG-08: langkah Kaunter Hasil boleh dilangkau apabila sudah dibayar |
@@ -108,11 +109,12 @@ Exchange `his.events` (topic) untuk masuk, `qms.events` untuk keluar. Routing ke
 | MSG-01 | `his.patient.upserted` | `mrn, ic_hash, name, dob, sex, phone, flags[]` (OKU daripada `person_is_oku`) | `v_qms_person` |
 | MSG-02 | `his.appointment.upserted` | `his_appt_id (reserve_id), mrn, station_his_code, scheduled_at, slot_index, status, urgency, encounter_id?` | `v_qms_appointment` |
 | MSG-03 | `his.appointment.cancelled` | `his_appt_id, reason` | |
-| MSG-04 | `his.lab.ordered` | `his_order_id, mrn, encounter_id, station_his_code, ordered_at` | `v_qms_order` |
+| MSG-04 | `his.lab.ordered` | `his_order_id, mrn, encounter_id, station_his_code, ordered_at`; sejak 11 Dis 2026 (REQ-61, migrasi V16) juga `tests[{code, name}]` (kod kosong diterima; nama sahaja, tidak sekali-kali keputusan), `fasting`, `pre_clinic` (true = dipesan lebih awal, makmal sebelum klinik; false = selepas; tiada = tidak dinyatakan), `wait_for_result` (lalai = `pre_clinic`), `priority` (ROUTINE, URGENT; STAT dikira URGENT), `his_appt_id`, `service_date` (pesanan bagi hari lain) | `v_qms_order`, `order_lab_item` |
 | MSG-05 | `his.lab.cancelled` | `his_order_id` | |
 | MSG-06 | `his.prescription.issued` | `his_order_id, mrn, encounter_id, items_count, issued_at, clinic_his_code, pregnant_flag` | `v_qms_med_item` |
 | MSG-07 | `his.charge.posted` | `bill_master_id, mrn, encounter_id, posted_at, payment_status` | `v_qms_bill` |
 | MSG-08 | `his.charge.settled` | `bill_master_id, paid_at` | |
+| MSG-09 | `his.lab.result_ready` | `his_order_id, result_ready_at?`; hanya bahawa keputusan sudah tersedia, tidak sekali-kali nilai (REQ-61, dibina 11 Dis 2026: menetapkan `LabOrder.result_ready_at` dan melepaskan klinik yang menunggunya, [03 §4](03-journey-rules.md)) | laluan pengesahan keputusan, OQ-31 |
 | MSG-10 | `qms.visit.checked_in` | `visit_id, ticket, mrn, his_appt_ids[], encounter_id?, checked_in_at, channel` | → `qms_visit_link` |
 | MSG-11 | `qms.visit.step_completed` | `visit_id, station_code, called_at, serve_start, serve_end, service_point` | → `qms_visit_link` |
 | MSG-12 | `qms.visit.completed` | `visit_id, completed_at, total_min` | → `qms_visit_link` |
@@ -145,6 +147,8 @@ Pelayan HAPI FHIR R4 di dalam `his-adapter` mendedahkan sumber Patient, Appointm
 | `POST /mock/emit/adt` `{mrn}` | Menerbitkan MSG-01 bagi pesakit kanonik |
 | `POST /mock/emit/siu` `{mrn, station, at}` | Menerbitkan MSG-02 |
 | `POST /mock/emit/orm` `{mrn}` | Menerbitkan MSG-04 |
+| `POST /mock/emit/lab-order` `{mrn, orderId?, apptId?, tests[{code, name}], fasting, preClinic, waitForResult, priority, station?, serviceDate?}` | Menerbitkan MSG-04 dengan medan makmal (REQ-61): `preClinic` true ialah ujian darah pra-klinik yang dipesan lebih awal; false atau tiada semasa pesakit bersama doktor meletakkan makmal selepas klinik; `serviceDate` (yyyy-MM-dd) memesan bagi hari lain |
+| `POST /mock/emit/lab-result` `{orderId}` | Menerbitkan MSG-09 bagi pesanan itu |
 | `POST /mock/emit/rde` `{mrn, items}` | Menerbitkan MSG-06 |
 | `POST /mock/emit/charge` `{mrn}` | Menerbitkan MSG-07 |
 | `POST /mock/scenario/{name}` | Memain semula satu hari berskrip bagi set data kanonik |
@@ -168,10 +172,11 @@ Item yang telah dijawab oleh tinjauan ditanda ✔.
 10. Keluaran HIS: modul QMS (kelas pembantu, view, dua jadual, skrin) dibekalkan sebagai sebahagian daripada tag HIS melalui pipeline GitLab sedia ada; tetingkap perubahan di HSI (OQ-15).
 11. Penyiapan pendispensan: sama ada isyarat "sedia" atau "telah didispens" diperlukan daripada PHIS (OQ-16).
 12. Pengesahan (sign-off): ketua projek dan IT HSI, dengan senarai stesen pilot dilampirkan.
+13. Isyarat keputusan makmal (Fasa 2): di mana MSG-09 ditangkap, sama ada `SPM_COLLECTED` diperlukan di sebelah "Sampel diambil" pada konsol, dan medan `order_lab_item` mana yang memberi kod dan nama ujian bagi MSG-04 (OQ-31).
 
 ## 11. Pemantauan
 
 Setiap baris yang di-relay ialah satu IntegrationMessage ([01 §2.4](01-domain-model.md)); monitor (SCR-18) memaparkan sambungan adapter ke pangkalan data HIS, umur baris belum di-relay yang tertua, bilangan mengikut `txn_type`, bilangan panggilan API daripada skrin staf, baris gagal (`txn_sts = 9`) dengan cuba semula, dan log. Metrik: `his_outbox_pending`, `his_outbox_oldest_age_seconds`, `his_messages_total{type,status}`, `his_dlq_size`, `qms_visit_link_write_failures_total`.
 
 ---
-*Keperluan diliputi: REQ-16 (pencetus), REQ-17 (pencetus), REQ-18 (sumber OKU), REQ-30, REQ-33, REQ-34, REQ-37 (peminimuman medan).*
+*Keperluan diliputi: REQ-16 (pencetus), REQ-17 (pencetus), REQ-18 (sumber OKU), REQ-30, REQ-33, REQ-34, REQ-37 (peminimuman medan), REQ-61 (medan makmal MSG-04, MSG-09).*

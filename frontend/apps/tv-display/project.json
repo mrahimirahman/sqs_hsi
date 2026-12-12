@@ -22,7 +22,8 @@
         "assets": [
           {
             "glob": "**/*",
-            "input": "apps/tv-display/public"
+            "input": "apps/tv-display/public",
+            "ignore": ["audio/README.md"]
           }
         ],
         "styles": [

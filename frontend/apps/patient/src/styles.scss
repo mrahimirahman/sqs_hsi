@@ -10,3 +10,142 @@ body {
   // Phone first (390 px); wider screens centre the content via the page components.
   overscroll-behavior-y: none;
 }
+
+// Patient-app shell pieces shared by the light pages (self check-in P1/P2, no-token).
+// Look and feel: docs/design/stitch_hospital_queue_design_system.
+
+.pt-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--hqs-space-sm);
+  min-width: 0;
+
+  &__text {
+    font-size: 16px;
+    line-height: 1.4;
+    color: var(--hqs-muted);
+  }
+}
+
+// Square hospital tile, top-left (40px phone, 48px tablet+)
+.pt-logo {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--hqs-radius);
+  background: var(--hqs-navy);
+  color: var(--hqs-on-dark);
+  font-size: 18px;
+
+  @media (min-width: 768px) {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+// Soft teal icon tile at the top of an informational card
+.pt-tile {
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--hqs-radius);
+  background: var(--hqs-teal-soft);
+  color: var(--hqs-teal);
+  font-size: 22px;
+}
+
+// Light BM | EN pill with a teal active segment (use with .hqs-lang.hqs-lang--light)
+.pt-lang {
+  flex: none;
+  padding: var(--hqs-space-micro);
+  background: var(--hqs-surface);
+
+  button {
+    min-height: var(--hqs-touch);
+    font-size: 16px;
+    color: var(--hqs-text);
+
+    &[aria-pressed='true'] {
+      background: var(--hqs-teal);
+      color: var(--hqs-on-dark);
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--hqs-teal);
+      outline-offset: 2px;
+    }
+  }
+}
+
+// Inline message with a leading icon: error (default), boxed danger, amber, or teal "ok" notice
+.pt-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--hqs-space-xs);
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--hqs-danger);
+
+  > .hqs-icon {
+    flex: none;
+    font-size: 22px;
+    margin-top: 1px;
+  }
+
+  > p {
+    font-weight: 600;
+  }
+
+  &--box {
+    padding: var(--hqs-space-md);
+    border-radius: var(--hqs-radius);
+    background: var(--hqs-danger-bg);
+    color: var(--hqs-danger-text);
+  }
+
+  &--amber {
+    background: var(--hqs-warning-bg);
+    border: 1px solid var(--hqs-attention);
+    color: var(--hqs-warning-text);
+  }
+
+  &--ok {
+    align-items: center;
+    gap: var(--hqs-space-sm);
+    background: var(--hqs-teal-soft);
+    border: 1px solid var(--hqs-line);
+    color: var(--hqs-on-teal-soft);
+
+    > .hqs-icon {
+      font-size: 24px;
+      margin-top: 0;
+      color: var(--hqs-teal);
+    }
+
+    > p {
+      font-weight: 400;
+    }
+  }
+}
+
+// Inline button spinner (I2.3); still under reduced motion
+.pt-spin {
+  animation: pt-spin 900ms linear infinite;
+}
+
+@keyframes pt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-spin {
+    animation: none;
+  }
+}

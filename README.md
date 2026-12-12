@@ -61,4 +61,4 @@ The specification is derived from the design artifacts produced in December 2026
 
 ## Language
 
-English is the master language for all documents under `docs/spec`, `docs/adr` and `docs/plan`. A Bahasa Melayu mirror of the spec and plan lives under [docs/bm/](docs/bm/README.md), produced after the English set was approved on 6 Dec 2026 ([ADR-0016](docs/adr/0016-english-master-bm-mirror.md)). User-facing strings in the product are BM, EN, Mandarin and Tamil as specified per screen.
+English is the master language for all documents under `docs/spec`, `docs/adr` and `docs/plan`. A Bahasa Melayu mirror of the spec and plan lives under [docs/bm/](docs/bm/README.md), produced after the English set was approved on 6 Dec 2026 ([ADR-0016](docs/adr/0016-english-master-bm-mirror.md)). User-facing strings in the product are Bahasa Melayu and English (Mandarin and Tamil removed from scope on 11 Dec 2026).

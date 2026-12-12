@@ -1,13 +1,13 @@
 # ADR-0013: Build all patient-facing apps as Angular applications in one Nx workspace
 
-- **Status:** Accepted
+- **Status:** Accepted; context note amended on 2026-12-11 (languages)
 - **Date:** 2026-12-06
 - **Deciders:** Rahimi
 - **Tags:** architecture, delivery
 
 ## Context and problem
 
-The kiosk, the patient PWA, the TV display, the door display and the temporary staff panel share an API client, SSE handling, translations in four languages, and visual components, but have different form factors and deployment targets.
+The kiosk, the patient PWA, the TV display, the door display and the temporary staff panel share an API client, SSE handling, translations (four languages at the time; Bahasa Melayu and English only since 11 Dec 2026, REQ-14), and visual components, but have different form factors and deployment targets.
 
 ## Decision
 

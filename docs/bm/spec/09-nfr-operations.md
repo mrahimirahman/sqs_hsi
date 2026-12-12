@@ -22,7 +22,7 @@
 | NFR-12 | Kebolehcerapan | Jejak (trace), metrik dan log berstruktur bagi setiap perkhidmatan dengan korelasi permintaan; dashboard bagi kesihatan giliran, sambungan HIS, notifikasi | diperlukan | diperlukan | Semakan |
 | NFR-13 | Amaran | Amaran bagi pertumbuhan DLQ, HIS senyap > 10 min dalam waktu operasi, lag fan-out SSE > 5 s, penghunian stesen ≥ `HOLD_ON`, notifikasi gagal > 5 % | diperlukan | diperlukan | Ujian amaran |
 | NFR-14 | Kebolehcapaian | Aplikasi pesakit memenuhi WCAG 2.1 AA; sasaran sentuh kiosk ≥ 44 px; kontras ≥ 4.5:1; label pembaca skrin | diperlukan | diperlukan | Audit axe, manual |
-| NFR-15 | Bahasa | BM dan EN di mana-mana; Mandarin dan Tamil pada kiosk, PWA dan audio | diperlukan | diperlukan | Semakan |
+| NFR-15 | Bahasa | BM dan EN sahaja, di mana-mana (kiosk, PWA, audio TV, notifikasi); Mandarin dan Tamil dikeluarkan daripada skop pada 11 Dis 2026 (keputusan pengguna) | diperlukan | diperlukan | Semakan |
 | NFR-16 | Sokongan pelayar | PWA: iOS 16.4+ Safari, Android Chrome dan Samsung Internet (2 tahun terakhir), desktop evergreen; kiosk dan paparan: mod kiosk Chromium | diperlukan | diperlukan | Makmal peranti |
 | NFR-17 | Keserasian HIS | `qms-client` dikompil dan berjalan pada Java 8 tanpa kebergantungan transitif pada `jakarta.*`, Spring atau Vaadin | diperlukan | diperlukan | Binaan CI pada JDK 8 |
 | NFR-18 | Masa | Semua pelayan dan peranti disegerakkan melalui NTP; masa pelayan menjadi rujukan muktamad (EC-16); zon waktu fasiliti Asia/Kuala_Lumpur | diperlukan | diperlukan | Pemantauan |
@@ -58,6 +58,20 @@
 - Dashboard: *Kesihatan giliran* (entri mengikut keadaan bagi setiap stesen, kependaman panggilan, penghunian, tahanan), *Sambungan HIS* (metrik [05 §10](05-his-integration.md)), *Notifikasi* ([07 §6](07-notifications.md)), *Platform* (JVM, DB, Redis, MQ), *Peranti* (heartbeat, minit luar talian).
 - Log: JSON, dengan `request_id`, `facility`, `station_id`, `actor` (ID sahaja); tidak sekali-kali IC, nama atau telefon ([08 §6](08-security-pdpa.md)).
 - Metrik perniagaan diterbitkan daripada CallEvent, bukan daripada log.
+- Amaran kapasiti stesen (REQ-52, [02 §11](02-queue-algorithm.md)), dibina 11 Dis 2026 dalam `qms-core` (nama Prometheus; belum ada pada dashboard Grafana):
+
+| Metrik | Jenis | Label | Maksud |
+|---|---|---|---|
+| `qms_station_wait_alert` | gauge | `station` | 1 selagi amaran WAIT aktif di stesen, jika tidak 0 |
+| `qms_station_queue_length_alert` | gauge | `station` | 1 selagi amaran QUEUE_LENGTH aktif, jika tidak 0 |
+| `qms_station_longest_wait_minutes` | gauge | `station` | Masa menunggu semasa paling lama dalam kalangan entri WAITING, dikemas kini setiap `ALERT_EVAL_SEC` |
+| `qms_station_alerts_raised_total` | counter | `station`, `kind` | Amaran kapasiti yang dinaikkan |
+
+- Ramalan masa menunggu (REQ-58, [02 §7.1](02-queue-algorithm.md)), dibina 11 Dis 2026 dalam `qms-core` (belum ada pada dashboard Grafana):
+
+| Metrik | Jenis | Label | Maksud |
+|---|---|---|---|
+| `qms_prediction_abs_error_minutes` | ringkasan taburan (baldi 1–120 min) | `station` | \|anggaran yang dipaparkan semasa menyertai − masa menunggu sebenar hingga panggilan pertama\| dalam minit, direkodkan pada panggilan pertama; farmasi dikecualikan. Bahagian di bawah jalur P80 menghampiri sasaran REQ-58 (70 % panggilan dalam julat yang dipaparkan) |
 
 ## 5. Backup dan pemulihan
 
@@ -78,5 +92,34 @@
 | RB-07 | Sapuan akhir hari tidak berjalan; lawatan dibiarkan terbuka |
 | RB-08 | Rollback ke iQMS bagi satu klinik ([12](12-migration-iqms.md)) |
 
+## 7. Audio TV: aset dan peranti (11 Dis 2026)
+
+Nota operasi bagi pengumuman suara (REQ-55; tingkah laku dalam [07 §9](07-notifications.md)).
+
+| Topik | Nota |
+|---|---|
+| Aset | `frontend/apps/tv-display/public/audio`: `manifest.json`, `chime.wav`, `ms/` dan `en/` dengan 58 klip setiap satu (kira-kira 2.5 MB sebagai WAV). Dibekalkan bersama binaan aplikasi TV; menggantikan klip bermaksud membina semula dan melancarkan semula aplikasi TV. MP3 atau OGG diterima jika laluan dalam `manifest.json` diubah. |
+| Klip pemegang tempat | Klip dalam repositori adalah sintetik dan ditanda `placeholder` dalam `manifest.json`. Merakam klip sebenar (BM dan EN, satu penutur bagi setiap bahasa, dipangkas, dinormalkan) ialah tugas HSI sebelum go-live (OQ-29); senarainya ada dalam `public/audio/README.md`. |
+| Bendera kiosk | TV menjalankan Chrome atau Chromium dalam mod kiosk dengan `--autoplay-policy=no-user-gesture-required`, supaya bunyi dimainkan selepas but semula tanpa sentuhan. Tanpanya TV memaparkan lapisan "Hidupkan bunyi" sehingga seseorang menyentuh skrin (TV tanpa skrin sentuh memerlukan tetikus sekali). |
+| Tetapan setiap peranti | `?audio=on\|off` dan `?voice=…` dalam URL permulaan TV. Bunyi datang daripada setiap peranti TV: di kawasan dengan beberapa TV, hidupkan audio bagi satu TV bagi setiap zon audio (empat zon dalam pilot HSI) dan matikan bagi yang lain, supaya panggilan tidak kedengaran dua kali secara tidak serentak. |
+| Luar talian | Service worker menyimpan cache `/audio/**` (`ngsw-config.json`), maka pengumuman terus dimainkan semasa gangguan (NFR-09). Nod pinggir belum menyimpan cache audio. |
+| Masa | Panggilan yang lebih lama daripada `ANNOUNCE_MAX_AGE_SEC` dilangkau dengan membandingkan masa event dengan jam TV, maka TV memerlukan NTP (NFR-18); TV yang jamnya terlalu cepat akan melangkau panggilan. |
+| Suara pelayar | Sandaran bagi klip yang tiada menggunakan suara sistem pengendalian; BM memerlukan suara Melayu (`ms-*`) yang dipasang, jika tidak BM senyap bagi ayat itu. |
+
+## 8. Tugas berjadual (11 Dis 2026)
+
+Tugas latar dalam `qms-core`, disenaraikan untuk runbook (RB-07 meliputi sapuan yang tidak berjalan). Selang masa ialah pemalar [02](02-queue-algorithm.md) dan [07](07-notifications.md) jika ada; semuanya berjalan dalam zon waktu fasiliti (NFR-18).
+
+| Tugas | Bila | Fungsi | Spesifikasi |
+|---|---|---|---|
+| Projeksi susunan | setiap `PROJECTION_TICK_SEC` | Mengira semula projeksi pangkat Redis dan anggaran tracker | [02 §3](02-queue-algorithm.md) |
+| Pelepasan tahanan maya | setiap 60 s | Melepaskan entri yang ditahan melebihi `MAX_HOLD_MIN` | [02 §4](02-queue-algorithm.md) |
+| Sapuan tidak hadir automatik | setiap `AUTO_NO_SHOW_SWEEP_SEC` | Mengulang giliran atau melepaskan pesakit yang dipanggil di stesen yang menghidupkan peraturan | [02 §6.1](02-queue-algorithm.md) |
+| Penilaian amaran kapasiti | setiap `ALERT_EVAL_SEC` | Menaikkan dan membersihkan amaran stesen | [02 §11](02-queue-algorithm.md) |
+| Peringatan sehari sebelum | setiap `REMINDER_TICK_SEC`, bertindak pada `REMINDER_HOUR` di luar `QUIET_HOURS` | Menghantar peringatan esok; membersihkan langganan pesakit yang tidak digunakan | [07 §8](07-notifications.md) |
+| Sapuan akhir hari | setiap 10 minit, bertindak pada waktu tutup terakhir hari itu + 1 jam | Lawatan terbuka → ABANDONED (EC-10) | [03 §4](03-journey-rules.md) |
+| Binaan semula profil masa menunggu | setiap malam pada 02:15 waktu fasiliti (property cron `hqs.queue.prediction-rebuild-cron`); atas permintaan melalui API-A26 | Menggantikan `station_wait_profile` daripada `PREDICTION_HISTORY_WEEKS` minggu terakhir; larian yang gagal dilog dan profil sebelumnya terus digunakan | [02 §7.1](02-queue-algorithm.md) |
+| Waktu potong berpuasa makmal | setiap minit | Menggunakan semula pemberat berpuasa di stesen LAB dan membuangnya pada `FASTING_PRIORITY_UNTIL`, walaupun giliran makmal tidak berubah | [02 §12](02-queue-algorithm.md) |
+
 ---
-*Keperluan diliputi: REQ-27 (luar talian), REQ-31 (kapasiti pertanyaan KPI), NFR-01..NFR-22 (definisi).*
+*Keperluan diliputi: REQ-27 (luar talian), REQ-31 (kapasiti pertanyaan KPI), REQ-52 (metrik amaran kapasiti), REQ-55 (operasi audio TV), REQ-58 (metrik ketepatan ramalan, tugas binaan semula), REQ-61 (tugas waktu potong berpuasa), NFR-01..NFR-22 (definisi).*

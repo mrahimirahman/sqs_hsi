@@ -54,6 +54,24 @@ public class Station {
     /** When true, call-next sees only patients whose arrival was recorded at this station (REQ-43). */
     @Column(name = "arrival_required", nullable = false)
     private boolean arrivalRequired;
+    /** Queue rule 1 (V10): CALLED entries not served in time are re-queued once, then released as NO_SHOW by the sweep. */
+    @Column(name = "auto_no_show_enabled", nullable = false)
+    private boolean autoNoShowEnabled;
+    /** Calls before the automatic rule acts; null means MAX_CALLS. */
+    @Column(name = "auto_no_show_after_calls")
+    private Integer autoNoShowAfterCalls;
+    /** True: the first time the entry goes back to the end of the waiting list; false: released as NO_SHOW at once. */
+    @Column(name = "auto_requeue_once", nullable = false)
+    private boolean autoRequeueOnce = true;
+    /** Queue rule 2 (V10): minutes after the appointment beyond which a check-in counts as late; null = off. */
+    @Column(name = "late_arrival_min")
+    private Integer lateArrivalMin;
+    /** Capacity alert (API-A22): longest current wait in minutes that raises an alert; null = off. */
+    @Column(name = "wait_alert_minutes")
+    private Integer waitAlertMinutes;
+    /** Capacity alert (API-A22): WAITING entries that raise an alert; null = off. */
+    @Column(name = "queue_length_alert")
+    private Integer queueLengthAlert;
 
     protected Station() {
     }
@@ -89,6 +107,33 @@ public class Station {
     public boolean isArrivalRequired() { return arrivalRequired; }
     public void setArrivalRequired(boolean arrivalRequired) { this.arrivalRequired = arrivalRequired; }
     public void setWaitingCapacity(int waitingCapacity) { this.waitingCapacity = Math.max(0, waitingCapacity); }
+    public boolean isAutoNoShowEnabled() { return autoNoShowEnabled; }
+    public Integer getAutoNoShowAfterCalls() { return autoNoShowAfterCalls; }
+    public boolean isAutoRequeueOnce() { return autoRequeueOnce; }
+    public Integer getLateArrivalMin() { return lateArrivalMin; }
+
+    /** Queue rules (API-A20); a null argument leaves the setting as it is. 0 clears the two numbers (MAX_CALLS / rule off). */
+    public void configureQueueRules(Boolean autoNoShowEnabled, Integer autoNoShowAfterCalls, Boolean autoRequeueOnce, Integer lateArrivalMin) {
+        if (autoNoShowEnabled != null) {
+            this.autoNoShowEnabled = autoNoShowEnabled;
+        }
+        if (autoNoShowAfterCalls != null) {
+            this.autoNoShowAfterCalls = autoNoShowAfterCalls == 0 ? null : autoNoShowAfterCalls;
+        }
+        if (autoRequeueOnce != null) {
+            this.autoRequeueOnce = autoRequeueOnce;
+        }
+        if (lateArrivalMin != null) {
+            this.lateArrivalMin = lateArrivalMin == 0 ? null : lateArrivalMin;
+        }
+    }
+    public Integer getWaitAlertMinutes() { return waitAlertMinutes; }
+    public Integer getQueueLengthAlert() { return queueLengthAlert; }
+    /** Null or a value below 1 switches the threshold off. */
+    public void setCapacityAlert(Integer waitAlertMinutes, Integer queueLengthAlert) {
+        this.waitAlertMinutes = waitAlertMinutes == null || waitAlertMinutes < 1 ? null : waitAlertMinutes;
+        this.queueLengthAlert = queueLengthAlert == null || queueLengthAlert < 1 ? null : queueLengthAlert;
+    }
 
     /** Keys a series rule can match this station by: id, HIS code, department and names (docs/spec/02 §8.2). */
     public java.util.Set<String> matchKeys() {

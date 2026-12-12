@@ -1,0 +1,77 @@
+body { font-family: 'Plus Jakarta Sans', Arial, sans-serif; color: #3D4A57; }
+
+section { box-sizing: border-box; padding: 96px 128px; background: #F4F6F3; display: flex; flex-direction: column; gap: 40px; counter-increment: page; }
+section.dark { background: #0B1F33; color: #C9D6E2; }
+
+h1, h2, h3 { font-family: 'Sora', Arial, sans-serif; color: #0B1F33; margin: 0; }
+section.dark h1, section.dark h2, section.dark h3 { color: #F4F6F3; }
+h1 { font-size: 112px; font-weight: 700; line-height: 1.02; }
+h2 { font-size: 58px; font-weight: 700; line-height: 1.12; }
+h3 { font-size: 32px; font-weight: 700; line-height: 1.25; }
+
+.eyebrow { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #0F766E; }
+section.dark .eyebrow { color: #F5B83D; }
+.lead { margin: 0; font-size: 32px; line-height: 1.45; }
+.small { margin: 0; font-size: 24px; line-height: 1.45; color: #5B6875; }
+section.dark .small { color: #9FB3C4; }
+
+.head { display: flex; flex-direction: column; gap: 14px; }
+
+/* text left, screenshots right */
+.split { flex: 1; display: grid; grid-template-columns: 560px 1fr; gap: 64px; align-items: center; }
+.copy { display: flex; flex-direction: column; gap: 26px; }
+.points { margin: 0; padding-left: 34px; font-size: 28px; line-height: 1.4; }
+.points li { margin-top: 0; margin-bottom: 14px; }
+section.dark .points { color: #C9D6E2; }
+.stage { display: flex; gap: 28px; justify-content: center; align-items: center; }
+.stack { display: flex; flex-direction: column; gap: 28px; align-items: center; }
+
+.shot { border-radius: 18px; background: #FFFFFF; object-fit: contain; box-shadow: 0 12px 40px rgba(11, 31, 51, 0.18); }
+.phone { border-radius: 30px; background: #FFFFFF; object-fit: contain; border: 6px solid #0B1F33; box-shadow: 0 12px 40px rgba(11, 31, 51, 0.22); }
+
+/* three phones in a row */
+.trio { flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 48px; }
+.fig { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.figcap { display: flex; flex-direction: column; gap: 6px; width: 440px; }
+.step { margin: 0; font-family: 'Sora', Arial, sans-serif; font-size: 26px; font-weight: 700; color: #0F766E; text-align: center; }
+.capline { margin: 0; font-size: 24px; line-height: 1.4; text-align: center; color: #3D4A57; }
+
+/* two wide screens side by side */
+.duo { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+.duo .fig { align-items: flex-start; }
+.duo .figcap { width: 808px; }
+.duo .step, .duo .capline { text-align: left; }
+
+/* note pill */
+.note { margin: 0; align-self: flex-start; font-size: 24px; line-height: 1.35; padding: 12px 22px; border-radius: 12px; background: #FFF4DB; color: #5A3E00; }
+section.dark .note { background: #16324D; color: #F5D58A; }
+
+/* journey cards */
+.flow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 18px; }
+.card { display: flex; flex-direction: column; gap: 14px; padding: 28px 22px; border-radius: 18px; background: #12304B; }
+.card .num { margin: 0; font-family: 'Sora', Arial, sans-serif; font-size: 44px; font-weight: 800; color: #F5B83D; }
+.card h3 { font-size: 28px; }
+.card .txt { margin: 0; font-size: 24px; line-height: 1.4; color: #BFD3E2; }
+.legend { display: flex; gap: 40px; }
+
+/* cover */
+section.cover { justify-content: space-between; }
+.badge { margin: 0; align-self: flex-start; font-family: 'Sora', Arial, sans-serif; font-size: 28px; font-weight: 700; padding: 12px 26px; border-radius: 999px; background: #0F766E; color: #F4F6F3; }
+.series { display: flex; gap: 20px; }
+.tk { margin: 0; font-family: 'Sora', Arial, sans-serif; font-size: 44px; font-weight: 800; padding: 10px 26px; border-radius: 16px; color: #F4F6F3; }
+.tk.a { background: #0F766E; }
+.tk.b { background: #4F46E5; }
+.tk.c { background: #B7791F; }
+
+/* status slide */
+.cols { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 64px; }
+.col { display: flex; flex-direction: column; gap: 24px; }
+.facts { display: flex; gap: 24px; }
+.fact { display: flex; flex-direction: column; gap: 6px; padding: 22px 30px; border-radius: 16px; background: #12304B; }
+.fact .big { margin: 0; font-family: 'Sora', Arial, sans-serif; font-size: 44px; font-weight: 800; color: #F5B83D; }
+.fact .lbl { margin: 0; font-size: 24px; color: #BFD3E2; }
+
+/* arrival motion */
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0px); } }
+.shot, .phone { animation: rise 600ms ease-out both; }
+.card { animation: rise 500ms ease-out both; animation-delay: calc(var(--i) * 90ms); }

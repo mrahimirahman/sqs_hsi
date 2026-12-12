@@ -49,6 +49,10 @@ public class PushProvider implements NotificationConsumer.Provider {
 
     @Override
     public void send(String kind, String visitId, String ticket, Map<String, Object> payload) {
+        if ("APPOINTMENT_REMINDER".equals(kind)) {
+            sendReminder(payload);
+            return;
+        }
         if (!KINDS.contains(kind) || visitId == null || visitId.isBlank() || "?".equals(visitId)) {
             return;
         }
@@ -58,7 +62,7 @@ public class PushProvider implements NotificationConsumer.Provider {
             return;
         }
         for (CoreClient.Subscription s : subs) {
-            PushMessages.Message m = PushMessages.build(kind, s.language(), payload);
+            PushMessages.Message m = PushMessages.build(kind, s.language(), payload, s.companion());
             String status;
             String detail;
             try {
@@ -83,6 +87,47 @@ public class PushProvider implements NotificationConsumer.Provider {
             } catch (RuntimeException e) {
                 log.warn("could not report outcome for {} {}: {}", kind, visitId, e.getMessage());
             }
+        }
+    }
+
+    /**
+     * Day-before appointment reminder: to the patient-level subscriptions (API-P17), fetched by reminder id (API-I04),
+     * each in its own language; outcomes go back with the reminder id (API-I03). Without a subscription the reminder is
+     * SUPPRESSED here and only the LOG line remains (no SMS gateway yet).
+     */
+    private void sendReminder(Map<String, Object> payload) {
+        String reminderId = payload.get("reminder_id") == null ? null : String.valueOf(payload.get("reminder_id"));
+        if (reminderId == null || reminderId.isBlank()) {
+            return;
+        }
+        String kind = "APPOINTMENT_REMINDER";
+        List<CoreClient.Subscription> subs = core.reminderSubscriptions(reminderId);
+        if (subs.isEmpty()) {
+            core.outcome(null, reminderId, kind, "PUSH", "SUPPRESSED", null, "no reminder subscription; SMS not available");
+            return;
+        }
+        String url = payload.get("link") == null ? "" : String.valueOf(payload.get("link"));
+        for (CoreClient.Subscription s : subs) {
+            PushMessages.Message m = PushMessages.build(kind, s.language(), payload);
+            String[] result = deliver(s, PushMessages.payload(m, kind, s.language(), reminderId, url), 86_400);
+            log.info("notify kind={} reminder={} channel=PUSH status={} {}", kind, reminderId, result[0], result[1]);
+            try {
+                core.outcome(null, reminderId, kind, "PUSH", result[0], s.id(), result[1]);
+            } catch (RuntimeException e) {
+                log.warn("could not report outcome for {} {}: {}", kind, reminderId, e.getMessage());
+            }
+        }
+    }
+
+    /** One encrypted push; answers {status, detail}: SENT on 2xx, GONE on 404/410, else FAILED. */
+    private String[] deliver(CoreClient.Subscription s, Map<String, Object> body, int ttl) {
+        try {
+            HttpResponse response = push.send(new Notification(s.endpoint(), s.p256dh(), s.auth(), json.writeValueAsBytes(body), ttl));
+            int code = response.getStatusLine().getStatusCode();
+            String status = code == 404 || code == 410 ? "GONE" : code >= 200 && code < 300 ? "SENT" : "FAILED";
+            return new String[] {status, "HTTP " + code};
+        } catch (Exception e) {
+            return new String[] {"FAILED", e.getClass().getSimpleName() + ": " + e.getMessage()};
         }
     }
 }

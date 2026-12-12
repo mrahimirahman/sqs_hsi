@@ -67,6 +67,7 @@ public class NotificationConsumer {
             case "tracker.called" -> "CALLED"; // carries the station name and room label (docs/spec/04 EV-10)
             case "entry.recalled" -> "RECALLED";
             case "qms.notify.five_left" -> "FIVE_LEFT";
+            case "qms.notify.appointment_reminder" -> "APPOINTMENT_REMINDER"; // day before; clinic, time and check-in link only
             case "qms.visit.completed" -> "VISIT_DONE";
             case "his.appointment.upserted" -> "REMINDER_SCHEDULE";
             default -> null;
@@ -75,7 +76,9 @@ public class NotificationConsumer {
             return;
         }
         Object aggregate = envelope.get("aggregate");
-        String visitId = payload.get("visit_id") != null ? String.valueOf(payload.get("visit_id"))
+        // an appointment reminder belongs to a reminder row (its aggregate), not to a visit
+        String visitId = "APPOINTMENT_REMINDER".equals(kind) ? null
+                : payload.get("visit_id") != null ? String.valueOf(payload.get("visit_id"))
                 : aggregate instanceof Map<?, ?> a ? String.valueOf(a.get("id")) : "?";
         String ticket = String.valueOf(payload.getOrDefault("ticket", "?"));
         for (Provider p : providers) {

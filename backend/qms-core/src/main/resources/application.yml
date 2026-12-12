@@ -54,6 +54,10 @@ management:
   metrics:
     tags:
       application: qms-core
+    # histogram buckets for the Grafana latency panels (call-next p95, NFR-02)
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 # QMS settings. Constants mirror docs/spec/02 §1, 07 §1 and 08 §1; facility defaults are seeded by Flyway.
 hqs:
@@ -82,7 +86,17 @@ hqs:
     check-in-window-min: 60
     estimate-alpha: 0.3
     estimate-window: 20
+    # wait-time prediction from history (docs/spec/02 §7.1, V15): weeks aggregated into station_wait_profile, today's
+    # served entries at which live and history weigh equally, nightly rebuild (facility time; API-A26 rebuilds on demand)
+    prediction-history-weeks: 8
+    prediction-min-samples: 5
+    prediction-rebuild-cron: "0 15 2 * * *"
     projection-tick-sec: 30
+    # automatic no-show rule (per station, off by default; docs/spec/02 §6): sweep interval in seconds
+    auto-no-show-sweep-sec: 30
+  # Blood lab (V16): fasting patients weigh like a priority category until FASTING_PRIORITY_UNTIL (local time)
+  lab:
+    fasting-priority-until: "10:00"
   events:
     outbound-exchange: qms.events
     inbound-exchange: his.events
@@ -94,6 +108,15 @@ hqs:
     # Development VAPID pair; production sets both from the secret store (the private key only in notification-worker)
     vapid-public-key: ${QMS_VAPID_PUBLIC_KEY:BAzLmOHjnRbKTz7AoQuHHwrhBTLxp6uDkn61OQyHbTW4EiOAfxl5Idr1M3RzWSggAsXcb35lgC0dgEtyeUOxanE}
     vapid-subject: ${QMS_VAPID_SUBJECT:mailto:qms@hsi.moh.gov.my}
+  # Day-before appointment reminder (docs/spec/07 §1, §3; V12). The job checks every reminder-tick-sec whether it is
+  # due (at or after REMINDER_HOUR and outside QUIET_HOURS) and reminds tomorrow's patients once each; the facility
+  # switch facility.reminders_enabled (default true) turns it off. API-A23 runs it for a date on demand.
+  notifications:
+    reminder-hour: "09:00"
+    quiet-hours-start: "22:00"
+    quiet-hours-end: "07:00"
+    reminder-tick-sec: ${QMS_REMINDER_TICK_SEC:600}
+    subscription-retention-days: 180
   payment:
     mode: ${QMS_PAYMENT_MODE:http}
     his-api-base-url: ${QMS_HIS_API_BASE_URL:http://localhost:8081/mock/his-api}

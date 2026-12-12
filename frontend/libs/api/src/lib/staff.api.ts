@@ -4,7 +4,9 @@ import {
   ArrivalResponse,
   DevLoginRequest,
   EntryResponse,
+  NextPreview,
   PharmacyStage,
+  ServicePointStateResponse,
   StaffIdentity,
   StationQueueView,
   TokenResponse,
@@ -86,6 +88,32 @@ export class StaffApi {
       `/staff/service-points/${encodeURIComponent(servicePointId)}/call-next`,
       {},
       { headers: this.command() },
+    );
+  }
+
+  /** API-S23: the room goes on break ("Rehat"); call-next answers 409 `SERVICE_POINT_PAUSED` until resumed. */
+  pause(servicePointId: string, reason?: string): Promise<ServicePointStateResponse> {
+    return this.http.post<ServicePointStateResponse>(
+      `/staff/service-points/${encodeURIComponent(servicePointId)}/pause`,
+      reason ? { reason } : {},
+      { headers: this.command() },
+    );
+  }
+
+  /** API-S24: the break ends. */
+  resume(servicePointId: string): Promise<ServicePointStateResponse> {
+    return this.http.post<ServicePointStateResponse>(
+      `/staff/service-points/${encodeURIComponent(servicePointId)}/resume`,
+      {},
+      { headers: this.command() },
+    );
+  }
+
+  /** API-S25: who call-next would pick now (server's selector, no side effects) and the break state. */
+  nextPreview(servicePointId: string): Promise<NextPreview> {
+    return this.http.get<NextPreview>(
+      `/staff/service-points/${encodeURIComponent(servicePointId)}/next-preview`,
+      { headers: this.auth() },
     );
   }
 

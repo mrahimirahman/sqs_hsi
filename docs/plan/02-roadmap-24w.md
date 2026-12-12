@@ -15,7 +15,7 @@
 | D · Deployment & go-live | 19–20 | Production environment, HIS release at HSI, final training, go-live clinic by clinic (MG-06) | All pilot clinics on QMS; rollback rehearsed |
 | E · Pilot live & hypercare | 21–24 | On-site support, daily KPI review, defect fixes, tuning of weights and thresholds | Stable four weeks; KPI report; go decision for Phase 2 (lab) |
 
-Later phases: Phase 2 Lab (≈10 weeks), Phase 3 whole hospital (≈16 weeks), k3s migration ([ADR-0015](../adr/0015-compose-first-k3s-later.md)).
+Later phases: Phase 2 Lab (≈10 weeks), Phase 3 whole hospital (≈16 weeks), k3s migration ([ADR-0015](../adr/0015-compose-first-k3s-later.md)). A first slice of the lab queue (REQ-61, [plan/05](05-backlog.md) E18) was built on 11 Dec 2026 against the mock HIS, ahead of Phase 2; the phase keeps the HIS capture points (OQ-31), lab TAT and the gaps EC-50..EC-53.
 
 ## 2. Milestones
 
@@ -36,7 +36,7 @@ Later phases: Phase 2 Lab (≈10 weeks), Phase 3 whole hospital (≈16 weeks), k
 | Workstream | A · Discovery (1–6) | B · Build (7–16) | C · Integration & UAT (15–18) | D · Go-live (19–20) | E · Hypercare (21–24) |
 |---|---|---|---|---|---|
 | Backend (qms-core, workers) | Confirm rules and constants with clinic ops; finalise OpenAPI | Skeleton T-01..T-14; then counter flows, transfer, mark-urgent, admin APIs, reports, KPI, notifications | Performance and chaos tests; fixes | Production configuration | Tuning weights, thresholds; defects |
-| Patient apps (Angular) | Device inventory (OQ-13); language review | Kiosk, tracker, TV, door; then reminder, done, find-my-ticket, my appointments, self check-in; four languages | Device lab tests; accessibility audit | Posters and QR (MG-04 if needed) | Field feedback fixes |
+| Patient apps (Angular) | Device inventory (OQ-13); language review | Kiosk, tracker, TV, door; then reminder, done, find-my-ticket, my appointments, self check-in; BM and EN only | Device lab tests; accessibility audit | Posters and QR (MG-04 if needed) | Field feedback fixes |
 | HIS build (Vaadin 7, outbox) | Code survey; interface spec; `qms-client` design; HIS test instance | Outbox writes at capture points; call panel, counter console, pharmacy console, dashboard, 4 admin screens | HIS build in the test instance; staff UAT | HIS release at HSI (OQ-15) | Super-user support; hotfixes |
 | Integration (his-adapter) | Interface spec; outbox tailing design; fallback decision (OQ-09) | Outbox relay; outbound reference table; monitor | End-to-end with the HIS test instance; DLQ drills | Production switch | Monitoring |
 | Platform and security | Dev and UAT on project infrastructure; CAS attributes; secrets store | CI gates; backups | Security review; load test; restore drill; hosting decision (OQ-14) | Production environment build; readiness review | On-call rota |

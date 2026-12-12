@@ -87,16 +87,29 @@ public class KioskController {
             throw ApiException.validation("identify_ref is invalid");
         }
         Set<String> declared = req.declaredCategories() == null ? Set.of() : new HashSet<>(req.declaredCategories());
-        IdempotencyGuard.Stored stored = idempotency.run(idempotencyKey, "kiosk-check-in:" + patientId + ":" + req.language() + ":" + declared, HttpStatus.CREATED.value(), () -> {
+        UUID groupOf = groupAnchor(tokens, req.groupToken()); // REQ-62: "Daftar ahli keluarga seterusnya" on the slip screen
+        IdempotencyGuard.Stored stored = idempotency.run(idempotencyKey, "kiosk-check-in:" + patientId + ":" + req.language() + ":" + declared + ":" + groupOf,
+                HttpStatus.CREATED.value(), () -> {
             VisitService.CheckInResult r = visits.checkIn(new VisitService.CheckInCommand(patientId, Visit.Channel.KIOSK, Visit.Presence.PHYSICAL,
-                    req.language(), false, null, null, device, numbering.locationOfDevice(device.id()), null, declared));
+                    req.language(), false, null, null, device, numbering.locationOfDevice(device.id()), null, declared, false, null, groupOf));
             var journey = queueQueries.journeyView(r.visit().getId(), r.visit().getLanguage());
             VisitDtos.PrintPayload print = req.print() ? new VisitDtos.PrintPayload(r.visit().getTicketNo(), r.trackerUrl(), Instant.now(clock), journey) : null;
             VisitDtos.SeriesRef series = numbering.series(r.visit().getSeriesCode()).map(KioskController::seriesRef).orElse(null);
             return new VisitDtos.CheckInResponse(r.visit().getId(), r.visit().getTicketNo(), journey, r.trackerToken(), r.trackerUrl(), print,
-                    series, r.visit().getPriorityCategory());
+                    series, r.visit().getPriorityCategory(), visits.groupView(r.visit(), false, "KIOSK"));
         });
         return ResponseEntity.status(stored.status()).contentType(MediaType.APPLICATION_JSON).body(stored.body());
+    }
+
+    /**
+     * REQ-62: the visit behind the first family member's tracker token. Only the patient's own token qualifies: a
+     * companion link (read-only) cannot register anyone (EC-48).
+     */
+    static UUID groupAnchor(TokenService tokens, String groupToken) {
+        if (groupToken == null || groupToken.isBlank()) {
+            return null;
+        }
+        return tokens.groupAnchor(groupToken);
     }
 
     static VisitDtos.SeriesRef seriesRef(SeriesSelector.Choice c) {

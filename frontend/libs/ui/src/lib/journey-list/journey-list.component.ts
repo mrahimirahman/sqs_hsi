@@ -5,15 +5,16 @@ export interface JourneyListStep {
   seq: number;
   station: { id: string; name: string; type?: string | null };
   status: string;
-  /** Already-translated hint shown under the station name (e.g. "Pergi sekarang"). */
+  /** Already-translated hint shown after the station name (e.g. "Pergi sekarang"). */
   hint?: string | null;
   /** Optional right-aligned detail such as an appointment time or "12 min". */
   detail?: string | null;
 }
 
 /**
- * Ordered journey: ✓ done, ● current, ○ next. Steps with status DONE are ticked,
- * ACTIVE/READY are current, everything else is upcoming (SKIPPED/CANCELLED are struck through).
+ * Ordered journey (SQS HSI P3): green check_circle done, teal radio_button_checked current, muted
+ * radio_button_unchecked next. Steps with status DONE are ticked, ACTIVE/READY are current,
+ * everything else is upcoming (SKIPPED/CANCELLED are struck through).
  */
 @Component({
   selector: 'hqs-journey-list',
@@ -22,7 +23,7 @@ export interface JourneyListStep {
     <ol class="list" [class.list--compact]="compact()">
       @for (step of steps(); track step.seq) {
         <li class="step" [attr.data-state]="stateOf(step.status)">
-          <span class="marker" aria-hidden="true">{{ markerOf(step.status) }}</span>
+          <span class="marker hqs-icon" aria-hidden="true">{{ iconOf(step.status) }}</span>
           <span class="body">
             <span class="name">{{ step.station.name }}</span>
             @if (step.hint) {
@@ -37,81 +38,77 @@ export interface JourneyListStep {
     </ol>
   `,
   styles: `
+    /* Font scales with --hqs-journey-font (16px on phones; kiosks may raise it). */
     :host {
       display: block;
+      font-size: var(--hqs-journey-font, 16px);
     }
     .list {
       list-style: none;
       margin: 0;
       padding: 0;
       display: grid;
-      gap: 10px;
+      gap: var(--hqs-space-md);
+    }
+    .list--compact {
+      gap: var(--hqs-space-xs);
     }
     .step {
       display: grid;
-      grid-template-columns: 28px minmax(0, 1fr) auto;
-      align-items: center;
-      gap: 10px;
-      min-height: 44px;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: start;
+      gap: var(--hqs-space-sm);
     }
     .list--compact .step {
-      min-height: 36px;
-      gap: 8px;
+      gap: var(--hqs-space-xs);
     }
     .marker {
-      width: 28px;
-      height: 28px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 999px;
-      font-size: 15px;
-      font-weight: 700;
+      font-size: 1.5em;
       color: var(--hqs-muted);
-      background: var(--hqs-bg);
-      border: 1px solid var(--hqs-line);
     }
     .body {
       display: flex;
-      flex-direction: column;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: 0.4em;
       min-width: 0;
+      padding-top: 0.125em;
+      line-height: 1.5;
     }
     .name {
-      font-weight: 600;
-      font-size: 16px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      font-size: 1em;
+      font-weight: 400;
+      color: var(--hqs-text);
+      overflow-wrap: anywhere;
     }
+    /* "Klinik Perubatan · Pergi sekarang": the separator is decoration only */
     .hint {
-      font-size: 13px;
+      font-size: 1em;
       color: var(--hqs-muted);
+    }
+    .hint::before {
+      content: '·';
+      margin-right: 0.4em;
     }
     .detail {
-      font-size: 13px;
+      padding-top: 0.125em;
+      font-size: 1em;
+      line-height: 1.5;
       color: var(--hqs-muted);
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
     .step[data-state='done'] .marker {
-      background: var(--hqs-success-bg);
-      color: var(--hqs-success-text);
-      border-color: transparent;
+      color: var(--hqs-success);
     }
-    .step[data-state='done'] .name {
-      color: var(--hqs-muted);
-      font-weight: 500;
-    }
-    .step[data-state='current'] .marker {
-      background: var(--hqs-teal);
-      color: var(--hqs-on-dark);
-      border-color: transparent;
-    }
-    .step[data-state='current'] .name {
-      color: var(--hqs-teal-dark);
-    }
+    .step[data-state='current'] .marker,
+    .step[data-state='current'] .name,
     .step[data-state='current'] .hint {
-      color: var(--hqs-teal-dark);
+      color: var(--hqs-teal);
       font-weight: 600;
+    }
+    .step[data-state='next'] .name {
+      color: var(--hqs-muted);
     }
     .step[data-state='dropped'] .name {
       text-decoration: line-through;
@@ -138,10 +135,17 @@ export class JourneyListComponent {
     }
   }
 
-  protected markerOf(status: string): string {
-    const state = this.stateOf(status);
-    if (state === 'done') return '✓';
-    if (state === 'current') return '●';
-    return '○';
+  /** Material Symbols ligature of the step marker; the station name is its text label. */
+  protected iconOf(status: string): string {
+    switch (this.stateOf(status)) {
+      case 'done':
+        return 'check_circle';
+      case 'current':
+        return 'radio_button_checked';
+      case 'dropped':
+        return 'block';
+      default:
+        return 'radio_button_unchecked';
+    }
   }
 }

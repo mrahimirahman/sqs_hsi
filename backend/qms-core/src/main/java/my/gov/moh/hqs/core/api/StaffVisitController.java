@@ -150,7 +150,7 @@ public class StaffVisitController {
         var journeyView = queueQueries.journeyView(v.getId(), v.getLanguage());
         VisitDtos.PrintPayload print = new VisitDtos.PrintPayload(v.getTicketNo(), r.trackerUrl(), Instant.now(clock), journeyView);
         VisitDtos.SeriesRef series = numbering.series(v.getSeriesCode()).map(KioskController::seriesRef).orElse(null);
-        return new VisitDtos.CheckInResponse(v.getId(), v.getTicketNo(), journeyView, r.trackerToken(), r.trackerUrl(), print, series, v.getPriorityCategory());
+        return new VisitDtos.CheckInResponse(v.getId(), v.getTicketNo(), journeyView, r.trackerToken(), r.trackerUrl(), print, series, v.getPriorityCategory(), null);
     }
 
     private VisitRow row(Visit v, String language) {

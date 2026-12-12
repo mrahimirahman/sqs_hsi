@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -29,6 +30,7 @@ public class HisDataService {
     private final VisitRepositories.Patients patients;
     private final VisitRepositories.Appointments appointments;
     private final VisitRepositories.HisOrders orders;
+    private final LabOrders labOrders;
     private final VisitRepositories.Visits visits;
     private final StationService stations;
     private final FieldCrypto crypto;
@@ -37,11 +39,12 @@ public class HisDataService {
     private final Clock clock;
 
     public HisDataService(VisitRepositories.Patients patients, VisitRepositories.Appointments appointments, VisitRepositories.HisOrders orders,
-                          VisitRepositories.Visits visits, StationService stations, FieldCrypto crypto, HqsProperties props,
+                          LabOrders labOrders, VisitRepositories.Visits visits, StationService stations, FieldCrypto crypto, HqsProperties props,
                           ApplicationEventPublisher events, Clock clock) {
         this.patients = patients;
         this.appointments = appointments;
         this.orders = orders;
+        this.labOrders = labOrders;
         this.visits = visits;
         this.stations = stations;
         this.crypto = crypto;
@@ -122,6 +125,53 @@ public class HisDataService {
     @Transactional
     public HisOrder upsertOrder(String hisOrderId, String mrn, HisOrder.Kind kind, String stationHisCode, int itemsCount,
                                 Instant issuedAt, String sourceMessageId, Instant occurredAt) {
+        HisOrder o = saveOrder(hisOrderId, mrn, kind, stationHisCode, itemsCount, issuedAt, null, sourceMessageId, occurredAt);
+        events.publishEvent(new VisitEvents.HisOrderReceived(o.getId(), o.getPatientId(), kind));
+        return o;
+    }
+
+    /** MSG-04 lab details (V16): tests (code and name only), fasting, pre-clinic flag, wait-for-result, priority. */
+    public record LabDetails(List<LabOrder.Test> tests, boolean fasting, Boolean preClinic, Boolean waitForResult, LabOrder.Priority priority,
+                             String hisApptId, LocalDate serviceDate) {
+    }
+
+    /**
+     * MSG-04 with the lab details: the order and its details are stored before the journey hears of it, so the journey
+     * engine can place the LAB step (before or after the clinic) from the pre-clinic flag. {@code serviceDate} is the day
+     * of the blood draw when the HIS orders it in advance; by default the day of the order.
+     */
+    @Transactional
+    public HisOrder upsertLabOrder(String hisOrderId, String mrn, String stationHisCode, Instant orderedAt, LabDetails details,
+                                   String sourceMessageId, Instant occurredAt) {
+        Instant now = Instant.now(clock);
+        int tests = details.tests() == null ? 0 : details.tests().size();
+        HisOrder o = saveOrder(hisOrderId, mrn, HisOrder.Kind.LAB, stationHisCode, Math.max(1, tests), orderedAt, details.serviceDate(), sourceMessageId, occurredAt);
+        LabOrder lab = labOrders.findById(o.getId()).orElseGet(() -> new LabOrder(o.getId(), now));
+        lab.update(details.tests(), details.fasting(), details.preClinic(), details.waitForResult(), details.priority(), details.hisApptId(), now);
+        labOrders.save(lab);
+        events.publishEvent(new VisitEvents.HisOrderReceived(o.getId(), o.getPatientId(), HisOrder.Kind.LAB));
+        return o;
+    }
+
+    /** MSG-09 his.lab.result_ready: the result is available; a clinic step waiting for it is released by the journey. */
+    @Transactional
+    public Optional<LabOrder> labResultReady(String hisOrderId, Instant readyAt) {
+        Instant now = Instant.now(clock);
+        Optional<HisOrder> order = orders.findByHisOrderId(hisOrderId);
+        if (order.isEmpty()) {
+            log.info("result ready for unknown lab order {}", hisOrderId);
+            return Optional.empty();
+        }
+        HisOrder o = order.get();
+        LabOrder lab = labOrders.findById(o.getId()).orElseGet(() -> labOrders.save(new LabOrder(o.getId(), now)));
+        if (lab.resultReady(readyAt, now)) {
+            events.publishEvent(new VisitEvents.LabResultReady(o.getId(), o.getPatientId()));
+        }
+        return Optional.of(lab);
+    }
+
+    private HisOrder saveOrder(String hisOrderId, String mrn, HisOrder.Kind kind, String stationHisCode, int itemsCount,
+                               Instant issuedAt, LocalDate forDate, String sourceMessageId, Instant occurredAt) {
         Instant now = Instant.now(clock);
         Patient p = patients.findByFacilityCodeAndMrn(props.getFacility(), mrn)
                 .orElseGet(() -> patients.save(new Patient(props.getFacility(), mrn, now)));
@@ -136,7 +186,7 @@ public class HisDataService {
             };
             stationId = stations.stations().stream().filter(s -> s.getType() == type).map(Station::getId).findFirst().orElse(null);
         }
-        LocalDate serviceDate = issuedAt.atZone(props.zone()).toLocalDate();
+        LocalDate serviceDate = forDate != null ? forDate : issuedAt.atZone(props.zone()).toLocalDate();
         Optional<HisOrder> existing = orders.findByHisOrderId(hisOrderId);
         HisOrder o;
         if (existing.isPresent()) {
@@ -145,7 +195,6 @@ public class HisDataService {
         } else {
             o = orders.save(new HisOrder(hisOrderId, p.getId(), kind, stationId, itemsCount, issuedAt, serviceDate, sourceMessageId, occurredAt));
         }
-        events.publishEvent(new VisitEvents.HisOrderReceived(o.getId(), p.getId(), kind));
         return o;
     }
 

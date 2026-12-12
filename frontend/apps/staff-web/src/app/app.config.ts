@@ -10,6 +10,7 @@ import { COMMON_TRANSLATIONS, provideTranslations } from '@hqs/i18n';
 import { environment } from '../environments/environment';
 import { appRoutes } from './app.routes';
 import { staffHeadersInterceptor } from './auth/staff-headers.interceptor';
+import { LAB_TRANSLATIONS } from './lab/lab.translations';
 import { STAFF_TRANSLATIONS } from './staff.translations';
 import { provideServiceWorker } from '@angular/service-worker';
 
@@ -22,6 +23,7 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([staffHeadersInterceptor])),
     provideTranslations(COMMON_TRANSLATIONS),
     provideTranslations(STAFF_TRANSLATIONS),
+    provideTranslations(LAB_TRANSLATIONS),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
       registrationStrategy: 'registerWhenStable:30000',

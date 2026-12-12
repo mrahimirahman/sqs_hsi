@@ -88,6 +88,13 @@ public class PaymentService {
      */
     @Transactional
     public PaymentIntent start(UUID patientId, String locationCode, String language, Set<String> declared, Visit.Channel channel, Actor actor) {
+        return start(patientId, locationCode, language, declared, channel, actor, null);
+    }
+
+    /** {@code groupOfVisitId}: the family member's visit this one joins at check-in (REQ-62). */
+    @Transactional
+    public PaymentIntent start(UUID patientId, String locationCode, String language, Set<String> declared, Visit.Channel channel, Actor actor,
+                               UUID groupOfVisitId) {
         IssuingLocation loc = numbering.location(locationCode).orElseThrow(() -> ApiException.notFound("issuing location " + locationCode));
         if (!loc.isSelfPaymentEnabled()) {
             throw ApiException.conflict("SELF_PAYMENT_OFF", "Self-payment is not switched on at " + locationCode);
@@ -128,6 +135,7 @@ public class PaymentService {
 
         PaymentIntent intent = new PaymentIntent(props.getFacility(), patientId, today, locationCode, language, channel.name(),
                 actor == null ? null : actor.id(), declared, first.getHisApptId(), enc, now);
+        intent.linkGroup(groupOfVisitId);
         if (intent.isExempt()) {
             intent.notRequired(now);
             intents.save(intent);
@@ -228,7 +236,7 @@ public class PaymentService {
         }
         VisitService.CheckInResult r = visits.checkIn(new VisitService.CheckInCommand(intent.getPatientId(), Visit.Channel.valueOf(intent.getChannel()),
                 Visit.Presence.PHYSICAL, intent.getLanguage(), false, null, null, actor == null ? Actor.system() : actor, intent.getLocationCode(), null,
-                intent.declared(), true, intent.getHisEncounterId()));
+                intent.declared(), true, intent.getHisEncounterId(), intent.getGroupVisitId()));
         intent.attachVisit(r.visit().getId(), now);
     }
 
@@ -274,13 +282,13 @@ public class PaymentService {
     public PaymentViews.SelfCheckInResponse view(PaymentIntent intent) {
         PaymentViews.PaymentView payment = paymentView(intent);
         if (intent.getVisitId() == null) {
-            return new PaymentViews.SelfCheckInResponse(payment, null, null, null, null, null, null, null, null);
+            return new PaymentViews.SelfCheckInResponse(payment, null, null, null, null, null, null, null, null, null);
         }
         Visit v = visits.get(intent.getVisitId());
         String token = tokens.issueForVisit(v.getId(), v.getServiceDate(), intent.getChannel());
         PaymentViews.SeriesRef series = numbering.series(v.getSeriesCode()).map(PaymentService::seriesRef).orElse(null);
         return new PaymentViews.SelfCheckInResponse(payment, v.getId(), v.getTicketNo(), queries.journeyView(v.getId(), v.getLanguage()), token,
-                tokens.trackerUrl(token), v.getOpenedAt(), series, v.getPriorityCategory());
+                tokens.trackerUrl(token), v.getOpenedAt(), series, v.getPriorityCategory(), visits.groupView(v, false, intent.getChannel()));
     }
 
     public PaymentViews.PaymentView paymentView(PaymentIntent i) {

@@ -1,5 +1,5 @@
 import { inject, Injectable, signal } from '@angular/core';
-import { ApiError, EntryResponse, PharmacyStage, QueueEntryView, StaffApi } from '@hqs/api';
+import { ApiError, EntryResponse, PharmacyStage, QueueEntryView, ServicePointState, StaffApi } from '@hqs/api';
 import { I18nService } from '@hqs/i18n';
 import { ToastService } from '@hqs/ui';
 import { environment } from '../../environments/environment';
@@ -36,6 +36,15 @@ export class StaffCommands {
       }),
     );
     return res;
+  }
+
+  /** API-S23 / API-S24: put the room on break ("Rehat") or end it. Resolves the new state, `undefined` on failure. */
+  async setPaused(servicePointId: string, paused: boolean): Promise<ServicePointState | undefined> {
+    const res = await this.run(() => (paused ? this.api.pause(servicePointId) : this.api.resume(servicePointId)));
+    if (!res) return undefined;
+    const sp = servicePointLabel(res.service_point, servicePointId);
+    this.toast.show(this.t(paused ? 'staff.call.paused_toast' : 'staff.call.resumed_toast', { sp }));
+    return res.service_point;
   }
 
   async recall(entry: QueueEntryView): Promise<EntryResponse | undefined> {

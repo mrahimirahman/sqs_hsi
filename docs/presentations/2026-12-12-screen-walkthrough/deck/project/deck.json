@@ -1,0 +1,41 @@
+{
+  "v": 5,
+  "attachments": {},
+  "createdOnFiles": { "at": "2026-12-11T23:17:16.590Z", "v": 1 },
+  "lists": "css",
+  "format": { "v": 1, "shared": ["project/deck.css"] },
+  "title": "SQS Hospital Sultan Ismail — Screen Walkthrough",
+  "order": [
+    "cover",
+    "journey",
+    "kiosk-start",
+    "kiosk-series",
+    "kiosk-pay",
+    "phone-checkin",
+    "tracker",
+    "follow-on",
+    "arrival",
+    "call-panel",
+    "pharmacy",
+    "lab",
+    "door",
+    "tv",
+    "settings",
+    "satisfaction",
+    "monitoring",
+    "status"
+  ],
+  "sections": {
+    "intro": { "description": "What SQS is and the patient journey on one page.", "start": "cover" },
+    "patient": { "description": "What the patient sees: kiosk, phone check-in and payment, live tracker.", "start": "kiosk-start" },
+    "staff": { "description": "What staff use: clinic arrival, call panel, pharmacy and lab consoles.", "start": "arrival" },
+    "displays": { "description": "Public displays: door display per room and the optional waiting-area TV.", "start": "door" },
+    "admin": { "description": "Settings HSI controls itself, reports and device monitoring.", "start": "settings" },
+    "close": { "description": "Where the project stands and next steps.", "start": "status" }
+  },
+  "faces": {
+    "sora": { "family": "Sora", "href": "https://fonts.googleapis.com/css2?family=Sora:wght@400..800&display=swap" },
+    "plus-jakarta-sans": { "family": "Plus Jakarta Sans", "href": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400..800&display=swap" }
+  },
+  "designSystems": []
+}

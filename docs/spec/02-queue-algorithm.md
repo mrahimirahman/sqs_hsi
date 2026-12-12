@@ -1,6 +1,6 @@
 # 02 · Queue algorithm
 
-**Owns:** eligibility, ordering, the virtual-queue hold, the *5 left* trigger, call/recall/skip/no-show timing, wait estimates, ticket numbering, and all queue and timing constants. States are defined in [01-domain-model.md](01-domain-model.md) §3.2; journey rules in [03-journey-rules.md](03-journey-rules.md).
+**Owns:** eligibility, ordering, the virtual-queue hold, the *5 left* trigger, call/recall/skip/no-show timing, wait estimates and their prediction from history, ticket numbering, the automatic no-show and late-arrival rules, station capacity alerts, the lab fasting weight, and all queue and timing constants. States are defined in [01-domain-model.md](01-domain-model.md) §3.2; journey rules in [03-journey-rules.md](03-journey-rules.md).
 
 ## 1. Constants
 
@@ -10,8 +10,8 @@ Defined once here; referenced by name everywhere else. All are configurable per 
 |---|---|---|
 | `WEIGHT_STANDARD` | 1.0 | Weight of the STANDARD category and of categories without clinic priority (§8.5) |
 | `WEIGHT_PRIORITY` | 2.0 | Weight of categories with clinic priority (ELDERLY, OKU, PREGNANT by default, §8.5); waiting time counts double |
-| `MAX_CALLS` | 3 | Call attempts (first call + recalls or skips) before an entry becomes NO_SHOW |
-| `CALL_TIMEOUT_MIN` | 3 | Minutes after a call with no serve-start before the staff screen prompts *Recall / Skip*; no automatic state change |
+| `MAX_CALLS` | 3 | Call attempts (first call + recalls or skips) before an entry becomes NO_SHOW; also the default number of calls before the automatic no-show rule acts (§6.1) |
+| `CALL_TIMEOUT_MIN` | 3 | Minutes after a call with no serve-start before the staff screen prompts *Recall / Skip*; no automatic state change, except at stations with the automatic no-show rule on (§6.1) |
 | `FIVE_LEFT_THRESHOLD` | 5 | Eligible entries ahead at which the FIVE_LEFT notification fires |
 | `HOLD_ON` | 0.90 | Occupancy at or above which virtual entries are held |
 | `HOLD_OFF` | 0.85 | Occupancy below which held entries are released (hysteresis) |
@@ -20,6 +20,13 @@ Defined once here; referenced by name everywhere else. All are configurable per 
 | `ESTIMATE_ALPHA` | 0.3 | EWMA smoothing factor for service time |
 | `ESTIMATE_WINDOW` | 20 | Number of recent served entries feeding the EWMA |
 | `PROJECTION_TICK_SEC` | 30 | Interval at which the Redis order projection is recomputed even without events |
+| `AUTO_NO_SHOW_SWEEP_SEC` | 30 | Interval of the automatic no-show sweep (§6.1); property `hqs.queue.auto-no-show-sweep-sec`, not per station |
+| `LATE_ARRIVAL_MIN` | off (none) | Minutes after the appointment beyond which a check-in counts as late (§6.2); set per station (`Station.late_arrival_min`, 1–480; none = rule off) through API-A20 |
+| `ALERT_EVAL_SEC` | 60 | Interval at which station capacity alerts are evaluated (§11); property `hqs.alerts.evaluate-interval`, not per station |
+| `ALERT_CLEAR_RATIO` | 0.80 | Fraction of the threshold below which an active capacity alert clears (hysteresis, §11); not configurable |
+| `PREDICTION_HISTORY_WEEKS` | 8 | Weeks of completed entries aggregated into the station wait profile (§7.1); property `hqs.queue.prediction-history-weeks`, not per station |
+| `PREDICTION_MIN_SAMPLES` | 5 | Entries served today at which the live estimate and the history weigh equally in the blend (§7.1); also sets the thin-history limit; property `hqs.queue.prediction-min-samples` |
+| `FASTING_PRIORITY_UNTIL` | 10:00 | Local time until which a fasting patient's lab entry weighs like a priority category (§12); property `hqs.lab.fasting-priority-until`, not per station |
 
 ## 2. Eligibility
 
@@ -71,7 +78,9 @@ For each WAITING entry *e* with a push subscription or phone, when the number of
 
 | Command | Precondition | Effect |
 |---|---|---|
-| **call-next** (service point *sp*) | *sp* OPEN and not SERVING | First eligible entry → CALLED; `call_count` = 1; announce on TV, door, phone. |
+| **call-next** (service point *sp*) | *sp* OPEN, not on break, and not SERVING | First eligible entry → CALLED; `call_count` = 1; announce on TV, door, phone. |
+| **pause** (*sp* on break, "Rehat") | *sp* has no CALLED or SERVING entry (else 409 `SERVICE_POINT_BUSY`, EC-35) | `paused_at` set (a second pause keeps the first time); call-next at *sp* answers 409 `SERVICE_POINT_PAUSED`; the door shows the break and no number; EV-15 (REQ-44, API-S23). |
+| **resume** ("Sambung") | *sp* on break (otherwise a no-op) | `paused_at` cleared; call-next works again; EV-16 (API-S24). |
 | **recall** | entry CALLED or SKIPPED or NO_SHOW; `call_count` < `MAX_CALLS` (NO_SHOW: staff override allowed, logged) | `call_count` + 1; re-announce. From NO_SHOW this is a REINSTATE followed by CALL. |
 | **skip** | entry CALLED | → SKIPPED; counts as one attempt; *sp* freed so call-next can proceed. Skipped entries stay recallable and are listed under *No-show / skipped*. |
 | **no-show** | entry CALLED or SKIPPED | → NO_SHOW (held). Also the result of a recall attempt when `call_count` ≥ `MAX_CALLS`. |
@@ -80,25 +89,82 @@ For each WAITING entry *e* with a push subscription or phone, when the number of
 | **transfer** | entry WAITING or CALLED, target OPEN | → TRANSFERRED; new entry at target with `joined_at` preserved when the target is in the same visit and day (EC-08). |
 | **mark-urgent** | visit non-terminal; clinical staff role | `visit.urgent` = true; current and future entries ordered as U (INV-6); logged. |
 
-`CALL_TIMEOUT_MIN` after a call with no serve-start, the staff screen highlights the entry and offers *Recall* and *Skip*; nothing changes automatically. A patient who re-checks in after NO_SHOW returns to WAITING at the end of the order (`joined_at` = now); keeping their place is a per-facility option, default off (EC-09).
+**Next-patient preview** (REQ-45, API-S25): the call panel asks which entry call-next would pick now at *sp*. The preview runs the same selector as call-next (eligibility §2, order §3, the point's series §8.4) and changes nothing; it answers *none* when no entry is eligible, and it is reloaded with every queue reload, so it can differ from the actual call if the queue changes in between.
+
+`CALL_TIMEOUT_MIN` after a call with no serve-start, the staff screen highlights the entry and offers *Recall* and *Skip*; nothing changes automatically unless the station has the automatic no-show rule on (§6.1). A patient who re-checks in after NO_SHOW returns to WAITING at the end of the order (`joined_at` = now); keeping their place is a per-facility option, default off (EC-09).
+
+### 6.1 Automatic no-show (REQ-50)
+
+Per station, off by default (migration V10, set through API-A20, settings tab "Peraturan giliran"). Station fields: `auto_no_show_enabled` (default false), `auto_no_show_after_calls` (1–10; none = `MAX_CALLS`) and `auto_requeue_once` (default true).
+
+| Rule | Behaviour |
+|---|---|
+| Sweep | Every `AUTO_NO_SHOW_SWEEP_SEC`, at each station with the rule on, the system looks at CALLED entries. |
+| When it acts | The entry has been called at least `auto_no_show_after_calls` times (first call and recalls) and `CALL_TIMEOUT_MIN` has passed since `last_called_at` without serve-start. SERVING, SKIPPED and NO_SHOW entries are never touched. |
+| First time: re-queue | If `auto_requeue_once` is on and the entry has not been re-queued yet (`requeue_count` = 0): back to WAITING at the end of the order (`joined_at` = now) with the **same ticket number**; `call_count` reset to 0; `requeue_count` + 1; service point freed so call-next can proceed. CallEvent SKIP (note `AUTO_REQUEUE`); events `entry.skipped` (with `requeued` true) and EV-02 `queue.updated`. The call panel shows the chip "Diulang giliran". |
+| Next time, or re-queue off | → NO_SHOW (`held`), as a staff no-show: CallEvent NO_SHOW (note `AUTO`), EV-07 `entry.no_show`. |
+| Staff | Can still recall a SKIPPED or NO_SHOW entry (§6 *recall*, reinstate); a manual recall before the sweep acts simply restarts the timeout from the new call. |
+| Audit | Every automatic action is written with actor SYSTEM: `queue.auto_requeue` or `queue.no_show` with reason `AUTO_NO_SHOW`. |
+
+With the rule off (the default) `CALL_TIMEOUT_MIN` only prompts staff, as in §6.
+
+### 6.2 Late arrival (REQ-51)
+
+Per station, off by default: the station's `LATE_ARRIVAL_MIN` (column `late_arrival_min`, migration V10; none = off).
+
+| Rule | Behaviour |
+|---|---|
+| When judged | When the queue entry is created: the visit's check-in time against the appointment of **that step** (the station's own appointment, not the first of the day). |
+| Late | Check-in more than `LATE_ARRIVAL_MIN` after the appointment: `late_min` is recorded on the entry; the entry keeps its category label but takes `WEIGHT_STANDARD`; its `joined_at` is never earlier than the check-in time. |
+| `arrival_required` stations | Judged again at the counter scan (API-S22, §10), with the scan time as reference; if late, `joined_at` becomes the scan time. An entry already late is left alone. |
+| Not affected | URGENT patients stay at the front (§3); walk-ins and entries without an appointment are never late; a patient on time is unchanged. |
+| Visible | QueueEntryView (API-S01) carries `late`, `late_min`; the tracker position (API-P03, EV-09) carries `late`; the call panel grid and the tracker show the chip "Lewat". |
+| Audit | `queue.late_arrival` with actor SYSTEM, weight before and after, `late_min`, `joined_at`. |
+
+This changes the weight after INV-6's creation point only at `arrival_required` stations, where the counter scan is when the patient enters the callable queue.
 
 ## 7. Wait estimate
 
-Shown on the tracker and kiosk as a range, never a promise.
+Shown on the tracker as a range, never a promise. Rewritten 11 Dec 2026 for the prediction from history (REQ-58, migration V15); the live part is the EWMA of before.
 
 ```
-s̄(S)        = EWMA of (SERVE_END − SERVE_START) over the last ESTIMATE_WINDOW served entries at S,
+live(S)      = EWMA of (SERVE_END − SERVE_START) over the last ESTIMATE_WINDOW served entries at S,
                alpha = ESTIMATE_ALPHA, floored at Station.default_service_min
-active(S)    = service points at S with status OPEN
+active(S)    = service points at S with status OPEN and NOT on break (§6 pause); on a station whose
+               counters are split by series (§8.4), only the points that call the patient's series
 ahead(e)     = eligible entries ordered before e
-remaining    = max(0, s̄(S) − elapsed of the entry currently SERVING at e's likely service point), or 0
-estimate(e)  = ahead(e) × s̄(S) / max(1, active(S)) + remaining
-display      = round to 5 min; show as "~N min" with a ±30 % range in the detail view
+hist         = pooled history for the hours the wait spans (§7.1), or none
+today        = entries served at S since local midnight
+w            = today / (today + PREDICTION_MIN_SAMPLES)          (1 when there is no history, 0 when nothing served today)
+mid          = w × live + (1 − w) × hist.service_median
+high         = w × live × 1.3 + (1 − w) × hist.service_P80
+estimate(e)  = round5(ahead(e) × mid / max(1, active(S)))
+range(e)     = low = estimate(e); high = ceil5(ahead(e) × high / max(1, active(S))), at least low + 5 when ahead > 0
+display      = "~15–25 min" (low–high); "~N min" when the range collapses; hint "Anggaran kasar" when confidence is low
 ```
 
-For PHARMACY the estimate uses the EWMA of PREPARATION → READY instead, and the tracker says "Your medicine is being prepared" until `pharmacy_stage` = READY.
+**A room on break no longer counts.** Since 11 Dec 2026 a service point with `paused_at` set (REQ-44) is excluded from `active(S)`, so the estimate grows while a room rests; it was counted before (the former open item of [plan/05](../plan/05-backlog.md) E5.7 is closed).
 
-Estimates are recomputed with the projection (§3) and pushed as EV tracker.position.
+Each estimate carries `estimate_source` ∈ {`live` (no usable history), `history` (nothing served today yet), `blend`} and `estimate_confidence` ∈ {`high`, `medium`, `low`}: the history is *thin* below 3 days with service in the hours used or below 4 × `PREDICTION_MIN_SAMPLES` served entries; the live side is *thin* below `PREDICTION_MIN_SAMPLES` served today; `high` when neither is thin, `medium` when one is, `low` when both are. The 1.3 factor is the former ±30 % band kept for the live side.
+
+For PHARMACY the estimate uses the EWMA of PREPARATION → READY instead, and the tracker says "Your medicine is being prepared" until `pharmacy_stage` = READY; pharmacy entries take no part in the history or in the accuracy metric.
+
+Estimates are recomputed with the projection (§3) and pushed as EV-09 `tracker.position` with the range, source and confidence (API-P03). The staff queue (API-S01) carries the same prediction once per station for the **last eligible entry** (`station.expected_wait`), shown on the call panel as the chip "Anggaran tunggu (terakhir)".
+
+### 7.1 Wait profile and prediction from history (REQ-58)
+
+Built 11 Dec 2026 (`WaitProfileService`, `WaitPrediction`; migration V15). Aggregates only, no patient data ([ADR-0021](../adr/0021-ai-model-hosting-and-data-minimisation.md)).
+
+| Topic | Rule |
+|---|---|
+| Profile | StationWaitProfile ([01 §2.4](01-domain-model.md)): one row per station × ISO weekday (1 = Monday .. 7 = Sunday) × local hour (facility time zone) over the `PREDICTION_HISTORY_WEEKS` weeks before the build day (the build day itself is excluded). Service time SERVE_START → SERVE_END goes to the hour service started: `samples`, `days` with service, median and P80. Wait `joined_at` → first CALL goes to the hour the patient joined: `wait_samples`, median and P80. `throughput_per_hour` = samples ÷ days; `open_points` = mean distinct service points serving in the hour. Only entries that ended DONE count. |
+| Build | Nightly at 02:15 facility time (cron property `hqs.queue.prediction-rebuild-cron`), and on demand through API-A26 (ADMIN, audited `queue.wait_profile.rebuild`); a build replaces every row. The prediction reads a cached copy, refreshed after a build and every 10 minutes. |
+| History pool | The buckets of the current hour and of the hours the live wait reaches (`ahead × live / active`, at most 3 hours ahead) are pooled, weighted by `samples`; `days` is the largest of the buckets. No bucket with service data → `hist` = none and the estimate is `live` only. |
+| Prediction | §7 above: `w` moves from the history towards today's live EWMA as the day's served count passes `PREDICTION_MIN_SAMPLES`. The history enters as service time per patient; the station's wait medians are for the report page, not for the blend. |
+| Stored at join | `QueueEntry.predicted_wait_min` = `estimate` when the entry is created (its own place in the order, counting the entries ahead of it). |
+| Accuracy | At the entry's **first** call, \|`predicted_wait_min` − actual `joined_at` → CALL\| is recorded in the distribution summary `qms_prediction_abs_error_minutes{station}` ([09 §4](09-nfr-operations.md)); pharmacy and entries without a stored prediction are skipped. The REQ-58 target (70 % of calls inside the displayed range) is read from this metric and the P80 band; not yet on a dashboard. |
+| Read | API-A25 `GET /admin/wait-profile?station=&dow=` (ADMIN or MANAGEMENT) returns the rows with the window and build time; the page "Profil masa menunggu" (SCR-17, [06 §13](06-screens.md)) draws the median wait per hour with the P80 tick. |
+| Not built | A reason line on the tracker ("Monday history, 2 rooms open"); the range on the kiosk slip and the TV; a per-station switch; the former single figure stays as `estimate_min` = `low` for older clients. |
 
 ## 8. Ticket numbering and series
 
@@ -138,6 +204,8 @@ The counter may choose the series by hand for a walk-in (API-S11). The chosen se
 ### 8.4 Serving by series
 
 When a service point has series assigned, eligibility (§2) gains a fifth condition: the entry's series is one of the service point's series. Counter 6 at HSI calls only B tickets, and counters 8–10 call only C tickets. Within the series, ordering follows the series' `ordering`: WEIGHTED uses §3, FIFO uses `joined_at`. Priority at registration therefore comes from dedicated counters, not from weights. At clinics and pharmacy, service points have no series filter, and §3 orders all eligible entries by the category weight.
+
+The registration TV follows the same split: it shows one column per series with that series' counters ("Pangkal 1 · Kaunter 1–4"), each with its current call and the last three calls (REQ-49, [06 §9](06-screens.md)).
 
 ### 8.5 Priority categories
 
@@ -200,7 +268,46 @@ A station's counter has a USB QR scanner (a keyboard wedge: it types the scanned
 | Not checked in | An appointment code (`pa_`, from the SMS link) rather than a visit code: 409 `NOT_CHECKED_IN` (EC-34). |
 | Unknown or expired | 404 for an unknown code or ticket; 410 for an expired token. |
 | `arrival_required` | Per station (API-A20, default off). When on, un-arrived entries are not eligible (§2 rule 6) and show the reason `NOT_ARRIVED`; when off, arrival is information for the call panel only. |
+| Late arrival | At an `arrival_required` station with `LATE_ARRIVAL_MIN` set, the scan is judged against the step's appointment; a late patient joins at the scan time at standard weight (§6.2, REQ-51). |
 
 The counter screen answers the patient with the ticket, the masked name, "*n* ahead · about *m* minutes" from the tracker position, and clears after a few seconds for the next scan.
 
-*Requirements covered: REQ-43 (arrival), REQ-07 (estimate, position), REQ-08 (virtual hold, 5 left), REQ-18 (weights), REQ-19 (numbering), REQ-38 (series), REQ-20 (no-show), REQ-23 (pharmacy eligibility), REQ-05 (`CHECK_IN_WINDOW_MIN`).*
+## 11. Station capacity alerts (REQ-52)
+
+Per station, off by default (migration V11): `wait_alert_minutes` (longest current wait) and `queue_length_alert` (number WAITING); none or 0 = off. Set through API-A22 (settings tab "Amaran kapasiti").
+
+| Rule | Behaviour |
+|---|---|
+| Evaluation | Every `ALERT_EVAL_SEC`, for each station with a threshold: the longest current wait among WAITING entries (now − `joined_at`, minutes) and the WAITING count. |
+| Raise | Value ≥ threshold and no active alert of that kind: a StationAlert is opened (at most one active per station and kind), EV-17 `station.alert_raised` to the station's staff stream; counter `qms_station_alerts_raised_total` + 1. While active the peak value is kept. |
+| Clear | Value < `ALERT_CLEAR_RATIO` × threshold now in force, or the threshold switched off: `cleared_at` and the value are recorded, EV-18 `station.alert_cleared`. |
+| Threshold change | Re-evaluated at once with the new threshold (EC-37). |
+| Where shown | Call panel banner (API-S26, SCR-11), settings tab with active alerts and history (API-A22, SCR-19), Prometheus gauges ([09 §4](09-nfr-operations.md)). |
+
+## 12. Lab queue: fasting weight and collection (REQ-61)
+
+Built 11 Dec 2026 (module `lab`, `LabService`, `LabRules`; migration V16). Where the LAB step sits in the journey is [03 §3.1](03-journey-rules.md); this section is the queue at the LAB station itself. Lab counters call, recall, skip and mark no-show with the ordinary commands (§6, API-S03..S06); the station is a normal station for eligibility (§2) and ordering (§3), with two additions.
+
+| Rule | Behaviour |
+|---|---|
+| Fasting weight | A WAITING lab entry of a patient with a fasting order (`LabOrder.fasting`, [01 §2.2](01-domain-model.md)) takes `WEIGHT_PRIORITY` until `FASTING_PRIORITY_UNTIL` local time when that is higher than its own category weight; a late entry's own weight is `WEIGHT_STANDARD` (§6.2). After the cut-off the entry returns to its own weight. Pure function `LabRules.weight`. |
+| When applied | On every `queue.updated` at a LAB station (the weights of all WAITING entries there are re-checked) and by a job every minute, so the weight ends at the cut-off even when the queue does not change. Weights change in place; the number and order rules do not (INV-6 is otherwise unchanged: this is the one weight that varies with the clock). |
+| Urgent | An order with `priority` URGENT is shown as "Segera" on the lab console; it does not by itself move the visit to the front (that is `visit.urgent`, §3). |
+| Sample taken | "Sampel diambil" (API-S28) on a CALLED or SERVING entry: serve-start if only called, then serve-complete; the patient's open lab orders at the station get `collected_at` / `collected_by`; audit `lab.collected`; EV-19 `lab.stage_changed` (COLLECTED). Whatever else completes the lab entry (serve-complete from the HIS call panel) records the collection the same way. The journey advances per [03 §4](03-journey-rules.md): to the clinic, or it holds the clinic for the result. |
+| Result ready | MSG-09 ([05 §5](05-his-integration.md)) sets `result_ready_at`; EV-19 (RESULT_READY) and a `queue.updated` reach the lab console; the tracker is told "Keputusan sedia — sila ke {klinik}" when the clinic step becomes ACTIVE. |
+| Board | API-S27 groups the station's live entries into *Menunggu* (WAITING), *Dipanggil* (CALLED, SERVING) and the missed ones (SKIPPED, NO_SHOW), and adds today's collected orders at the station as cards *Diambil* (collected, result pending) and *Keputusan sedia* (every order of the patient has a result), one card per patient, newest first; test names only, never results. |
+## 13. Family group (REQ-62)
+
+One guardian, several patients: a parent registers two children one after the other. The second check-in names the first child's tracker token (`group_token` on API-D02, API-D10 and API-P15); the visits join one `visit_group` (migration V17) of at most `GROUP_MAX` = 4. Nothing else is shared: each child keeps their own visit, ticket (same series when registered at the same location), HIS encounter, payment and tracker link, and the group carries no personal data.
+
+Three rules, all applied to the station's ordered list of §3; the eligibility of §2 is unchanged:
+
+1. **Anchor.** For ordering, every member of a group takes the earliest `joined_at` among the group's eligible entries at that station. With equal weights the members therefore sort adjacent, in ticket order, and a patient who registered between the two children sorts after both. Weights still apply per entry, so a priority child may sort ahead of a standard sibling.
+2. **One room at a time (defer).** While a member is CALLED or SERVING at one room, the other rooms of the station skip the group's waiting members and call the next non-member. The guardian is never asked to be in two rooms at once (EC-56).
+3. **Follow.** The room that completed a member within `GROUP_FOLLOW_WINDOW` (30 min) calls the group's next waiting member first, even when a priority patient has a longer weighted wait, unless the head of the list is urgent (§3). Once the family is done the room is back to the weighted order (EC-57).
+
+The tracker position ("ahead") of a member counts from the anchor, so the second child sees exactly one more ahead than the first. Groups act per station: a child sent to the lab while the sibling stays at the clinic is ordered alone at the lab (EC-55). A member who does not answer is handled by §6 alone; the siblings keep their place (EC-58). Staff see a family icon on the grid row (`group_size`); the kiosk slip and the tracker list the family's numbers; API-P20 gives the registering phone a tracker token per member and refuses a companion link (EC-48). Open: OQ-32.
+
+
+---
+*Requirements covered: REQ-50 (automatic no-show), REQ-51 (late arrival), REQ-52 (capacity alerts), REQ-58 (prediction from history, §7, §7.1), REQ-61 (lab fasting weight and collection, §12), REQ-43 (arrival), REQ-44 (break, excluded from the estimate), REQ-45 (preview), REQ-49 (TV by series), REQ-07 (estimate, position), REQ-08 (virtual hold, 5 left), REQ-18 (weights), REQ-19 (numbering), REQ-38 (series), REQ-20 (no-show), REQ-23 (pharmacy eligibility), REQ-05 (`CHECK_IN_WINDOW_MIN`).*

@@ -11,6 +11,8 @@ import {
   SeriesPreview,
   SeriesPreviewRequest,
   ServicePointConfig,
+  StationConfig,
+  StationSettingsRequest,
   TicketSeriesConfig,
   TicketSeriesRuleConfig,
 } from './models';
@@ -82,6 +84,11 @@ export class AdminApi {
                   body: Partial<Pick<ServicePointConfig, 'label' | 'status' | 'series' | 'implicit_serve_start'>>): Promise<ServicePointConfig> {
     return this.http.put<ServicePointConfig>(`/admin/stations/${encodeURIComponent(stationId)}/service-points/${encodeURIComponent(servicePointId)}`, body,
       { headers: this.session.authHeaders() });
+  }
+
+  /** API-A20: station settings: arrival required, waiting capacity and the queue rules (auto no-show, late arrival). */
+  putStation(stationId: string, body: StationSettingsRequest): Promise<StationConfig> {
+    return this.http.put<StationConfig>(`/admin/stations/${encodeURIComponent(stationId)}`, body, { headers: this.session.authHeaders() });
   }
 
   /** API-A03: switch a journey rule on or off (e.g. FIRST = registration counter first), priority, config. */

@@ -23,7 +23,7 @@ public class AdminNotificationController {
         this.notifications = notifications;
     }
 
-    public record LogRow(UUID id, UUID visitId, String kind, String channel, String status, UUID subscriptionId, String detail, Instant createdAt) {
+    public record LogRow(UUID id, UUID visitId, UUID reminderId, String kind, String channel, String status, UUID subscriptionId, String detail, Instant createdAt) {
     }
 
     @GetMapping("/notifications")
@@ -33,6 +33,6 @@ public class AdminNotificationController {
     }
 
     private static LogRow row(NotificationLog l) {
-        return new LogRow(l.getId(), l.getVisitId(), l.getKind(), l.getChannel(), l.getStatus(), l.getSubscriptionId(), l.getDetail(), l.getCreatedAt());
+        return new LogRow(l.getId(), l.getVisitId(), l.getReminderId(), l.getKind(), l.getChannel(), l.getStatus(), l.getSubscriptionId(), l.getDetail(), l.getCreatedAt());
     }
 }

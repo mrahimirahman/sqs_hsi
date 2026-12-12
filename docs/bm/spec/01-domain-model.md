@@ -10,7 +10,12 @@
 erDiagram
   Facility ||--o{ Station : mempunyai
   Station ||--o{ ServicePoint : mempunyai
+  Station ||--o{ StationAlert : menaikkan
+  Station ||--o{ StationWaitProfile : mengagregat
   Patient ||--o{ Appointment : mempunyai
+  Patient ||--o{ HisOrder : mempunyai
+  HisOrder |o--o| LabOrder : diperincikan_oleh
+  LabOrder ||--o{ LabOrderTest : menyenaraikan
   Patient ||--o{ Visit : mempunyai
   Facility ||--o{ Visit : menempatkan
   Visit ||--|{ JourneyStep : terdiri_daripada
@@ -22,6 +27,12 @@ erDiagram
   Visit ||--o{ PatientToken : diakses_melalui
   Visit ||--o{ Notification : mencetuskan
   Visit ||--o{ PushSubscription : melanggan
+  PatientToken |o--o{ PushSubscription : milik_peneman
+  Facility ||--o{ LocationCheck : merekod
+  Visit |o--o{ LocationCheck : disahkan_oleh
+  Patient ||--o{ PatientPushSubscription : melanggan
+  Patient ||--o{ ReminderSent : diingatkan
+  ReminderSent ||--o{ Notification : merekod
   Facility ||--o{ TicketSequence : menomborkan
   Facility ||--o{ IssuingLocation : mempunyai
   IssuingLocation ||--o{ TicketSeries : mengeluarkan
@@ -39,9 +50,9 @@ Jenis atribut adalah indikatif. `enc` = disulitkan dalam storan (at rest) dan di
 
 | Entiti | Atribut utama | Nota |
 |---|---|---|
-| **Facility** | `code` (cth. HSI), `name_en`, `name_bm`, `timezone` (Asia/Kuala_Lumpur), `geofence_centre`, `geofence_radius_m`, `ticket_scope` (FACILITY) | Satu bagi setiap hospital atau klinik kesihatan (REQ-12). |
-| **Station** | `facility`, `his_code`, `type` ∈ {LAB, CLINIC, BILLING, PHARMACY, REGISTRATION}, `name_en`, `name_bm`, `department`, `operating_hours[]`, `waiting_capacity`, `status` ∈ {OPEN, PAUSED, CLOSED}, `check_in_window_min` (lalai `CHECK_IN_WINDOW_MIN`), `default_service_min`, `poster_qr_secret`, `arrival_required` (bool, lalai false: panggil hanya pesakit yang diimbas tiba di kaunter, REQ-43) | REQ-28. `his_code` memetakan kod temujanji/pesanan HIS kepada stesen ([05](05-his-integration.md)). |
-| **ServicePoint** | `station`, `label` ("Bilik 3", "Kaunter 2"), `kind` ∈ {ROOM, COUNTER}, `status` ∈ {OPEN, CLOSED}, `current_staff_id`, `current_entry`, `series[]` (kosong = mana-mana) | Seorang pesakit pada satu masa. Kaunter yang mempunyai siri hanya memanggil siri tersebut ([02 §8.4](02-queue-algorithm.md)). |
+| **Facility** | `code` (cth. HSI), `name_en`, `name_bm`, `timezone` (Asia/Kuala_Lumpur), `geofence_lat`, `geofence_lng` (titik tengah), `geofence_radius_m` (lalai `GEOFENCE_RADIUS_M`), `geofence_enabled` (bool, lalai false; migrasi V13), `ticket_scope` (FACILITY), `reminders_enabled` (bool, lalai true; migrasi V12) | Satu bagi setiap hospital atau klinik kesihatan (REQ-12). `reminders_enabled` menghidupkan atau mematikan tugas peringatan sehari sebelum (REQ-54, [07 §8](07-notifications.md)). `geofence_enabled` menghidupkan atau mematikan daftar masuk melalui lokasi (REQ-56, API-A24); ia hanya boleh dihidupkan apabila titik tengah ditetapkan. Titik tengah HSI diseed sebagai 1.5338, 103.7928 oleh V13 (anggaran, diambil daripada peta; V2 telah menyeed 1.5083, 103.7986), untuk disahkan oleh HSI sebelum suis dihidupkan (OQ-30). |
+| **Station** | `facility`, `his_code`, `type` ∈ {LAB, CLINIC, BILLING, PHARMACY, REGISTRATION}, `name_en`, `name_bm`, `department`, `operating_hours[]`, `waiting_capacity`, `status` ∈ {OPEN, PAUSED, CLOSED}, `check_in_window_min` (lalai `CHECK_IN_WINDOW_MIN`), `default_service_min`, `poster_qr_secret`, `arrival_required` (bool, lalai false: panggil hanya pesakit yang diimbas tiba di kaunter, REQ-43); peraturan giliran (migrasi V10): `auto_no_show_enabled` (bool, lalai false), `auto_no_show_after_calls` (1–10, tiada = `MAX_CALLS`), `auto_requeue_once` (bool, lalai true), `late_arrival_min` (1–480, tiada = mati; `LATE_ARRIVAL_MIN` stesen); amaran kapasiti (migrasi V11): `wait_alert_minutes`, `queue_length_alert` (tiada = mati) | REQ-28; peraturan giliran REQ-50, REQ-51 ([02 §6.1, §6.2](02-queue-algorithm.md)); amaran REQ-52 ([02 §11](02-queue-algorithm.md)). `his_code` memetakan kod temujanji/pesanan HIS kepada stesen ([05](05-his-integration.md)). |
+| **ServicePoint** | `station`, `label` ("Bilik 3", "Kaunter 2"), `kind` ∈ {ROOM, COUNTER}, `status` ∈ {OPEN, CLOSED}, `current_staff_id`, `current_entry`, `series[]` (kosong = mana-mana), `paused_at`, `paused_by`, `pause_reason` (rehat, "Rehat"; migrasi V9) | Seorang pesakit pada satu masa. Kaunter yang mempunyai siri hanya memanggil siri tersebut ([02 §8.4](02-queue-algorithm.md)). Rehat berasingan daripada `status` dan daripada PAUSED stesen: titik servis kekal OPEN, tetapi selagi `paused_at` ditetapkan call-next di situ ditolak, dan titik servis yang mempunyai entri CALLED atau SERVING tidak boleh berehat (REQ-44, [02 §6](02-queue-algorithm.md)). |
 | **SequencingRule** | `facility`, `type` ∈ {DEPENDENCY, LAST, CONDITIONAL, LOAD_BALANCE, VIRTUAL_QUEUE}, `config` (JSON mengikut jenis, lihat [03](03-journey-rules.md)), `priority` (tertib penilaian), `active`, `note` | REQ-15. |
 | **PriorityCategory** | `facility`, `code` ∈ {STANDARD, ELDERLY, OKU, PENSIONER, BLOOD_DONOR, PREGNANT, URGENT}, `weight`, `source` ∈ {DEFAULT, HIS_AGE, HIS_FLAG, HIS_ENTITLEMENT, COUNTER_CARD, CLINICAL}, `min_age` (ELDERLY: 60), `citizen_only` (ELDERLY: true), `active` | REQ-18. Pemberat menyusun giliran klinik dan farmasi; siri di pendaftaran dipilih oleh TicketSeriesRule ([02 §8.5](02-queue-algorithm.md)). Pemberat lalai `WEIGHT_STANDARD`, `WEIGHT_PRIORITY`. |
 | **IssuingLocation** | `facility`, `code` (cth. REG-MAIN), `name_bm`, `name_en`, `own_numbering` (bool), peranti (kiosk, TV) | Tempat yang mengeluarkan nombor (REQ-38, [02 §8.1](02-queue-algorithm.md)). |
@@ -56,7 +67,9 @@ Jenis atribut adalah indikatif. `enc` = disulitkan dalam storan (at rest) dan di
 |---|---|---|
 | **Patient** | `mrn` (unik bagi setiap fasiliti), `ic_hash`, `name_enc`, `dob`, `sex`, `phone_enc`, `priority_flags` ⊆ {ELDERLY, OKU, PENSIONER, BLOOD_DONOR, PREGNANT}, `source_message_id`, `updated_at` | Daripada baris `persons` / `patients` HIS melalui MSG-01. `ELDERLY` diterbitkan semasa daftar masuk daripada `dob` (60+), kewarganegaraan (`nation_code` MYS) dan bukan pesara, sama seperti peraturan HIS `CheckWargaEmas`; `OKU` daripada bendera `person_is_oku` HIS; `PENSIONER` daripada `occupation_code` HIS (kod pesara); `BLOOD_DONOR` diisytiharkan di kiosk dan disahkan di kaunter; `PREGNANT` daripada bendera kehamilan pada pesanan yang aktif atau ditetapkan di kaunter (REQ-18, OQ-08). IC mentah tidak sekali-kali disimpan (REQ-37). |
 | **Appointment** | `his_appt_id` (unik), `patient`, `station` (melalui `his_code`), `scheduled_at`, `status` (§3.3), `confirmation` ∈ {NONE, CONFIRMED, RESCHEDULE_REQUESTED}, `superseded_by`, `source_message_id` | Daripada SIU. Banyak temujanji pada satu hari menjadi satu Lawatan. |
-| **HisOrder** | `his_order_id`, `patient`, `kind` ∈ {LAB, PRESCRIPTION, CHARGE}, `station`, `items_count`, `status`, `source_message_id` | Daripada suapan ORM / RDE / caj. Memacu langkah perjalanan (REQ-16, REQ-17). |
+| **HisOrder** | `his_order_id`, `patient`, `kind` ∈ {LAB, PRESCRIPTION, CHARGE}, `station`, `items_count`, `status`, `service_date`, `source_message_id` | Daripada suapan ORM / RDE / caj. Memacu langkah perjalanan (REQ-16, REQ-17, REQ-61). |
+| **LabOrder** | `id` yang sama dengan HisOrder-nya (kind LAB; migrasi V16), `fasting` (bool), `pre_clinic` (bool atau tidak dinyatakan: true = dipesan lebih awal, makmal sebelum klinik; false = selepas), `wait_for_result` (bool, lalai = `pre_clinic`: klinik menunggu MSG-09), `priority` ∈ {ROUTINE, URGENT}, `his_appt_id`, `placement` ∈ {BEFORE_CLINIC, AFTER_CLINIC} (diputuskan sekali oleh journey engine, [03 §3.1](03-journey-rules.md)), `collected_at`, `collected_by`, `result_ready_at` | Apa yang diperlukan oleh giliran makmal di atas pesanan itu (REQ-61, MSG-04, MSG-09). Tidak membawa nilai keputusan. `collected_at` ditetapkan oleh "Sampel diambil" atau oleh apa sahaja yang menyelesaikan entri makmal ([02 §12](02-queue-algorithm.md)); `result_ready_at` oleh MSG-09. |
+| **LabOrderTest** | `lab_order`, `seq`, `code`, `name` | Ujian sesuatu pesanan dalam susunan HIS (cth. FBC "Full blood count"): kod dan nama paparan sahaja, tidak sekali-kali nilai atau keputusan; dipaparkan kepada staf makmal, tidak sekali-kali kepada pesakit (REQ-61). |
 
 ### 2.3 Lawatan dan giliran (dimiliki oleh QMS)
 
@@ -64,12 +77,15 @@ Jenis atribut adalah indikatif. `enc` = disulitkan dalam storan (at rest) dan di
 |---|---|---|
 | **Visit** | `id` (ID Lawatan, dipaparkan sebagai nombor giliran pertama), `patient`, `facility`, `service_date`, `status` (§3.1), `check_in_channel` ∈ {KIOSK, COUNTER, SELF_QR}, `priority_category`, `urgent` (bool), `companion_phone_enc`, `opened_at`, `closed_at`, `feedback_score` | REQ-01. Tepat satu Lawatan bukan terminal bagi setiap `(patient, facility, service_date)`. |
 | **JourneyStep** | `visit`, `station`, `seq`, `origin` ∈ {APPOINTMENT, RULE, HIS_ORDER, STAFF}, `appointment`, `his_order`, `status` ∈ {PLANNED, READY, ACTIVE, DONE, SKIPPED, CANCELLED}, `depends_on[]` (id langkah), `allow_early_by` (id staf) | Satu bagi setiap stesen setiap lawatan. `READY` = kebergantungan dipenuhi dan stesen dibuka; `ACTIVE` = pesakit sedang beratur atau sedang dilayani di stesen tersebut. |
-| **QueueEntry** | `visit`, `step`, `station`, `ticket_number` (cth. A1024), `series`, `weight`, `presence` ∈ {PHYSICAL, VIRTUAL}, `status` (§3.2), `joined_at`, `call_count`, `last_called_at`, `service_point`, `pharmacy_stage` ∈ {SCREENING, PREPARATION, READY, DISPENSED} (PHARMACY sahaja), `held` (bool), `arrived_at` (kali pertama dilihat di stesen: imbasan kaunter, atau tersirat apabila dilayan, REQ-43), `served_start`, `served_end`, `transferred_to` | Baris giliran itu sendiri. Satu bagi setiap JourneyStep. |
+| **QueueEntry** | `visit`, `step`, `station`, `ticket_number` (cth. A1024), `series`, `weight`, `presence` ∈ {PHYSICAL, VIRTUAL}, `status` (§3.2), `joined_at`, `call_count`, `last_called_at`, `service_point`, `pharmacy_stage` ∈ {SCREENING, PREPARATION, READY, DISPENSED} (PHARMACY sahaja), `held` (bool), `arrived_at` (kali pertama dilihat di stesen: imbasan kaunter, atau tersirat apabila dilayan, REQ-43), `requeue_count` (berapa kali diletakkan semula oleh peraturan tidak hadir automatik, lalai 0, REQ-50), `late_min` (minit lewat berbanding temujanji langkah itu, tiada = tepat masa, REQ-51), `predicted_wait_min` (anggaran yang dipaparkan semasa entri menyertai, untuk metrik ketepatan; migrasi V15, REQ-58), `served_start`, `served_end`, `transferred_to` | Baris giliran itu sendiri. Satu bagi setiap JourneyStep. `late` dalam paparan = `late_min` ditetapkan. |
 | **TicketSequence** | `facility`, `service_date`, `series`, `last_no` | Pengagihan dengan kunci baris (row lock) (REQ-19, [02 §8](02-queue-algorithm.md)). |
 | **CallEvent** | `entry`, `type` ∈ {CALL, RECALL, SKIP, NO_SHOW, SERVE_START, SERVE_END, TRANSFER, HOLD, RELEASE, REINSTATE}, `staff_id`, `service_point`, `at`, `note` | Tambah-sahaja (append-only); sumber bagi KPI. |
-| **PatientToken** | `token_hash`, `scope` ∈ {VISIT, APPOINTMENT}, `visit` atau `appointment`, `issued_via` ∈ {KIOSK, SMS, COUNTER, SELF_QR, LOOKUP}, `expires_at` (= `TOKEN_EXPIRY`), `revoked` | REQ-13. |
-| **PushSubscription** | `visit`, `endpoint`, `p256dh`, `auth`, `user_agent`, `created_at`, `expires_at` | REQ-36. Dipadam bersama tetingkap pengekalan lawatan. |
-| **Notification** | `visit` atau `appointment`, `kind` ∈ {REMINDER_3D, REMINDER_1D, FIVE_LEFT, CALLED, RECALLED, RESCHEDULE_ACK, VISIT_DONE}, `channel` ∈ {PUSH, SMS, WHATSAPP}, `status` (§3.4), `scheduled_at`, `sent_at`, `delivered_at`, `provider_ref`, `fallback_of`, `language` | [07](07-notifications.md). |
+| **PatientToken** | `id` (id awam, migrasi V14), `token_hash`, `scope` ∈ {VISIT, APPOINTMENT, COMPANION}, `visit` atau `appointment`, `issued_via` ∈ {KIOSK, SMS, COUNTER, SELF_QR, LOOKUP}, `expires_at` (= `TOKEN_EXPIRY`), `revoked`, `revoked_at` (V14) | REQ-13. Token COMPANION (REQ-57) ialah pautan baca sahaja kepada sesuatu lawatan, dicipta oleh pesakit dengan token lawatan (API-P19): awalan `pc_`, `expires_at` disalin daripada token lawatan, maksimum `COMPANION_MAX` yang belum dibatalkan bagi setiap lawatan; `revoked_at` ditetapkan apabila pesakit membatalkannya. `id` membolehkan pesakit menyenarai dan membatalkan pautan tanpa melihat hash-nya. Indeks pada `(visit, scope)`. Peraturan dalam [08 §3](08-security-pdpa.md). |
+| **PushSubscription** | `visit`, `endpoint`, `p256dh`, `auth`, `user_agent`, `companion_token` (V14; ditetapkan apabila didaftarkan dengan pautan peneman), `created_at`, `expires_at` | REQ-36. Maksimum 5 bagi setiap lawatan, termasuk telefon peneman (REQ-57). Dipadam bersama tetingkap pengekalan lawatan, dan serta-merta apabila pautan peneman berkenaan dibatalkan. |
+| **PatientPushSubscription** | `patient`, `endpoint`, `p256dh`, `auth`, `language`, `user_agent`, `failures`, `created_at`, `last_used_at` | Langganan Web Push peringkat pesakit untuk peringatan temujanji (REQ-54, migrasi V12), didaftarkan dari penjejak dengan token lawatan (API-P17) supaya peringatan boleh sampai ke telefon sebelum lawatan seterusnya wujud. Satu baris bagi setiap `(patient, endpoint)`: satu telefon boleh berkhidmat untuk beberapa pesakit (telefon ibu bapa). Maksimum 5 bagi setiap pesakit. Dipadam apabila perkhidmatan push menjawab GONE atau selepas lima FAILED berturut-turut; `last_used_at` ditetapkan apabila SENT; dibuang apabila tidak digunakan mengikut [08 §7](08-security-pdpa.md). Pelayar tidak pernah melihat id pesakit. |
+| **ReminderSent** | `facility`, `patient`, `service_date`, `kind` (APPOINTMENT_REMINDER), `appointment` (yang paling awal pada hari itu), `visit` (lawatan PLANNED, jika ada), `station` (klinik), `scheduled_at` (masa temujanji), `appointment_count`, `location_code` (lokasi pengeluaran bagi pautan), `link_kind` ∈ {DAFTAR, LANDING}, `subscriptions` (bilangan semasa dihantar), `triggered_by` ∈ {SCHEDULE, ADMIN}, `created_at` | Satu peringatan bagi setiap `(patient, service_date, kind)`: kunci idempotensi tugas harian ([07 §8](07-notifications.md), migrasi V12). Tidak membawa nama, MRN atau telefon. |
+| **Notification** | `visit` atau `appointment` (sejak V12 `visit` boleh kosong dan `reminder` ditetapkan: hasil penghantaran bagi ReminderSent), `kind` ∈ {REMINDER_3D, REMINDER_1D, FIVE_LEFT, CALLED, RECALLED, RESCHEDULE_ACK, VISIT_DONE, APPOINTMENT_REMINDER (bentuk REMINDER_1D yang dibina, REQ-54)}, `channel` ∈ {PUSH, SMS, WHATSAPP}, `status` (§3.4), `scheduled_at`, `sent_at`, `delivered_at`, `provider_ref`, `fallback_of`, `language` | [07](07-notifications.md). |
+| **LocationCheck** | `facility`, `visit` (lawatan PLANNED atau baharu, jika ada), `appointment` (apabila mendaftar masuk daripada carian), `outcome` ∈ {VERIFIED, OUTSIDE_GEOFENCE, LOW_ACCURACY}, `distance_bucket` (jalur 100 m hingga 1 km, kemudian 1–5 km dan 5 km+), `accuracy_m` (seperti dilaporkan oleh pelayar, dibundarkan ke atas kepada 10 m), `created_at` | Satu baris bagi setiap cubaan daftar masuk melalui lokasi (REQ-56, migrasi V13, API-P18). **Tiada koordinat** disimpan: latitud dan longitud digunakan dalam memori untuk jarak dan kemudian dibuang ([08 §5](08-security-pdpa.md)). Pengekalan dicadangkan 90 hari (OQ-30). |
 | **Feedback** | `visit`, `score` 1–5, `comment` (pilihan, tiada PII), `at` | REQ-10. |
 
 ### 2.4 Integrasi dan platform
@@ -79,7 +95,9 @@ Jenis atribut adalah indikatif. `enc` = disulitkan dalam storan (at rest) dan di
 | **IntegrationMessage** | `direction` ∈ {IN, OUT}, `msg_type` (SIU^S12…), `control_id` (unik bagi setiap arah), `received_at`, `payload_ref`, `status` ∈ {RECEIVED, APPLIED, FAILED, DEAD_LETTER, SENT, ACKED}, `retries`, `error`, `reference_text` | REQ-30; [05](05-his-integration.md). |
 | **OutboxEvent** | `seq` (monotonik, = `id` SSE), `aggregate_type`, `aggregate_id`, `event_type` (nama EV-/MSG-), `payload`, `created_at`, `published_at` | Sumber event tunggal untuk SSE, penghantaran keluar ke HIS dan notifikasi ([ADR-0005](../../adr/0005-transactional-outbox-single-event-source.md)). |
 | **AuditLog** | `at`, `actor_type` ∈ {STAFF, DEVICE, PATIENT_TOKEN, SYSTEM, HIS}, `actor_id`, `action`, `target_type`, `target_id`, `before`, `after`, `request_id` | Ditulis dalam transaksi yang sama dengan setiap arahan staf (REQ-24). |
+| **StationAlert** | `facility`, `station`, `kind` ∈ {WAIT, QUEUE_LENGTH}, `value` (semasa dinaikkan: minit atau entri), `peak_value`, `threshold` (yang berkuat kuasa semasa dinaikkan), `raised_at`, `cleared_at`, `cleared_value` | Amaran kapasiti (REQ-52, migrasi V11, [02 §11](02-queue-algorithm.md)); paling banyak satu aktif (`cleared_at` kosong) bagi setiap stesen dan jenis; disimpan sebagai sejarah. |
 | **KpiSnapshot** | `facility`, `station`, `period_start`, `period_end`, `metric`, `value_p50`, `value_p90`, `count` | Dimaterialisasikan untuk dashboard dan laporan (REQ-31, REQ-32). |
+| **StationWaitProfile** | `station`, `dow` (ISO 1 = Isnin .. 7 = Ahad), `hour` (tempatan 0..23), `samples`, `days`, `service_median_min`, `service_p80_min`, `wait_samples`, `wait_median_min`, `wait_p80_min`, `throughput_per_hour`, `open_points`, `window_from`, `window_to`, `built_at`; kunci `(station, dow, hour)` | Profil masa menunggu sejarah di belakang ramalan (REQ-58, migrasi V15, [02 §7.1](02-queue-algorithm.md)): agregat bagi `PREDICTION_HISTORY_WEEKS` minggu terakhir sahaja, tiada rujukan lawatan, entri atau pesakit. Dibina semula setiap malam dan oleh API-A26; dibaca oleh API-A25. |
 
 ## 3. Mesin keadaan
 
@@ -120,7 +138,8 @@ stateDiagram-v2
   CALLED --> CALLED : recall (call_count < MAX_CALLS)
   CALLED --> SKIPPED : skip
   SKIPPED --> CALLED : recall
-  CALLED --> NO_SHOW : no-show (call_count >= MAX_CALLS atau staf)
+  CALLED --> NO_SHOW : no-show (call_count >= MAX_CALLS, staf, atau peraturan automatik)
+  CALLED --> WAITING : diulang giliran automatik (sekali)
   SKIPPED --> NO_SHOW : no-show
   NO_SHOW --> CALLED : recall oleh staf (reinstate)
   NO_SHOW --> WAITING : pesakit daftar masuk semula
@@ -134,11 +153,13 @@ stateDiagram-v2
 
 | Dari | Pencetus | Syarat | Ke | Kesan |
 |---|---|---|---|---|
-| — | JourneyStep menjadi READY | stesen OPEN | WAITING | Tiket diagihkan dalam transaksi yang sama (mengguna semula nombor lawatan apabila `ticket_scope` = FACILITY, lihat [02 §8](02-queue-algorithm.md)); `joined_at` = sekarang; EV queue.updated. |
+| — | JourneyStep menjadi READY | stesen OPEN | WAITING | Tiket diagihkan dalam transaksi yang sama (mengguna semula nombor lawatan apabila `ticket_scope` = FACILITY, lihat [02 §8](02-queue-algorithm.md)); `joined_at` = sekarang; peraturan lewat tiba digunakan (`late_min`, pemberat standard, [02 §6.2](02-queue-algorithm.md)); EV queue.updated. |
 | WAITING | call-next oleh staf | entri berada di hadapan sekali dalam susunan ([02 §3](02-queue-algorithm.md)) | CALLED | `call_count` = 1, `last_called_at`, `service_point` ditetapkan; CallEvent CALL; EV entry.called, display.announce; Notification CALLED. |
 | CALLED | recall oleh staf | `call_count` < `MAX_CALLS` | CALLED | `call_count` + 1; CallEvent RECALL; EV entry.recalled; Notification RECALLED. |
 | CALLED | skip oleh staf | — | SKIPPED | Dikira sebagai satu percubaan panggilan; CallEvent SKIP; titik servis dibebaskan; paparan beralih ke nombor seterusnya. |
 | CALLED, SKIPPED | no-show oleh staf, atau percubaan recall apabila `call_count` ≥ `MAX_CALLS` | — | NO_SHOW | `held` = true; CallEvent NO_SHOW; EV entry.no_show; dikeluarkan daripada paparan; Appointment kekal CHECKED_IN. |
+| CALLED | sapuan tidak hadir automatik, kali pertama ([02 §6.1](02-queue-algorithm.md)) | peraturan stesen hidup, `auto_requeue_once`, `requeue_count` = 0, dipanggil ≥ `auto_no_show_after_calls` kali, `CALL_TIMEOUT_MIN` sejak panggilan terakhir | WAITING | Tiket sama; `joined_at` = sekarang (hujung susunan); `call_count` = 0; `requeue_count` + 1; titik servis dibebaskan; CallEvent SKIP (`AUTO_REQUEUE`); EV queue.updated; audit aktor SYSTEM (REQ-50). |
+| CALLED | sapuan tidak hadir automatik, kali berikutnya atau ulang giliran dimatikan | seperti di atas, tanpa syarat ulang giliran | NO_SHOW | Seperti no-show oleh staf; CallEvent NO_SHOW (`AUTO`); EV entry.no_show; audit aktor SYSTEM. |
 | SKIPPED, NO_SHOW | recall oleh staf | hari servis yang sama | CALLED | CallEvent REINSTATE kemudian CALL; `call_count` diteruskan. |
 | NO_SHOW | pesakit daftar masuk semula (kiosk/kaunter/QR sendiri) | hari servis yang sama | WAITING | `joined_at` = sekarang (kehilangan tempat; EC-09); `call_count` = 0. |
 | CALLED | serve-start oleh staf (bilik boleh melakukannya secara tersirat semasa panggilan) | — | SERVING | `served_start`; CallEvent SERVE_START. |
@@ -182,7 +203,7 @@ Entri farmasi turut membawa `pharmacy_stage`: SCREENING → PREPARATION → READ
 | INV-3 | `ticket_number` unik bagi setiap `(facility, service_date, series)`; diagihkan dalam transaksi yang sama dengan entri. | Kunci baris TicketSequence ([02 §8](02-queue-algorithm.md)). |
 | INV-4 | Langkah PHARMACY diwujudkan hanya daripada pesanan preskripsi HIS atau *tambah stesen* oleh staf; ia sentiasa merupakan langkah terakhir. | Peraturan journey engine LAST ([03](03-journey-rules.md)). |
 | INV-5 | Langkah BILLING wujud hanya jika pesanan caj HIS wujud; ia terletak selepas langkah CLINIC yang terakhir dan sebelum PHARMACY. | Peraturan CONDITIONAL. |
-| INV-6 | `series` dan `weight` ditetapkan secara kekal semasa entri diwujudkan: siri mengikut peraturan lokasi ([02 §8.2](02-queue-algorithm.md)), pemberat mengikut kategori lawatan. Penandaan sebagai kecemasan kemudian menetapkan `visit.urgent` dan menyusun semula tanpa penomboran semula; membuang kategori yang tidak dapat dibuktikan hanya mengubah pemberat entri akan datang (EC-23). | Pewujudan entri; [02 §3](02-queue-algorithm.md); [ADR-0011](../../adr/0011-prefix-fixed-at-creation.md), [ADR-0018](../../adr/0018-ticket-series-per-issuing-location.md). |
+| INV-6 | `series` dan `weight` ditetapkan secara kekal semasa entri diwujudkan: siri mengikut peraturan lokasi ([02 §8.2](02-queue-algorithm.md)), pemberat mengikut kategori lawatan. Penandaan sebagai kecemasan kemudian menetapkan `visit.urgent` dan menyusun semula tanpa penomboran semula; membuang kategori yang tidak dapat dibuktikan hanya mengubah pemberat entri akan datang (EC-23); pesakit lewat tiba mengambil pemberat standard, diputuskan semasa entri dicipta atau, di stesen `arrival_required`, semasa imbasan kaunter (REQ-51); satu-satunya pemberat yang mengikut jam ialah entri makmal pesakit berpuasa, `WEIGHT_PRIORITY` sehingga `FASTING_PRIORITY_UNTIL` ([02 §12](02-queue-algorithm.md), REQ-61). | Pewujudan entri; [02 §3](02-queue-algorithm.md); [ADR-0011](../../adr/0011-prefix-fixed-at-creation.md), [ADR-0018](../../adr/0018-ticket-series-per-issuing-location.md). |
 | INV-7 | Setiap PatientToken tamat tempoh pada `TOKEN_EXPIRY` bagi `service_date`-nya dalam zon waktu fasiliti; Lawatan yang terminal membatalkan token-tokennya. | Pengeluaran token; sapuan. |
 | INV-8 | QMS tidak sekali-kali menulis ke jadual HIS; HIS hanya menerima mesej SIU^S14. | [ADR-0010](../../adr/0010-queue-numbers-in-qms-his-holds-visit-id.md). |
 | INV-9 | Payload untuk TV, pintu bilik dan `GET /public/tickets` mengandungi nombor giliran, stesen dan titik servis sahaja; tidak sekali-kali nama, MRN atau IC. | Projeksi paparan ([08](08-security-pdpa.md)). |
@@ -200,6 +221,8 @@ Entri farmasi turut membawa `pharmacy_stage`: SCREENING → PREPARATION → READ
 | Jumlah masa di hospital | `Visit.opened_at` → `closed_at` | REQ-10 |
 | Kadar no-show | Temujanji NO_SHOW ÷ temujanji yang dijadualkan, bagi setiap klinik setiap hari | REQ-31 |
 | Tahap kepenuhan | Entri PHYSICAL dalam WAITING atau CALLED di sesuatu stesen ÷ `waiting_capacity` | [02 §4](02-queue-algorithm.md) |
+| Ralat ramalan | \|`QueueEntry.predicted_wait_min` − (`joined_at` → `CALL` pertama)\| pada panggilan pertama, farmasi dikecualikan | `qms_prediction_abs_error_minutes` ([02 §7.1](02-queue-algorithm.md), [09 §4](09-nfr-operations.md)) |
+| Pengambilan sampel makmal | `LabOrder.collected_at` − `QueueEntry.joined_at` di stesen LAB; TAT makmal = `collected_at` → `result_ready_at` | REQ-61 (TAT belum ada pada dashboard) |
 
 ## 6. Pengecam yang dipaparkan kepada orang
 
@@ -228,4 +251,4 @@ Semua dokumen, fixture dan prototaip akan datang menggunakan set data ini supaya
 Paparan pada 09:41: TV CLN-ORT "Kini memanggil A1031 · Bilik 3"; terkini A0998 Bilik 1, A1012 Bilik 5, P0021 Bilik 2, A1005 Bilik 4. Pintu Bilik 3: semasa A1031; seterusnya P0024, A1033 (tidak: A1033 berada di makmal), jadi **seterusnya P0024, A1024, A1040**.
 
 ---
-*Keperluan diliputi: REQ-01, REQ-16 (sisi entiti), REQ-18 (penetapan siri dan pemberat), REQ-38 (entiti siri), REQ-19 (keunikan), REQ-20 (keadaan), REQ-37 (INV-9).*
+*Keperluan diliputi: REQ-50, REQ-51 (medan peraturan giliran), REQ-52 (StationAlert), REQ-58 (StationWaitProfile, `predicted_wait_min`), REQ-61 (LabOrder, LabOrderTest, pemberat berpuasa dalam INV-6), REQ-01, REQ-16 (sisi entiti), REQ-18 (penetapan siri dan pemberat), REQ-38 (entiti siri), REQ-19 (keunikan), REQ-20 (keadaan), REQ-37 (INV-9), REQ-44 (rehat titik servis), REQ-56 (geofence Facility, LocationCheck), REQ-57 (token peneman).*

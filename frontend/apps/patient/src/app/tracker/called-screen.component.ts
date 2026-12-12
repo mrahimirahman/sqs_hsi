@@ -5,12 +5,12 @@ import {
   input,
   output,
 } from '@angular/core';
-import { I18nService } from '@hqs/i18n';
+import { I18nService, Lang } from '@hqs/i18n';
 import { TicketComponent } from '@hqs/ui';
 
 /**
- * Full-screen teal takeover shown when the patient is called: the number on a gently pulsing
- * ring, where to go, and "I'm on my way". The phone vibrates once when the screen appears
+ * Full-screen teal takeover (SQS HSI P4) shown when the patient is called: the number on a gently
+ * pulsing ring, where to go, and "I'm on my way" as a white button on teal. The phone vibrates once when the screen appears
  * (silently ignored where the browser does not allow it).
  */
 @Component({
@@ -19,23 +19,44 @@ import { TicketComponent } from '@hqs/ui';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { role: 'alert', 'aria-live': 'assertive' },
   template: `
-    <div class="top">
-      <div class="brand">{{ t('common.hospital') }}</div>
-      <h1 class="title">{{ t('tracker.called.title') }}</h1>
-      <div class="ring">
-        <hqs-ticket [ticket]="ticket()" [size]="88" [onDark]="true" />
+    <div class="bar">
+      <div class="bar__text">
+        <div class="brand">{{ t('common.hospital') }}</div>
+        <h1 class="title">{{ t('tracker.called.title') }}</h1>
+      </div>
+      <div class="hqs-lang lang" role="group" aria-label="Language">
+        <button type="button" [attr.aria-pressed]="i18n.lang() === 'ms'" (click)="setLang('ms')">
+          BM
+        </button>
+        <button type="button" [attr.aria-pressed]="i18n.lang() === 'en'" (click)="setLang('en')">
+          EN
+        </button>
       </div>
     </div>
-    <div class="hqs-card where">
+    <div class="centre">
+      <div class="ring">
+        <span class="ring__pulse" aria-hidden="true"></span>
+        <span class="ring__line" aria-hidden="true"></span>
+        <hqs-ticket [ticket]="ticket()" [size]="88" [onDark]="true" />
+      </div>
       <p class="goto">
         {{ t('tracker.called.goto', { service_point: servicePoint(), station: station() }) }}
       </p>
+    </div>
+    <div class="actions">
       <button
         type="button"
-        class="hqs-btn hqs-btn--primary hqs-btn--block hqs-btn--lg"
+        class="hqs-btn hqs-btn--on-teal hqs-btn--block hqs-btn--lg go"
+        data-testid="called-proceed"
         (click)="proceed.emit()"
       >
-        {{ t('tracker.called.on_my_way') }}
+        @if (companion()) {
+          <span class="hqs-icon" aria-hidden="true">check</span>
+          {{ t('companion.called.dismiss') }}
+        } @else {
+          <span class="hqs-icon" aria-hidden="true">directions_walk</span>
+          {{ t('tracker.called.on_my_way') }}
+        }
       </button>
     </div>
   `,
@@ -47,71 +68,122 @@ import { TicketComponent } from '@hqs/ui';
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 24px var(--hqs-gutter) calc(24px + env(safe-area-inset-bottom));
+      gap: var(--hqs-space-lg);
+      overflow-y: auto;
+      padding: calc(var(--hqs-space-lg) + env(safe-area-inset-top, 0px)) var(--hqs-gutter)
+        calc(var(--hqs-space-lg) + env(safe-area-inset-bottom, 0px));
       background: var(--hqs-teal);
       color: var(--hqs-on-dark);
-      animation: fade-in 200ms ease-out;
+      animation: surface-enter 220ms var(--hqs-ease-enter);
     }
-    .top {
+    .bar,
+    .centre,
+    .actions {
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+    .bar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--hqs-space-sm);
+    }
+    .bar__text {
       display: grid;
-      gap: 12px;
-      padding-top: 6vh;
-      text-align: center;
-      justify-items: center;
+      gap: var(--hqs-space-micro);
+      min-width: 0;
     }
     .brand {
-      font-size: 14px;
-      color: var(--hqs-on-dark-muted);
+      font-size: 16px;
+      color: rgba(255, 255, 255, 0.85);
     }
     .title {
-      font-size: 30px;
+      font-size: 22px;
       font-weight: 700;
-      letter-spacing: -0.02em;
+      line-height: 30px;
+      color: var(--hqs-on-dark);
+    }
+    /* BM | EN on teal: darker teal track, white active segment */
+    .lang {
+      flex: none;
+      padding: var(--hqs-space-micro);
+      background: var(--hqs-teal-dark);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+    .lang button {
+      min-height: var(--hqs-touch);
+      font-size: 16px;
+      color: var(--hqs-on-dark);
+    }
+    .lang button[aria-pressed='true'] {
+      background: var(--hqs-surface);
+      color: var(--hqs-teal);
+    }
+    .lang button:focus-visible {
+      outline: 3px solid var(--hqs-surface);
+      outline-offset: 2px;
+    }
+    .centre {
+      display: grid;
+      justify-items: center;
+      gap: var(--hqs-space-lg);
+      padding: var(--hqs-space-xl) 0;
+      text-align: center;
     }
     .ring {
       position: relative;
-      margin-top: 12px;
-      padding: 28px 36px;
-      border-radius: 999px;
-    }
-    .ring::before,
-    .ring::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      border: 2px solid rgba(255, 255, 255, 0.45);
-      animation: pulse 2.2s ease-out infinite;
-    }
-    .ring::after {
-      animation-delay: 1.1s;
-    }
-    .where {
       display: grid;
-      gap: 16px;
-      color: var(--hqs-text);
-      max-width: 480px;
+      place-items: center;
+      width: min(72vw, 288px);
+      aspect-ratio: 1;
+    }
+    .ring > * {
+      grid-area: 1 / 1;
+    }
+    .ring__pulse,
+    .ring__line {
+      border-radius: var(--hqs-radius-pill);
+      pointer-events: none;
+    }
+    .ring__pulse {
       width: 100%;
-      margin: 0 auto;
+      height: 100%;
+      border: 4px solid rgba(255, 255, 255, 0.3);
+      background: rgba(255, 255, 255, 0.1);
+      animation: turn-pulse 2000ms ease-in-out infinite;
+    }
+    .ring__line {
+      width: 83%;
+      height: 83%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .ring hqs-ticket {
+      position: relative;
     }
     .goto {
-      font-size: 20px;
-      font-weight: 700;
-      text-align: center;
-      color: var(--hqs-navy);
+      max-width: 320px;
+      font-size: 24px;
+      font-weight: 500;
+      line-height: 34px;
+      text-wrap: balance;
+      color: var(--hqs-on-dark);
+    }
+    .go {
+      color: var(--hqs-teal);
+    }
+    .go:focus-visible {
+      outline-color: var(--hqs-surface);
     }
     @media (min-width: 900px) {
       :host {
-        flex-direction: row;
-        align-items: center;
         justify-content: center;
-        gap: 48px;
       }
-      .top {
-        padding-top: 0;
+      .centre {
+        padding: var(--hqs-space-2xl) 0;
       }
     }
-    @keyframes fade-in {
+    @keyframes surface-enter {
       from {
         opacity: 0;
       }
@@ -119,31 +191,34 @@ import { TicketComponent } from '@hqs/ui';
         opacity: 1;
       }
     }
-    @keyframes pulse {
-      from {
-        transform: scale(1);
-        opacity: 0.9;
+    @keyframes turn-pulse {
+      0%,
+      100% {
+        transform: scale(0.96);
+        opacity: 0.45;
       }
-      to {
-        transform: scale(1.45);
-        opacity: 0;
+      50% {
+        transform: scale(1.06);
+        opacity: 0.18;
       }
     }
     @media (prefers-reduced-motion: reduce) {
       :host,
-      .ring::before,
-      .ring::after {
+      .ring__pulse {
         animation: none;
       }
     }
   `,
 })
 export class CalledScreenComponent {
-  protected readonly t = inject(I18nService).t;
+  protected readonly i18n = inject(I18nService);
+  protected readonly t = this.i18n.t;
 
   readonly ticket = input.required<string>();
   readonly servicePoint = input('');
   readonly station = input('');
+  /** A companion only closes the screen; "Saya dalam perjalanan" is the patient's own answer (API-P06). */
+  readonly companion = input(false);
   readonly proceed = output<void>();
 
   constructor() {
@@ -152,5 +227,9 @@ export class CalledScreenComponent {
     } catch {
       // not supported or blocked: the visual alert is enough
     }
+  }
+
+  protected setLang(lang: Lang): void {
+    this.i18n.setLang(lang);
   }
 }

@@ -39,6 +39,7 @@ public class VisitService {
     private final VisitRepositories.Appointments appointments;
     private final VisitRepositories.JourneySteps steps;
     private final VisitRepositories.Patients patients;
+    private final VisitRepositories.VisitGroups groups;
     private final HisDataService hisData;
     private final TokenService tokens;
     private final StationService stations;
@@ -50,8 +51,10 @@ public class VisitService {
     private final Clock clock;
 
     public VisitService(VisitRepositories.Visits visits, VisitRepositories.Appointments appointments, VisitRepositories.JourneySteps steps,
-                        VisitRepositories.Patients patients, HisDataService hisData, TokenService tokens, StationService stations,
-                        NumberingService numbering, OutboxPublisher outbox, AuditService audit, ApplicationEventPublisher events, HqsProperties props, Clock clock) {
+                        VisitRepositories.Patients patients, VisitRepositories.VisitGroups groups, HisDataService hisData, TokenService tokens,
+                        StationService stations, NumberingService numbering, OutboxPublisher outbox, AuditService audit, ApplicationEventPublisher events,
+                        HqsProperties props, Clock clock) {
+        this.groups = groups;
         this.visits = visits;
         this.appointments = appointments;
         this.steps = steps;
@@ -111,17 +114,26 @@ public class VisitService {
     public record CheckInCommand(UUID patientId, Visit.Channel channel, Visit.Presence presence, String language,
                                  boolean allowEarly, String walkInStationId, String priorityOverride, Actor actor,
                                  String locationCode, String seriesOverride, Set<String> declaredCategories,
-                                 boolean selfPaid, String hisEncounterId) {
+                                 boolean selfPaid, String hisEncounterId, UUID groupOfVisitId) {
         public CheckInCommand(UUID patientId, Visit.Channel channel, Visit.Presence presence, String language,
                               boolean allowEarly, String walkInStationId, String priorityOverride, Actor actor) {
-            this(patientId, channel, presence, language, allowEarly, walkInStationId, priorityOverride, actor, null, null, Set.of(), false, null);
+            this(patientId, channel, presence, language, allowEarly, walkInStationId, priorityOverride, actor, null, null, Set.of(), false, null, null);
+        }
+
+        /** Without a family group (REQ-62). */
+        public CheckInCommand(UUID patientId, Visit.Channel channel, Visit.Presence presence, String language,
+                              boolean allowEarly, String walkInStationId, String priorityOverride, Actor actor,
+                              String locationCode, String seriesOverride, Set<String> declaredCategories,
+                              boolean selfPaid, String hisEncounterId) {
+            this(patientId, channel, presence, language, allowEarly, walkInStationId, priorityOverride, actor, locationCode, seriesOverride,
+                    declaredCategories, selfPaid, hisEncounterId, null);
         }
 
         public CheckInCommand(UUID patientId, Visit.Channel channel, Visit.Presence presence, String language,
                               boolean allowEarly, String walkInStationId, String priorityOverride, Actor actor,
                               String locationCode, String seriesOverride, Set<String> declaredCategories) {
             this(patientId, channel, presence, language, allowEarly, walkInStationId, priorityOverride, actor, locationCode, seriesOverride,
-                    declaredCategories, false, null);
+                    declaredCategories, false, null, null);
         }
     }
 
@@ -178,6 +190,9 @@ public class VisitService {
         if (cmd.selfPaid()) {
             v.markSelfPaid(cmd.hisEncounterId(), now); // encounter open at the HIS: no registration counter (docs/spec/13 §2)
         }
+        if (cmd.groupOfVisitId() != null) {
+            v.joinGroup(groupFor(cmd.groupOfVisitId(), p, today, cmd.channel(), now), now); // REQ-62
+        }
         v = visits.saveAndFlush(v);
         todays.forEach(a -> a.markCheckedIn(now));
 
@@ -199,11 +214,64 @@ public class VisitService {
         payload.put("his_appt_ids", todays.stream().map(Appointment::getHisApptId).toList());
         payload.put("checked_in_at", now.toString());
         payload.put("channel", cmd.channel().name());
+        if (v.getGroupId() != null) {
+            payload.put("group_id", v.getGroupId().toString());
+        }
         outbox.publish(DomainEvent.of(EventTypes.VISIT_CHECKED_IN, "visit", v.getId().toString(), payload).at(null, null, v.getId()));
         audit.record(cmd.actor(), "visit.check_in", "visit", v.getId().toString(), null,
                 Map.of("ticket", String.valueOf(v.getTicketNo()), "channel", cmd.channel().name(), "category", category,
-                        "series", String.valueOf(v.getSeriesCode()), "location", String.valueOf(location)));
+                        "series", String.valueOf(v.getSeriesCode()), "location", String.valueOf(location), "group", String.valueOf(v.getGroupId())));
         return new CheckInResult(v, journey, token, tokens.trackerUrl(token), false);
+    }
+
+    // ---- family group (REQ-62, docs/spec/02 §13) -----------------------------------------------------------------
+
+    /** Maximum visits in one family group. */
+    public static final int GROUP_MAX = 4;
+
+    /**
+     * The group of the visit named by the first member's tracker token, created on first use. The anchor visit must be
+     * today's, at this facility and still open; the group holds at most {@link #GROUP_MAX} visits.
+     */
+    private UUID groupFor(UUID anchorVisitId, Patient joining, LocalDate today, Visit.Channel channel, Instant now) {
+        Visit anchor = visits.findById(anchorVisitId).orElseThrow(() -> ApiException.notFound("visit"));
+        if (!anchor.getServiceDate().equals(today) || anchor.isTerminal() || !anchor.getFacilityCode().equals(props.getFacility())) {
+            throw ApiException.conflict("GROUP_CLOSED", "The family member's visit is no longer open today");
+        }
+        if (anchor.getPatientId().equals(joining.getId())) {
+            throw ApiException.conflict("GROUP_SAME_PATIENT", "This is the same patient as the first ticket");
+        }
+        UUID groupId = anchor.getGroupId();
+        if (groupId == null) {
+            VisitGroup g = groups.save(new VisitGroup(props.getFacility(), today, channel.name(), now));
+            anchor.joinGroup(g.getId(), now);
+            visits.save(anchor);
+            return g.getId();
+        }
+        if (visits.countByGroupId(groupId) >= GROUP_MAX) {
+            throw ApiException.conflict("GROUP_FULL", "At most " + GROUP_MAX + " patients in one family group");
+        }
+        return groupId;
+    }
+
+    /** The visits of this visit's family group in registration order; just the visit itself without a group. */
+    public List<Visit> groupMembers(Visit v) {
+        return v.getGroupId() == null ? List.of(v) : visits.findByGroupIdOrderByCreatedAtAsc(v.getGroupId());
+    }
+
+    /**
+     * REQ-62 group view, or null without a group. Tracker tokens are minted only when {@code withTokens} (API-P20, read
+     * with the registering patient's own token); the kiosk slip and the tracker snapshot carry tickets and statuses only.
+     */
+    public VisitViews.GroupView groupView(Visit v, boolean withTokens, String via) {
+        if (v.getGroupId() == null) {
+            return null;
+        }
+        List<Visit> members = groupMembers(v);
+        return new VisitViews.GroupView(v.getGroupId(), members.size(), GROUP_MAX, members.stream()
+                .map(m -> new VisitViews.GroupMember(m.getId(), m.getTicketNo(), m.getStatus().name(),
+                        withTokens ? tokens.issueForVisit(m.getId(), m.getServiceDate(), via) : null, m.getId().equals(v.getId())))
+                .toList());
     }
 
     /** Earliest appointment minus the station's check-in window (docs/spec/03 §5). */

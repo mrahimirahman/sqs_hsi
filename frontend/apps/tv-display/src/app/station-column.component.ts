@@ -47,16 +47,28 @@ import { StationColumn, TvCall } from './tv.store';
         </div>
         @for (call of column().nowCalling.slice(0, 1); track trackCall(call)) {
           <div class="call call--first" [class.call--flash]="flashOf(call.ticket) > 0">
-            <hqs-ticket [ticket]="call.ticket" [size]="size()" [onDark]="true" />
-            <div class="call__room">
-              <span class="call__arrow" aria-hidden="true">→</span>
-              <span class="call__room-name">{{ labels.room(call.service_point_label) || '—' }}</span>
-              @if (labels.roomSecondary(call.service_point_label); as en) {
-                <span class="call__room-en">{{ en }}</span>
+            <div class="call__top">
+              @if (seriesOf(call.ticket); as series) {
+                <span
+                  class="hqs-series hqs-series--solid call__badge"
+                  [attr.data-series]="series"
+                  aria-hidden="true"
+                  >{{ series }}</span
+                >
               }
               @if (call.priority) {
                 <span class="call__priority">{{ labels.primary('tv.priority') }}</span>
               }
+            </div>
+            <div class="call__line">
+              <hqs-ticket [ticket]="call.ticket" [size]="size()" [onDark]="true" />
+              <div class="call__room">
+                <span class="call__arrow hqs-icon" aria-hidden="true">arrow_forward</span>
+                <span class="call__room-name">{{ labels.room(call.service_point_label) || '—' }}</span>
+                @if (labels.roomSecondary(call.service_point_label); as en) {
+                  <span class="call__room-en">{{ en }}</span>
+                }
+              </div>
             </div>
             @if (call.series_name) {
               <div class="call__series">{{ local(call.series_name) }}@if (call.counters) { · {{ local(call.counters) }} }</div>
@@ -64,7 +76,7 @@ import { StationColumn, TvCall } from './tv.store';
           </div>
         } @empty {
           <div class="call call--none">
-            <hqs-ticket ticket="" [size]="size()" />
+            <hqs-ticket ticket="" [size]="size()" [onDark]="true" />
             <div class="col__none">
               {{ labels.primary('tv.none') }} · {{ labels.secondary('tv.none') }}
             </div>
@@ -74,9 +86,17 @@ import { StationColumn, TvCall } from './tv.store';
           <div class="col__others">
             @for (call of column().nowCalling.slice(1); track trackCall(call)) {
               <div class="call call--other" [class.call--flash]="flashOf(call.ticket) > 0">
-                <hqs-ticket [ticket]="call.ticket" [size]="smallSize()" />
+                @if (seriesOf(call.ticket); as series) {
+                  <span
+                    class="hqs-series hqs-series--solid call__badge"
+                    [attr.data-series]="series"
+                    aria-hidden="true"
+                    >{{ series }}</span
+                  >
+                }
+                <hqs-ticket [ticket]="call.ticket" [size]="smallSize()" [onDark]="true" />
                 <div class="call__room call__room--small">
-                  <span class="call__arrow" aria-hidden="true">→</span>
+                  <span class="call__arrow hqs-icon" aria-hidden="true">arrow_forward</span>
                   <span class="call__room-name">{{ labels.room(call.service_point_label) || '—' }}</span>
                 </div>
               </div>
@@ -93,7 +113,7 @@ import { StationColumn, TvCall } from './tv.store';
         <ol class="recent">
           @for (call of column().recent; track call.ticket) {
             <li class="recent__row" [class.recent__row--no-show]="call.status === 'NO_SHOW'">
-              <span class="recent__ticket">{{ call.ticket }}</span>
+              <span class="recent__ticket hqs-number">{{ call.ticket }}</span>
               <span class="recent__room">{{ labels.room(call.service_point_label) }}</span>
               @if (call.status === 'NO_SHOW') {
                 <span class="recent__tag">{{ labels.primary('tv.no_show') }}</span>
@@ -110,7 +130,7 @@ import { StationColumn, TvCall } from './tv.store';
           {{ labels.primary('tv.waiting') }}
           <span class="col__label-en">{{ labels.secondary('tv.waiting') }}</span>
         </span>
-        <strong class="col__waiting">{{ column().waiting ?? '—' }}</strong>
+        <strong class="col__waiting hqs-number">{{ column().waiting ?? '—' }}</strong>
       </footer>
     </section>
   `,
@@ -154,6 +174,15 @@ export class StationColumnComponent {
 
   protected trackCall(call: TvCall): string {
     return `${call.ticket}#${this.flashOf(call.ticket)}`;
+  }
+
+  /**
+   * Series letter of a ticket ("A0005" -> "A") for the coloured badge. The letter names a series
+   * (counter group), never a priority level; letters other than A, B and C get a neutral badge.
+   */
+  protected seriesOf(ticket: string): string {
+    const letter = /^[A-Za-z]/.exec(ticket ?? '')?.[0];
+    return letter ? letter.toUpperCase() : '';
   }
 
   /** BM or EN text of a {ms, en} map, following the display language. */

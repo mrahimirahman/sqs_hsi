@@ -14,6 +14,8 @@ export const environment = {
     location: 'ORT-R3',
   },
   pharmacyStation: 'PHM-OP',
+  /** Blood lab station of the lab console (`/lab`, V16). */
+  labStation: 'LAB-01',
   /**
    * Seeded service points per station. The staff API does not list service points yet, so the
    * switchers offer these as suggestions; any id may still be typed.

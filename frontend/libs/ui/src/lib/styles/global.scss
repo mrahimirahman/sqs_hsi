@@ -1,5 +1,6 @@
 // Global styles shared by every HQS app. Each app's styles.scss does `@use '../../../libs/ui/src/lib/styles/global';`
-// The Inter font is loaded with a <link> in each app's index.html (a CSS @import after other rules would be ignored).
+// Plus Jakarta Sans, Sora and Material Symbols Outlined are loaded with <link>s in each app's index.html
+// (a CSS @import after other rules would be ignored). Look and feel: docs/design/stitch_hospital_queue_design_system.
 
 @use './tokens';
 
@@ -24,7 +25,7 @@ body {
 body {
   font-family: var(--hqs-font);
   font-size: 16px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--hqs-text);
   background: var(--hqs-bg);
   -webkit-font-smoothing: antialiased;
@@ -49,7 +50,6 @@ button {
   border: 1px solid var(--hqs-line);
   border-radius: var(--hqs-radius-lg);
   padding: 16px;
-  box-shadow: var(--hqs-shadow);
 }
 
 .hqs-chip {
@@ -159,16 +159,17 @@ button {
   cursor: pointer;
   text-decoration: none;
   transition:
-    background-color 120ms ease,
-    transform 80ms ease;
+    background-color var(--hqs-ease-state),
+    border-color var(--hqs-ease-state),
+    transform var(--hqs-ease-state);
   -webkit-tap-highlight-color: transparent;
 
   &:active {
-    transform: translateY(1px);
+    transform: scale(0.98);
   }
 
   &:focus-visible {
-    outline: 3px solid rgba(15, 118, 110, 0.4);
+    outline: 3px solid var(--hqs-teal);
     outline-offset: 2px;
   }
 
@@ -189,12 +190,27 @@ button {
 
   &--secondary {
     background: var(--hqs-surface);
-    color: var(--hqs-text);
-    border-color: var(--hqs-border-strong);
+    color: var(--hqs-teal);
+    border-color: var(--hqs-teal);
 
     &:hover:not(:disabled) {
-      background: var(--hqs-bg);
+      background: var(--hqs-teal-soft);
     }
+  }
+
+  &--ghost {
+    background: transparent;
+    color: var(--hqs-teal);
+
+    &:hover:not(:disabled) {
+      background: var(--hqs-teal-soft);
+    }
+  }
+
+  &--danger {
+    background: var(--hqs-surface);
+    color: var(--hqs-danger);
+    border-color: var(--hqs-danger);
   }
 
   &--amber {
@@ -276,6 +292,118 @@ button {
   font-weight: 500;
   box-shadow: var(--hqs-shadow);
   z-index: 1000;
+  animation: hqs-surface-enter 220ms var(--hqs-ease-enter);
+}
+
+@keyframes hqs-surface-enter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+// Queue numbers: Sora ExtraBold with tabular lining figures so digits never jitter
+
+.hqs-number {
+  font-family: var(--hqs-font-number);
+  font-weight: 800;
+  font-feature-settings:
+    'tnum' 1,
+    'lnum' 1;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.02em;
+}
+
+// Material Symbols Outlined; always paired with a text label
+
+.hqs-icon {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 1.25em;
+  line-height: 1;
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'liga';
+}
+
+// Series ("Pangkal") badges: hqs-series hqs-series--a | --b | --c; add --solid for the filled form
+
+.hqs-series {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: var(--hqs-radius-pill);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--hqs-series-a-bg);
+  color: var(--hqs-on-series-a-bg);
+
+  &--b {
+    background: var(--hqs-series-b-bg);
+    color: var(--hqs-on-series-b-bg);
+  }
+
+  &--c {
+    background: var(--hqs-series-c-bg);
+    color: var(--hqs-on-series-c-bg);
+  }
+
+  &--solid {
+    background: var(--hqs-series-a);
+    color: var(--hqs-on-dark);
+  }
+
+  &--solid.hqs-series--b {
+    background: var(--hqs-series-b);
+  }
+
+  &--solid.hqs-series--c {
+    background: var(--hqs-series-c);
+  }
+}
+
+// Live status: "Langsung" (teal dot), "Mod terhad" (amber) with hqs-live--limited
+
+.hqs-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--hqs-radius-pill);
+  border: 1px solid var(--hqs-line);
+  background: var(--hqs-surface);
+  color: var(--hqs-text);
+  font-size: 14px;
+  font-weight: 600;
+
+  &::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--hqs-teal);
+  }
+
+  &--limited {
+    background: var(--hqs-warning-bg);
+    border-color: var(--hqs-attention);
+    color: var(--hqs-warning-text);
+
+    &::before {
+      background: var(--hqs-attention);
+    }
+  }
 }
 
 .hqs-visually-hidden {
@@ -306,7 +434,16 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hqs-skeleton {
+  .hqs-skeleton,
+  .hqs-toast {
     animation: none;
+  }
+
+  .hqs-btn {
+    transition: none;
+
+    &:active {
+      transform: none;
+    }
   }
 }

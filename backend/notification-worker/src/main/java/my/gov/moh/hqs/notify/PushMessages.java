@@ -1,5 +1,9 @@
 package my.gov.moh.hqs.notify;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -15,7 +19,31 @@ public final class PushMessages {
     public record Message(String title, String body) {
     }
 
+    private static final ZoneId FACILITY_ZONE = ZoneId.of("Asia/Kuala_Lumpur");
+    private static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("d/M/yyyy");
+
     public static Message build(String kind, String language, Map<String, Object> payload) {
+        return build(kind, language, payload, LocalDate.now(FACILITY_ZONE));
+    }
+
+    /**
+     * For a companion's browser (API-I02 {@code companion}): the same texts, except VISIT_DONE thanks without inviting a
+     * rating, since only the patient rates the visit (API-P11).
+     */
+    public static Message build(String kind, String language, Map<String, Object> payload, boolean companion) {
+        if (companion && "VISIT_DONE".equals(kind)) {
+            return !"en".equalsIgnoreCase(language)
+                    ? new Message("Lawatan selesai", "Lawatan pesakit telah selesai. Terima kasih.")
+                    : new Message("Visit complete", "The patient's visit is complete. Thank you.");
+        }
+        return build(kind, language, payload);
+    }
+
+    /** {@code today} is the facility's date, so an appointment reminder can say "esok" / "tomorrow". */
+    public static Message build(String kind, String language, Map<String, Object> payload, LocalDate today) {
+        if ("APPOINTMENT_REMINDER".equals(kind)) {
+            return reminder(!"en".equalsIgnoreCase(language), payload, today);
+        }
         boolean ms = !"en".equalsIgnoreCase(language);
         String ticket = str(payload.get("ticket"));
         String station = name(payload.get("station_name"), ms);
@@ -45,12 +73,55 @@ public final class PushMessages {
         };
     }
 
+    /**
+     * Day-before appointment reminder (docs/spec/07 §3, §5): clinic, time and the check-in link; never a name, MRN or
+     * diagnosis. BM: "Peringatan: temujanji anda di Klinik Ortopedik esok jam 09:30. Daftar masuk dari telefon: {link}".
+     * With the generic landing link (no self check-in location) the last sentence points to the queue app instead.
+     */
+    private static Message reminder(boolean ms, Map<String, Object> payload, LocalDate today) {
+        String station = name(payload.get("station_name"), ms);
+        String time = str(payload.get("appointment_time"));
+        String link = str(payload.get("link"));
+        boolean daftar = !"LANDING".equals(str(payload.get("link_kind")));
+        int count = payload.get("appointment_count") instanceof Number n ? n.intValue() : 1;
+        String when = when(ms, str(payload.get("service_date")), today);
+        String clinic = station.isBlank() ? (ms ? "hospital" : "the hospital") : station;
+        String first;
+        if (ms) {
+            first = count > 1
+                    ? "Peringatan: " + count + " temujanji anda " + when + ", yang pertama di " + clinic + " jam " + time + "."
+                    : "Peringatan: temujanji anda di " + clinic + " " + when + " jam " + time + ".";
+        } else {
+            first = count > 1
+                    ? "Reminder: you have " + count + " appointments " + when + ", the first at " + clinic + " at " + time + "."
+                    : "Reminder: your appointment at " + clinic + " is " + when + " at " + time + ".";
+        }
+        String then = link.isBlank() ? "" : " " + (daftar ? (ms ? "Daftar masuk dari telefon: " : "Check in from your phone: ")
+                : (ms ? "Buka aplikasi giliran: " : "Open the queue app: ")) + link;
+        return new Message(ms ? "Peringatan temujanji" : "Appointment reminder", first + then);
+    }
+
+    private static String when(boolean ms, String serviceDate, LocalDate today) {
+        try {
+            LocalDate d = LocalDate.parse(serviceDate);
+            if (d.equals(today.plusDays(1))) {
+                return ms ? "esok" : "tomorrow";
+            }
+            if (d.equals(today)) {
+                return ms ? "hari ini" : "today";
+            }
+            return (ms ? "pada " : "on ") + DMY.format(d);
+        } catch (DateTimeParseException | NullPointerException e) {
+            return ms ? "esok" : "tomorrow";
+        }
+    }
+
     /** The JSON the browser's service worker expects (Angular {@code SwPush}): a notification block with a click target. */
     public static Map<String, Object> payload(Message m, String kind, String language, String visitId, String url) {
         Map<String, Object> notification = new LinkedHashMap<>();
         notification.put("title", m.title());
         notification.put("body", m.body());
-        notification.put("tag", "visit-" + visitId);
+        notification.put("tag", ("APPOINTMENT_REMINDER".equals(kind) ? "reminder-" : "visit-") + visitId);
         notification.put("renotify", true);
         notification.put("lang", "en".equalsIgnoreCase(language) ? "en" : "ms");
         notification.put("icon", "/patient/icons/icon-192x192.png");

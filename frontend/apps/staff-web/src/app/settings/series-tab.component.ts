@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } fr
 import { FormsModule } from '@angular/forms';
 import { AdminApi, TicketSeriesConfig } from '@hqs/api';
 import { I18nService } from '@hqs/i18n';
+import { seriesTone } from '../queue/labels';
 import { SettingsStore } from './settings.store';
 
 type SeriesDraft = TicketSeriesConfig & { isNew?: boolean };
@@ -19,8 +20,9 @@ const SERIES_CODE = /^[A-Z0-9]{1,4}$/;
         <h2>
           {{ store.locationName(g.code) }}
           <span class="hqs-chip hqs-chip--neutral">{{ g.code }}</span>
-          <button type="button" class="his-btn" data-action="add-series" [disabled]="store.readOnly()" (click)="add(g.code)">
-            {{ t('staff.settings.series.add') }}
+          <button type="button" class="hqs-btn hqs-btn--ghost" data-action="add-series" [disabled]="store.readOnly()" (click)="add(g.code)">
+            <span class="hqs-icon" aria-hidden="true">add</span>
+            <span>{{ t('staff.settings.series.add') }}</span>
           </button>
         </h2>
         <div class="his-grid-wrap">
@@ -48,7 +50,7 @@ const SERIES_CODE = /^[A-Z0-9]{1,4}$/;
                       <input class="his-input w-xs" name="code" maxlength="4" [(ngModel)]="r.code" [disabled]="store.readOnly()"
                         [placeholder]="t('staff.settings.series.code_hint')" />
                     } @else {
-                      <span class="code">{{ r.code }}</span>
+                      <span [class]="'code hqs-series hqs-series--solid hqs-series--' + seriesTone(r.code)">{{ r.code }}</span>
                     }
                   </td>
                   <td><input class="his-input w-md" name="name_bm" [(ngModel)]="r.name_bm" [disabled]="store.readOnly()" /></td>
@@ -67,11 +69,11 @@ const SERIES_CODE = /^[A-Z0-9]{1,4}$/;
                   <td class="muted">{{ (r.service_points ?? []).join(', ') || t('staff.settings.none') }}</td>
                   <td>
                     <div class="set-row-actions">
-                      <button type="button" class="his-btn his-btn--blue" data-action="save" [disabled]="store.readOnly() || store.busy()" (click)="save(r)">
+                      <button type="button" class="hqs-btn hqs-btn--secondary" data-action="save" [disabled]="store.readOnly() || store.busy()" (click)="save(r)">
                         {{ t('staff.settings.save') }}
                       </button>
                       @if (r.isNew) {
-                        <button type="button" class="his-btn" (click)="discard(r)">{{ t('staff.settings.cancel') }}</button>
+                        <button type="button" class="hqs-btn hqs-btn--ghost" (click)="discard(r)">{{ t('staff.settings.cancel') }}</button>
                       }
                     </div>
                   </td>
@@ -90,6 +92,10 @@ export class SeriesTabComponent {
   protected readonly store = inject(SettingsStore);
   private readonly api = inject(AdminApi);
   protected readonly t = inject(I18nService).t;
+
+  protected seriesTone(code: string | null | undefined): string {
+    return seriesTone(code);
+  }
 
   /** Editable copies; reset whenever the snapshot reloads. */
   private readonly rows = linkedSignal<SeriesDraft[]>(() =>

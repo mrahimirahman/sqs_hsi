@@ -11,6 +11,15 @@ export function seriesCode(entry: Pick<QueueEntryView, 'series'>): string {
   return entry.series ?? '';
 }
 
+/**
+ * Badge colour of a series (SQS HSI design): A teal, B indigo, C gold; any other code uses teal.
+ * Pair with `hqs-series hqs-series--<tone>`.
+ */
+export function seriesTone(code: string | null | undefined): 'a' | 'b' | 'c' {
+  const letter = (code ?? '').charAt(0).toUpperCase();
+  return letter === 'B' ? 'b' : letter === 'C' ? 'c' : 'a';
+}
+
 /** Chip tone of the category cell: urgent flag first, then any non-standard priority category. */
 export function categoryTone(entry: Pick<QueueEntryView, 'category' | 'urgent'>): 'urgent' | 'priority' | 'standard' {
   if (entry.urgent || entry.category === 'URGENT') return 'urgent';

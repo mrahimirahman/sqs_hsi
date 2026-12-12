@@ -1,7 +1,7 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { ApiError, StaffApi } from '@hqs/api';
-import { SseClient, SseConnection } from '@hqs/sse';
-import { Subscription } from 'rxjs';
+import { SseClient, SseConnection, SseEvent } from '@hqs/sse';
+import { Subject, Subscription } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { StaffContext } from '../auth/staff-context.service';
 import { StationQueueStore } from './queue.store';
@@ -29,6 +29,8 @@ export class QueueFeed {
   readonly stationId = signal('');
   readonly state = computed(() => this.connectionSignal()?.state() ?? 'connecting');
   readonly polling = computed(() => this.state() === 'polling');
+  /** Every event of the staff stream, for page parts outside the store (e.g. the capacity alert banner, EV-17/EV-18). */
+  readonly events$ = new Subject<SseEvent>();
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.stop());
@@ -52,6 +54,7 @@ export class QueueFeed {
     this.subscriptions = new Subscription();
     this.subscriptions.add(
       connection.events$.subscribe((event) => {
+        this.events$.next(event);
         if (this.store.apply(event) === 'refresh') this.scheduleRefresh();
       }),
     );

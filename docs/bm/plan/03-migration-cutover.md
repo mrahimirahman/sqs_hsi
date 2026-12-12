@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 1–3 | Inventori perkakasan dan klinik (MG-01): klinik yang menggunakan iQMS, volum, TV, pencetak, kiosk, poster dengan QR | Pegawai perhubungan IT HSI + PM | Helaian inventori; OQ-13 dijawab |
 | 3–6 | Keputusan perkakasan bagi setiap peranti (MG-03): guna semula, kemas kini, ganti; pesan peranti gantian | IT HSI | Pelan peranti; senarai pembelian |
-| 10–14 | Bahan latihan untuk staf kaunter, klinik, farmasi dan super-user (MG-07); draf papan tanda dalam empat bahasa | Ketua perubahan | Slaid, kad rujukan pantas, poster |
+| 10–14 | Bahan latihan untuk staf kaunter, klinik, farmasi dan super-user (MG-07); draf papan tanda dalam BM dan EN | Ketua perubahan | Slaid, kad rujukan pantas, poster |
 | 13–16 | Pasang paparan dan pencetak di klinik pilot pertama bersebelahan peranti iQMS | IT HSI, frontend | Peranti didaftarkan (API-A06), heartbeat hijau |
 | 15–18 | Sesi latihan staf bagi setiap klinik; UAT dengan staf yang sama | Ketua perubahan, QA | Kehadiran; pengesahan UAT |
 | 17 | Raptai rollback di lantai klinik selepas waktu operasi (MG-06) | Semua | Laporan raptai; RB-08 disahkan |

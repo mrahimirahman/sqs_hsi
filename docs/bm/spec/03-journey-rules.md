@@ -9,7 +9,7 @@
 | Input | Sumber | Kegunaan |
 |---|---|---|
 | Temujanji pesakit untuk hari ini | HIS SIU ([05](05-his-integration.md)) | Satu langkah calon bagi setiap stesen yang berbeza |
-| Pesanan makmal | HIS ORM | Langkah LAB |
+| Pesanan makmal | HIS ORM (MSG-04, dengan `pre_clinic`, `wait_for_result`, `fasting`, ujian; MSG-09 keputusan sedia) | Langkah LAB dan kedudukannya (§3.1); klinik menunggu keputusan (§4) |
 | Preskripsi | HIS RDE | Langkah PHARMACY (dicipta apabila RDE tiba, bukan semasa daftar masuk) |
 | Caj | Suapan caj HIS (OQ-06) | Langkah BILLING |
 | Stesen pertama walk-in | Staf kaunter (REQ-04) | Langkah pertama apabila tiada temujanji |
@@ -33,10 +33,21 @@ Setiap SequencingRule mempunyai `type`, `config` (JSON), `priority` (nilai lebih
 ### 3.1 DEPENDENCY: "makmal sebelum klinik"
 
 ```json
-{ "before": "LAB", "after": "CLINIC", "reason_en": "Results must be ready before the doctor", "override_roles": ["COUNTER", "CLINIC"] }
+{ "before": "LAB", "after": "CLINIC", "reason_en": "Results must be ready before the doctor", "override_roles": ["COUNTER", "CLINIC"], "during_consultation": "AFTER" }
 ```
 
-Jika perjalanan mengandungi satu langkah jenis `before` dan satu atau lebih langkah jenis `after`, setiap langkah `after` mendapat `depends_on` langkah `before` tersebut. Staf yang mempunyai peranan dalam `override_roles` boleh melangkau kebergantungan ini (EC-03): langkah LAB ditanda SKIPPED dengan sebab dan langkah klinik menjadi READY; tindakan override ini diaudit.
+Jika perjalanan mengandungi satu langkah jenis `before` dan satu atau lebih langkah jenis `after`, setiap langkah `after` mendapat `depends_on` langkah `before` tersebut. Staf yang mempunyai peranan dalam `override_roles` boleh melangkau kebergantungan ini (EC-03): langkah LAB ditanda SKIPPED dengan sebab dan langkah klinik menjadi READY; tindakan override ini diaudit (belum dibina).
+
+**Kedudukan langkah LAB daripada pesanan makmal (REQ-61, dibina 11 Dis 2026, migrasi V16).** Pesanan makmal (MSG-04) membawa `pre_clinic`; engine memutuskan sekali bagi setiap pesanan di mana langkah LAB-nya diletakkan dan merekodkannya pada pesanan itu (`LabOrder.placement`, [01 §2.2](01-domain-model.md)):
+
+| Pesanan menyatakan | Langkah klinik ACTIVE atau DONE | Kedudukan |
+|---|---|---|
+| `pre_clinic` true ("ujian darah pra-klinik" yang dipesan lebih awal) | mana-mana | BEFORE_CLINIC: peraturan di atas digunakan, langkah klinik bergantung pada makmal |
+| `pre_clinic` false | mana-mana | AFTER_CLINIC: makmal bergantung pada setiap langkah CLINIC yang masih terbuka, dan tiada klinik bergantung padanya |
+| tidak dinyatakan | ya (dipesan semasa atau selepas konsultasi) | tetapan peraturan `during_consultation`: AFTER (lalai, di-seed oleh V16) atau BEFORE |
+| tidak dinyatakan | tidak (dipesan lebih awal) | BEFORE_CLINIC, seperti peraturan |
+
+`during_consultation` disunting melalui API-A03 sahaja; belum ada medan untuknya dalam skrin tetapan. Makmal selepas klinik menunggu semua langkah klinik yang terbuka pada hari itu (EC-52); pesanan pra-klinik yang tiba semasa pesakit sudah beratur di klinik tidak menarik pesakit keluar (EC-51).
 
 ### 3.2 LAST: "farmasi sentiasa terakhir"
 
@@ -90,6 +101,9 @@ Keutamaan lalai: FIRST 5, DEPENDENCY 10, CONDITIONAL 20, LAST 30, LOAD_BALANCE 4
 | QueueEntry → SKIPPED/NO_SHOW | Langkah kekal ACTIVE; tiada apa-apa dimajukan. |
 | RDE tiba | Cipta atau gabungkan langkah PHARMACY (§3.2). Tracker memaparkan "Farmasi ditambah". |
 | Caj tiba | Masukkan langkah BILLING (§3.3). |
+| Pesanan makmal tiba (MSG-04) | Tambah atau kemas kini langkah LAB dengan `origin` HIS_ORDER dan letakkannya (§3.1); jika tiada yang ACTIVE dan langkah itu READY, aktifkannya. Pesanan kedua bagi stesen yang sama digabungkan ke langkah yang sama (satu langkah bagi setiap stesen dan lawatan, INV-2); pesanan yang tiba selepas langkah LAB sudah DONE tidak membukanya semula (EC-50). Tracker memaparkan langkah makmal dan nota berpuasa. |
+| Entri makmal DONE dengan `wait_for_result` | Langkah LAB DONE, tetapi langkah CLINIC yang bergantung padanya kekal PLANNED selagi mana-mana pesanan makmal aktif pesakit mempunyai `wait_for_result` dan tiada `result_ready_at`; tracker menyatakan "Sampel diambil — tunggu keputusan" (EC-53). Langkah lain maju seperti biasa. |
+| Keputusan makmal sedia (MSG-09) | `result_ready_at` ditetapkan pada pesanan; set READY dikira semula dan langkah klinik menjadi ACTIVE dengan entri di bawah **nombor giliran yang sama**; tracker "Keputusan sedia — sila ke {klinik}"; EV-19 ke konsol makmal. |
 | Temujanji baharu untuk hari ini (SIU^S12) selepas daftar masuk | Tambah langkah; laksanakan peraturan; jika tiada yang ACTIVE, aktifkannya. |
 | Temujanji dibatalkan (SIU^S15) | Jika langkahnya PLANNED/READY → CANCELLED; jika ACTIVE → staf membuat keputusan (corak EC-07). |
 | Staf *tambah stesen* (API-S13) | Tambah langkah dengan `origin` STAFF, diletakkan selepas langkah semasa melainkan staf menetapkan sebaliknya. |
@@ -103,7 +117,7 @@ Keutamaan lalai: FIRST 5, DEPENDENCY 10, CONDITIONAL 20, LAST 30, LOAD_BALANCE 4
 - Daftar masuk di kiosk dan daftar masuk sendiri **sebelum** tetingkap ditolak dengan waktu pembukaan ("Daftar masuk dibuka 10:30"), EC-14. Lawatan kekal PLANNED.
 - Staf kaunter boleh **membenarkan kemasukan awal** (API-S14): Lawatan dicipta CHECKED_IN dengan `allow_early_by` ditetapkan dan langkah pertama diaktifkan serta-merta. Grid kaunter memaparkan baris sedemikian sebagai *Belum aktif* hanya sementara langkah masih PLANNED, iaitu apabila staf memilih untuk mendaftar tetapi tidak mengaktifkan.
 - Walk-in tiada tetingkap.
-- Daftar masuk sendiri melalui QR poster memerlukan tambahan bahawa QR tersebut milik stesen bagi sesuatu temujanji pada hari ini dan, jika peranti membenarkannya, lokasi di dalam geofence fasiliti ([08](08-security-pdpa.md)).
+- Daftar masuk sendiri melalui QR poster memerlukan tambahan bahawa QR tersebut milik stesen bagi sesuatu temujanji pada hari ini dan, jika peranti membenarkannya, lokasi di dalam geofence fasiliti ([08 §4](08-security-pdpa.md)): daftar masuk melalui lokasi (REQ-56, API-P18) menguatkuasakannya; daftar masuk tanpa lokasi diterima sebagai `location_unverified`.
 
 ## 6. Contoh terperinci (set data kanonik)
 
@@ -116,4 +130,4 @@ Keutamaan lalai: FIRST 5, DEPENDENCY 10, CONDITIONAL 20, LAST 30, LOAD_BALANCE 4
 **Dua langkah READY**: pesakit dengan CLN-MED 09:00 dan CLN-EYE 09:30 tanpa makmal. Tiada kebergantungan; LOAD_BALANCE memilih anggaran menunggu yang lebih rendah pada 08:50, tetapi `respect_appointment_time` mengekalkan CLN-EYE tidak dipilih sehingga 08:30 + tetingkap.
 
 ---
-*Keperluan diliputi: REQ-15, REQ-16, REQ-17, REQ-05 (tetingkap), REQ-04 (walk-in, kemasukan awal), REQ-28 (permukaan konfigurasi).*
+*Keperluan diliputi: REQ-15, REQ-16, REQ-17, REQ-61 (kedudukan makmal dan menunggu keputusan), REQ-05 (tetingkap), REQ-04 (walk-in, kemasukan awal), REQ-28 (permukaan konfigurasi).*

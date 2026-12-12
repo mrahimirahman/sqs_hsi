@@ -31,7 +31,7 @@ Two patients (one A, one P) prove the weighted order in the demo.
 | `qms-core` with modules visit, journey (DEPENDENCY, LAST), queue (ordering, call/recall/skip/no-show/serve), display (SSE), analytics (summary), admin (seed only) | Admin UI, reports, heatmap, alerts |
 | `his-adapter` in `mock` profile: fixtures → canonical events; outbound logged as SIU^S14 text | Real HL7 (Camel), CDC, FHIR facade |
 | `notification-worker` consuming events and logging; Web Push if time allows (T-13) | SMS gateway, reminders, templates UI |
-| Kiosk (MRN or QR entry, ticket screen), patient tracker, TV display, door display | MyKad reader, audio clips, edge node, four languages (BM and EN only) |
+| Kiosk (MRN or QR entry, ticket screen), patient tracker, TV display, door display | MyKad reader, audio clips, edge node (languages: BM and EN only; Mandarin and Tamil removed from scope on 11 Dec 2026) |
 | Temporary `staff-web`: clinic panel and pharmacy console | Vaadin 7 screens, counter console, find-my-ticket, my appointments, self check-in |
 | Dev login JWT, device keys, patient tokens with expiry | CAS 3.6, IP allow-lists, geofence |
 | PostgreSQL, Redis, RabbitMQ, Prometheus, Grafana in Compose | MyGovCloud deployment, backups, k3s |

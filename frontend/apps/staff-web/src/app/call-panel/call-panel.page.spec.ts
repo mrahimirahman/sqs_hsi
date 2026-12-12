@@ -5,7 +5,7 @@ import {
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { provideQmsApi, StaffSession, StationQueueView } from '@hqs/api';
+import { NextPreview, provideQmsApi, StaffSession, StationQueueView } from '@hqs/api';
 import { COMMON_TRANSLATIONS, I18nService, provideTranslations } from '@hqs/i18n';
 import { ToastService } from '@hqs/ui';
 import { StaffContext } from '../auth/staff-context.service';
@@ -57,6 +57,14 @@ const queue: StationQueueView = {
   updated_at: '2026-12-06T01:10:00Z',
 };
 
+const PREVIEW_URL = '/api/v1/staff/service-points/ORT-R3/next-preview';
+
+const preview: NextPreview = {
+  service_point: { id: 'ORT-R3', label: 'Room 3', station_id: 'CLN-ORT', status: 'OPEN', paused: false },
+  next: queue.entries[0],
+  at: '2026-12-06T01:10:00Z',
+};
+
 describe('CallPanelPage', () => {
   let http: HttpTestingController;
   let sse: FakeSseClient;
@@ -90,9 +98,21 @@ describe('CallPanelPage', () => {
     });
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // the next preview (API-S25) follows every queue reload; answer whatever is still pending
+    http.match((r) => r.url.endsWith('/next-preview')).forEach((r) => r.flush(preview));
+    // the capacity alert banner (API-S26) reads the station's active alerts
+    http.match((r) => r.url.endsWith('/capacity-alerts')).forEach((r) => r.flush([]));
+    http.verify();
+  });
 
-  async function open() {
+  async function flushPreview(fixture: { whenStable(): Promise<unknown> }, body: NextPreview = preview) {
+    await settle(fixture);
+    http.match(PREVIEW_URL).forEach((r) => r.flush(body));
+    await settle(fixture);
+  }
+
+  async function open(body: StationQueueView = queue) {
     const fixture = TestBed.createComponent(CallPanelPage);
     fixture.componentRef.setInput('stationId', 'CLN-ORT');
     fixture.componentRef.setInput('servicePointId', 'ORT-R3');
@@ -100,10 +120,32 @@ describe('CallPanelPage', () => {
     const req = http.expectOne('/api/v1/staff/stations/CLN-ORT/queue');
     expect(req.request.headers.get('Authorization')).toBe('Bearer tok-1');
     expect(req.request.headers.get('X-Acting-Location')).toBe('ORT-R3');
-    req.flush(queue);
+    req.flush(body);
     await settle(fixture);
     return fixture;
   }
+
+  it('shows the expected wait of the last person in the queue as a range (spec/02 §7.1)', async () => {
+    const fixture = await open({
+      ...queue,
+      station: {
+        ...queue.station,
+        expected_wait: { ahead: 1, estimate_min: 30, range: { low: 30, high: 40 }, source: 'blend', confidence: 'high', active_points: 1 },
+      },
+    });
+    const chip = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="expected-wait"]') as HTMLElement;
+    expect(chip.textContent).toContain('Anggaran tunggu (terakhir)');
+    expect(chip.textContent).toContain('~30–40 min');
+    expect(chip.getAttribute('title')).toContain('1 di depan');
+    expect(chip.getAttribute('title')).toContain('hari ini + sejarah');
+    fixture.destroy();
+  });
+
+  it('has no expected-wait chip when nobody is eligible', async () => {
+    const fixture = await open();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="expected-wait"]')).toBeNull();
+    fixture.destroy();
+  });
 
   it('renders the grid, the counts and opens the staff stream with the JWT', async () => {
     const fixture = await open();
@@ -270,6 +312,96 @@ describe('CallPanelPage', () => {
     ).toContain('Mod terhad');
     // pollWhileDown re-fetches the queue immediately when the stream goes down.
     http.expectOne('/api/v1/staff/stations/CLN-ORT/queue').flush(queue);
+    fixture.destroy();
+  });
+  it('shows who call-next would pick (API-S25) next to the button', async () => {
+    const fixture = await open();
+    await flushPreview(fixture);
+    const host = fixture.nativeElement as HTMLElement;
+    const el = host.querySelector('[data-testid="next-preview"]');
+    expect(el?.textContent).toContain('Seterusnya: C0001');
+    expect(el?.getAttribute('data-ticket')).toBe('C0001');
+
+    // queue.updated reloads the view, and the preview with it: nobody eligible now
+    sse.last.setState('live');
+    sse.last.emit({ id: '45', type: 'queue.updated', data: { station_id: 'CLN-ORT', waiting: 1 } });
+    await new Promise((r) => setTimeout(r, 400));
+    http.expectOne('/api/v1/staff/stations/CLN-ORT/queue').flush(queue);
+    await flushPreview(fixture, { ...preview, next: null });
+    expect(host.querySelector('[data-testid="next-preview"]')?.textContent).toContain('Seterusnya: tiada');
+    fixture.destroy();
+  });
+
+  it('Rehat pauses the room: amber banner, Call next disabled; Sambung resumes', async () => {
+    const fixture = await open();
+    await flushPreview(fixture);
+    const host = fixture.nativeElement as HTMLElement;
+    const toggle = () => host.querySelector<HTMLButtonElement>('[data-testid="pause-toggle"]');
+    expect(toggle()?.textContent).toContain('Rehat');
+    expect(host.querySelector('[data-testid="paused-banner"]')).toBeNull();
+    toggle()?.click();
+    await settle(fixture);
+    const req = http.expectOne('/api/v1/staff/service-points/ORT-R3/pause');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.headers.has('Idempotency-Key')).toBe(true);
+    req.flush({ service_point: { ...preview.service_point, paused: true, paused_at: '2026-12-06T01:15:00Z' } });
+    await settle(fixture);
+    expect(host.querySelector('[data-testid="paused-banner"]')?.textContent).toContain('Bilik berehat');
+    expect(host.querySelector<HTMLButtonElement>('[data-action="call-next"]')?.disabled).toBe(true);
+    expect(toggle()?.textContent).toContain('Sambung');
+    expect(toggle()?.getAttribute('aria-pressed')).toBe('true');
+
+    // EV-16 from another screen (e.g. the doctor's own PC) ends the break here too
+    sse.last.setState('live');
+    sse.last.emit({ id: '50', type: 'service_point.resumed', data: { station_id: 'CLN-ORT', service_point: { id: 'ORT-R3', label: 'Room 3' }, paused: false } });
+    await settle(fixture);
+    expect(host.querySelector('[data-testid="paused-banner"]')).toBeNull();
+    expect(host.querySelector<HTMLButtonElement>('[data-action="call-next"]')?.disabled).toBe(false);
+
+    sse.last.emit({ id: '51', type: 'service_point.paused', data: { station_id: 'CLN-ORT', service_point: { id: 'ORT-R3', label: 'Room 3' }, paused: true, at: '2026-12-06T01:20:00Z' } });
+    await settle(fixture);
+    expect(host.querySelector('[data-testid="paused-banner"]')).not.toBeNull();
+    toggle()?.click();
+    await settle(fixture);
+    http.expectOne('/api/v1/staff/service-points/ORT-R3/resume').flush({ service_point: { ...preview.service_point, paused: false } });
+    await settle(fixture);
+    expect(host.querySelector('[data-testid="paused-banner"]')).toBeNull();
+    expect(TestBed.inject(ToastService).message()).toBe('Room 3 disambung');
+    fixture.destroy();
+  });
+
+  it('a paused room from the preview renders the banner; a 409 SERVICE_POINT_PAUSED reads well', async () => {
+    const fixture = await open();
+    await flushPreview(fixture, { ...preview, service_point: { ...preview.service_point, paused: true, pause_reason: 'Solat' } });
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="paused-banner"]')?.textContent).toContain('Solat');
+    expect(host.querySelector<HTMLButtonElement>('[data-action="call-next"]')?.disabled).toBe(true);
+    // the room card keeps the room's label, not its id, while nobody is at the door
+    expect(host.querySelector('.ns__sp')?.textContent?.trim()).toContain('Room 3');
+    expect(host.querySelector('.ns__sp')?.textContent).not.toContain('ORT-R3');
+    fixture.destroy();
+  });
+
+  it('"Tiba sahaja" shows only entries with an arrival time', async () => {
+    const fixture = TestBed.createComponent(CallPanelPage);
+    fixture.componentRef.setInput('stationId', 'CLN-ORT');
+    fixture.componentRef.setInput('servicePointId', 'ORT-R3');
+    await fixture.whenStable();
+    http.expectOne('/api/v1/staff/stations/CLN-ORT/queue').flush({
+      ...queue,
+      entries: [{ ...queue.entries[0], arrived_at: '2026-12-06T01:05:00Z' }, queue.entries[1]],
+    });
+    await flushPreview(fixture);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('Total Record : 2');
+    const chip = host.querySelector<HTMLButtonElement>('[data-testid="filter-arrived"]');
+    expect(chip?.textContent).toContain('Tiba sahaja');
+    chip?.click();
+    await settle(fixture);
+    expect(chip?.getAttribute('aria-pressed')).toBe('true');
+    expect(host.textContent).toContain('Total Record : 1');
+    expect(host.textContent).toContain('Aminah binti Ali');
+    expect(host.textContent).not.toContain('Lim Wei');
     fixture.destroy();
   });
 });

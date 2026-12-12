@@ -26,7 +26,7 @@ Lima hasil yang mesti dicapai oleh sistem (daripada dek cadangan):
 |---|---|---|---|
 | 0 · Penemuan & spesifikasi integrasi | 1–6 | Inventori perkakasan iQMS, spesifikasi antara muka HIS dalaman yang diterbitkan daripada kod sumber HIS, senarai stesen pilot dan kod HIS, sasaran KPI, persekitaran dev dan UAT | Spesifikasi integrasi ditandatangani oleh pasukan dan IT HSI |
 | 1 · **Pilot** | 7–24 | Klinik pakar + farmasi pesakit luar di HSI, semua saluran pesakit, skrin staf dalam HIS, admin, KPI, iQMS dimatikan klinik demi klinik | Stabil 4 minggu selepas go-live |
-| 2 · Makmal | +10 | Makmal darah sebagai stesen perjalanan dengan giliran sendiri | TAT makmal boleh dilihat |
+| 2 · Makmal | +10 | Makmal darah sebagai stesen perjalanan dengan giliran sendiri (hirisan pertama, REQ-61, dibina pada 11 Dis 2026 terhadap HIS mock; titik tangkap HIS dan TAT makmal masih berbaki) | TAT makmal boleh dilihat |
 | 3 · Seluruh hospital | +16 | Klinik dan kaunter yang selebihnya; kesediaan multi-fasiliti | SLA 99.5 %+ |
 
 **Walking skeleton** (inkremen binaan pertama, [plan/01](../plan/01-walking-skeleton.md)) ialah hirisan hujung-ke-hujung yang nipis bagi Fasa 1 dengan HIS yang di-mock.
@@ -106,7 +106,7 @@ Pengecam adalah `REQ-nn` sehingga dipetakan kepada `FR-nn` SRS. *Status* dan *Pe
 | REQ-11 | *Cari tiket saya*: fasiliti + servis + nombor giliran mendapatkan kembali tiket hari ini; tiada nama atau IC. | Muktamad | Pilot | 06, 08 |
 | REQ-12 | Direktori fasiliti yang menyenaraikan hospital dan klinik kesihatan di QMS, dengan tindakan tiket hari ini, panggil dan lokasi. | Muktamad | Kemudian | 06 |
 | REQ-13 | Pautan pesakit ialah token legap (opaque) yang tamat tempoh pada akhir hari servis; tiada akaun pesakit. | Muktamad | Skeleton | 08 |
-| REQ-14 | Skrin pesakit dan pengumuman suara dalam Bahasa Melayu, Bahasa Inggeris, Mandarin dan Tamil. | Muktamad | Pilot (BM/EN dalam skeleton) | 06, 07 |
+| REQ-14 | Skrin pesakit, notifikasi dan pengumuman suara dalam Bahasa Melayu dan Bahasa Inggeris sahaja. Mandarin dan Tamil dikeluarkan daripada skop pada 11 Dis 2026 (keputusan pengguna). | Muktamad | Skeleton (skrin), Pilot (audio) | 06, 07 |
 
 ### Perjalanan dan giliran
 
@@ -132,7 +132,7 @@ Pengecam adalah `REQ-nn` sehingga dipetakan kepada `FR-nn` SRS. *Status* dan *Pe
 
 | Id | Keperluan | Status | Penghantaran | Spek |
 |---|---|---|---|---|
-| REQ-25 | TV ruang menunggu memaparkan nombor yang sedang dipanggil beserta bilik, dan panggilan terkini; nombor sahaja; pengumuman suara dalam empat bahasa; fallback polling apabila kemas kini langsung terputus. | Muktamad | Skeleton (visual), Pilot (audio) | 06, 04, 07 |
+| REQ-25 | TV ruang menunggu memaparkan nombor yang sedang dipanggil beserta bilik, dan panggilan terkini; nombor sahaja; pengumuman suara dalam BM dan EN (REQ-14); fallback polling apabila kemas kini langsung terputus. | Muktamad | Skeleton (visual), Pilot (audio) | 06, 04, 07 |
 | REQ-26 | Paparan pintu bilik memaparkan nombor semasa dan tiga nombor seterusnya. | Muktamad | Skeleton | 06, 04 |
 | REQ-27 | Kiosk beralih kepada fallback "sila ke kaunter" apabila luar talian; edge node bertindak sebagai relay bagi paparan dan menyimpan klip audio dalam cache semasa gangguan. | Muktamad | Pilot | 09 |
 
@@ -172,6 +172,50 @@ Pengecam adalah `REQ-nn` sehingga dipetakan kepada `FR-nn` SRS. *Status* dan *Pe
 | REQ-42 | Pesakit di luar tempoh, tanpa temujanji, dalam kategori yang tidak dibenarkan layan diri, atau yang bayarannya gagal pergi ke kaunter pendaftaran seperti biasa. | Muktamad (kategori: OQ-23) | Pilot; **laluan kiosk dibina 10 Dis 2026** dengan HIS dan iPayment tiruan | 13, 10 |
 | REQ-43 | Apabila tiba di klinik atau mana-mana stesen lain, pesakit mengimbas kod QR tiket (slip atau telefon) di pengimbas kaunter, atau staf menaip nombor tiket, dan ketibaan direkod; panel panggilan menunjukkan siapa yang sudah tiba, dan sesebuah stesen boleh ditetapkan untuk memanggil pesakit yang sudah tiba sahaja. | Muktamad oleh HOD IT (10 Dis 2026, perkara 6, [sumber](../../source/hod-it-direction-2026-12-10.md)) | Pilot; **dibina 10 Dis 2026** (API-S22, API-A20, SCR-21) | 02, 04, 06 |
 
+### Operasi staf dan paparan
+
+| Id | Keperluan | Status | Penghantaran | Spesifikasi |
+|---|---|---|---|---|
+| REQ-44 | Staf boleh meletakkan bilik atau kaunter dalam keadaan rehat ("Rehat") dan menyambungnya semula ("Sambung"). Semasa rehat, call-next di titik itu ditolak, panel panggilan menyatakannya, dan paparan pintu menunjukkan "Rehat · Sila tunggu" tanpa nombor; titik servis tidak boleh berehat selagi ada pesakit yang dipanggil atau sedang dilayan di situ (EC-35). | Default | Pilot (dibina 11 Dis 2026) | 01, 02, 04, 06 |
+| REQ-45 | Panel panggilan menunjukkan pesakit yang akan dipilih oleh call-next sekarang ("Seterusnya: A0024", atau tiada), dipilih dengan peraturan yang sama seperti call-next dan tanpa mengubah apa-apa. | Default | Pilot (dibina 11 Dis 2026) | 02, 04, 06 |
+| REQ-46 | Grid panel panggilan boleh ditapis kepada pesakit yang sudah tiba di stesen ("Tiba sahaja", REQ-43). | Default | Pilot (dibina 11 Dis 2026) | 06 |
+| REQ-47 | Skrin ketibaan kaunter menyenaraikan pesakit hari ini di stesen (nombor tiket, nama bersamar, masa temujanji, status, masa tiba atau "Belum tiba"), pesakit yang sudah tiba dahulu, dengan bilangan tiba dan belum tiba. | Default | Pilot (dibina 11 Dis 2026) | 06 |
+| REQ-48 | Langkah pengenalan di kiosk menyediakan papan kekunci A–Z selain pad digit, supaya pengecam yang mengandungi huruf boleh ditaip. | Default | Pilot (dibina 11 Dis 2026) | 06 |
+| REQ-49 | TV di ruang pendaftaran mengumpulkan panggilan mengikut siri tiket: satu lajur bagi setiap siri dalam warna siri bersama kaunternya, panggilan semasa dan tiga panggilan terakhir; TV klinik kekal dengan satu lajur bagi setiap stesen. | Default | Pilot (dibina 11 Dis 2026) | 02, 06 |
+
+### Peraturan giliran, amaran dan laporan
+
+| Id | Keperluan | Status | Penghantaran | Spek |
+|---|---|---|---|---|
+| REQ-50 | Tidak hadir automatik, bagi setiap stesen dan dimatikan secara lalai: pesakit yang dipanggil tetapi tidak dilayan dalam `CALL_TIMEOUT_MIN` selepas panggilan terakhir, selepas bilangan panggilan yang ditetapkan (lalai `MAX_CALLS`), diletakkan semula sekali di hujung senarai menunggu dengan nombor yang sama ("Diulang giliran") dan, pada kali berikutnya, dilepaskan sebagai tidak hadir; staf masih boleh memanggil semula pesakit itu. | Default | Pilot (dibina 11 Dis 2026) | 01, 02, 04, 06 |
+| REQ-51 | Lewat tiba, bagi setiap stesen dan dimatikan secara lalai: pesakit yang daftar masuk (atau, jika ketibaan diwajibkan, mengimbas di kaunter) lebih daripada `LATE_ARRIVAL_MIN` selepas temujanji bagi stesen itu mengekalkan label kategorinya tetapi disusun dengan pemberat standard dari masa daftar masuk atau imbasan; panel panggilan dan tracker menunjukkan "Lewat". Pesakit segera dan walk-in tidak terjejas. | Default | Pilot (dibina 11 Dis 2026) | 01, 02, 04, 06 |
+| REQ-52 | Amaran kapasiti klinik, bagi setiap stesen dan dimatikan secara lalai: apabila masa menunggu semasa yang paling lama atau bilangan yang menunggu mencapai had stesen, amaran dinaikkan kepada staf stesen (sepanduk panel panggilan) dan kepada pentadbir, dan dibersihkan apabila nilai turun di bawah `ALERT_CLEAR_RATIO` daripada had; amaran yang dinaikkan disimpan sebagai sejarah dan dieksport sebagai metrik. | Default | Pilot (dibina 11 Dis 2026) | 01, 02, 04, 06, 09 |
+| REQ-53 | Laporan kepuasan pesakit daripada penilaian wajah di akhir lawatan (REQ-10): bagi setiap stesen bagi setiap hari bilangan penilaian, purata, taburan 1–5 dan kadar maklum balas, dengan jumlah fasiliti, trend harian dan muat turun CSV, untuk pentadbir dan pengurusan. | Default | Pilot (dibina 11 Dis 2026) | 04, 06 |
+
+### Peringatan dan pengumuman suara
+
+| Id | Keperluan | Status | Penghantaran | Spek |
+|---|---|---|---|---|
+| REQ-54 | Peringatan temujanji sehari sebelum melalui Web Push (bahagian satu hari REQ-02): di penjejak pesakit boleh meminta peringatan bagi temujanji akan datang pada telefon ini, dan mematikannya semula; sehari sebelum, pada `REMINDER_HOUR` dan di luar `QUIET_HOURS`, setiap pesakit yang mempunyai temujanji berjadual atau disahkan esok menerima satu peringatan yang menyebut klinik dan masa yang paling awal serta bilangan temujanji, dengan pautan daftar masuk sendiri bagi lokasi pengeluaran klinik itu (atau aplikasi pesakit); tidak pernah nama, MRN atau diagnosis. Pentadbir boleh mematikan tugas ini bagi setiap fasiliti, menjalankannya bagi sesuatu tarikh dan melihat hasilnya. | Default | Pilot (dibina 11 Dis 2026) | 01, 04, 06, 07, 08 |
+| REQ-55 | TV ruang menunggu mengumumkan setiap panggilan dengan suara: bunyi loceng, kemudian BM, kemudian EN ("Nombor C, 0, 0, 0, 2. Sila ke Kaunter 8." / "Number C, 0, 0, 0, 2. Please go to Counter 8."), dibina daripada klip rakaman dengan suara pelayar sebagai sandaran; pengumuman tidak pernah bertindih, panggilan lapuk dilangkau, panggilan semula disebut dua kali, bahasa dipilih bagi setiap TV, dan ayat yang sedang disebut dipaparkan pada skrin (bahagian audio REQ-14 dan REQ-25). | Default | Pilot (dibina 11 Dis 2026) | 06, 07, 09 |
+
+### Daftar masuk melalui lokasi dan peneman
+
+| Id | Keperluan | Status | Penghantaran | Spesifikasi |
+|---|---|---|---|---|
+| REQ-56 | Daftar masuk melalui telefon mengikut lokasi: pesakit yang mempunyai temujanji hari ini, yang telah menemuinya pada halaman poster (atau memegang pautan penjejak bagi lawatan PLANNED hari ini), boleh mendaftar masuk dengan menekan "Daftar masuk sekarang — anda di hospital"; telefon mengambil satu bacaan lokasi pada tekanan itu dan daftar masuk diterima hanya di dalam geofence fasiliti (`GEOFENCE_RADIUS_M`, toleransi sehingga `GEOFENCE_MAX_ACCURACY_M`), dengan tetingkap, kelayakan dan bayaran yang sama seperti laluan poster (REQ-05, REQ-41). Suis ini bagi setiap fasiliti dan dimatikan sehingga hospital mengesahkan titik tengahnya; koordinat tidak pernah disimpan atau dilog, hanya hasilnya. Tanpa lokasi, laluan poster sedia ada kekal tersedia dan ditanda `location_unverified` ([08 §4](08-security-pdpa.md)). | Default (HSI mengesahkan titik tengah dan jejari, OQ-30) | Pilot (dibina 11 Dis 2026) | 01, 04, 06, 08 |
+| REQ-57 | Penjejakan oleh peneman: pesakit boleh berkongsi pautan baca sahaja bagi tiketnya sendiri dengan sehingga `COMPANION_MAX` peneman (ahli keluarga yang menunggu di tempat lain), melalui QR, salin atau helaian kongsi telefon, melihat pautan yang aktif dan membatalkan mana-mana daripadanya. Peneman melihat tiket, kedudukan, anggaran, perjalanan dan panggilan, boleh menghidupkan notifikasi pada telefonnya sendiri, dan melihat nama bertopeng sahaja; peneman tidak boleh menukar kehadiran, menjawab panggilan, menilai lawatan, mendaftar peringatan, berkongsi lagi, mendaftar masuk atau melepasi imbasan kaunter. Pautan tamat tempoh bersama pautan lawatan itu sendiri. | Default | Pilot (dibina 11 Dis 2026) | 01, 04, 06, 07, 08 |
+| REQ-58 | Ramalan masa menunggu daripada sejarah (pelan hala tuju AI, ufuk "sekarang"): anggaran yang dipaparkan kepada pesakit ialah julat ("~15–25 min", median hingga P80) yang digabungkan daripada masa servis langsung hari ini dan sejarah stesen itu sendiri mengikut hari dan jam bagi `PREDICTION_HISTORY_WEEKS` minggu terakhir, dibahagi dengan bilangan bilik yang dibuka dan tidak berehat; kedua-dua sisi berpemberat mengikut bilangan pesakit yang dilayani hari ini (`PREDICTION_MIN_SAMPLES`), maka stesen tanpa sejarah mendapat anggaran langsung dan stesen yang belum memulakan hari mendapat sejarahnya ([02 §7](02-queue-algorithm.md)). Setiap anggaran membawa sumber (live, history, blend) dan keyakinan (high, medium, low; tracker menyatakan "Anggaran kasar" apabila low). Sentiasa julat, bukan janji tunggal. Profil menyimpan agregat sahaja dan dibina semula setiap malam di dalam `qms-core` ([ADR-0021](../../adr/0021-ai-model-hosting-and-data-minimisation.md)); pentadbir dan pengurusan membacanya mengikut stesen dan hari dan boleh membina semula. KPI: sekurang-kurangnya 70 % panggilan dalam julat yang dipaparkan, dibaca daripada `qms_prediction_abs_error_minutes`. Belum ada: sebab ringkas ("sejarah Isnin, 2 bilik dibuka"), julat pada slip kiosk dan TV. | Default (item pelan AI yang dibina sebelum keputusan Ketua IT; [ADR-0021](../../adr/0021-ai-model-hosting-and-data-minimisation.md) kekal Dicadangkan) | Pilot (dibina 11 Dis 2026: julat tracker, cip panel panggilan, halaman profil masa menunggu) | 01, 02, 04, 06, 09 |
+| REQ-59 | Skor risiko tidak hadir (pelan hala tuju AI, ufuk "sekarang"): setiap temujanji membawa skor RENDAH / SEDERHANA / TINGGI yang diterbitkan daripada sejarah kehadiran pesakit itu sendiri, jarak masa tempahan, waktu slot, hari dan hasil peringatan; ia dipaparkan pada skrin ketibaan (SCR-12) dan menentukan siapa menerima peringatan kedua sehari sebelum (REQ-54). Skor tidak sekali-kali mengubah susunan giliran, keutamaan atau urutan panggilan. Ciri model tidak termasuk nama, MRN, IC dan telefon ([ADR-0021](../../adr/0021-ai-model-hosting-and-data-minimisation.md)); dimatikan secara lalai dan dihidupkan bagi setiap stesen dalam Tetapan. KPI: % tidak hadir berbanding garis dasar empat minggu pertama. | Dicadangkan (pelan AI) | Calon pilot (≈6 man-day, permintaan perubahan) · keputusan diminta 11 Dis 2026 | 02, 06, 07 |
+| REQ-60 | Amaran anomali operasi (pelan hala tuju AI, ufuk "sekarang"): monitor pentadbir dan Prometheus menaikkan amaran apabila bilik yang dibuka dengan pesakit menunggu tidak memanggil lebih lama daripada ambang yang dipelajari atau ditetapkan sedangkan tidak berehat (REQ-44), apabila peranti terlepas heartbeat melebihi `ONLINE_WINDOW` (REQ-36), apabila kiosk melaporkan ralat berulang, atau apabila kadar kegagalan notifikasi melebihi ambangnya. Ambang datang daripada garis dasar stesen itu sendiri jika sejarah wujud dan daripada nilai lalai tetap jika tidak. Amaran sahaja: tiada tindakan automatik pada giliran. KPI: masa daripada kegagalan kepada amaran ≤ 5 minit; sifar insiden yang dilaporkan dahulu oleh klinik. | Dicadangkan (pelan AI) | Calon pilot · keputusan diminta 11 Dis 2026 | 09, 06 |
+
+### Giliran makmal (hirisan Fasa 2)
+
+| Id | Keperluan | Status | Penghantaran | Spesifikasi |
+|---|---|---|---|---|
+| REQ-61 | Giliran makmal (pengambilan darah), hirisan pertama Fasa 2: pesanan makmal daripada HIS (MSG-04 dengan ujian, bendera berpuasa, pra-klinik dan tunggu keputusan serta keutamaan) mencipta atau mengemas kini langkah LAB lawatan dan meletakkannya sebelum atau selepas klinik mengikut pesanan dan peraturan "makmal sebelum klinik" ([03 §3.1](03-journey-rules.md)); staf makmal memanggil pesakit ke kaunter pengambilan daripada konsol makmal yang memaparkan nama ujian (tidak sekali-kali keputusan) dan merekodkan "Sampel diambil", yang menyelesaikan langkah makmal; klinik yang menunggu keputusan kekal ditahan sehingga HIS melaporkan keputusan sedia (MSG-09) dan kemudian meneruskan di bawah **nombor giliran yang sama**; pesakit berpuasa diambil darah dahulu sehingga `FASTING_PRIORITY_UNTIL` ([02 §12](02-queue-algorithm.md)); tracker memberitahu pesakit kaunter, peraturan berpuasa dan bila untuk meneruskan ke klinik, dan tidak sekali-kali memaparkan nama ujian atau keputusan. | Default (sumber isyarat keputusan OQ-31) | Pilot (dibina 11 Dis 2026 terhadap HIS mock, lebih awal daripada Fasa 2; jurang EC-50..EC-53) | 01, 02, 03, 04, 05, 06, 09, 10 |
+| REQ-62 | Kumpulan keluarga: seorang penjaga mendaftarkan beberapa pesakit (ibu bapa dengan dua anak) berturut-turut, di kiosk ("Daftar ahli keluarga seterusnya" pada skrin slip) atau di telefon ("Tambah ahli keluarga" pada penjejak, aliran QR poster). Daftar masuk berikutnya menamakan token penjejak ahli pertama (`group_token`) dan lawatan-lawatan itu menyertai satu `visit_group` dengan paling banyak `GROUP_MAX` = 4 ahli. Setiap ahli mengekalkan rekod pesakit, lawatan, tiket (siri yang sama di lokasi yang sama), encounter HIS, bayaran dan pautan penjejak sendiri; kumpulan tidak membawa data peribadi. Giliran mengekalkan ahli bersebelahan (`joined_at` terawal kumpulan menjadi sauh untuk semua ahli), bilik yang sedang memanggil atau melayan seorang ahli menghalang bilik lain memanggil adik-beradiknya, dan bilik yang menyelesaikan seorang ahli dalam 30 minit memanggil ahli seterusnya dahulu melainkan kepala senarai ialah kes segera ([02 §13](02-queue-algorithm.md)). Penjejak memaparkan tiket dan status setiap ahli dan bertukar antara mereka pada satu telefon (API-P20 mengeluarkan token setiap ahli); slip kiosk menyenaraikan nombor keluarga; grid staf memaparkan ikon keluarga. Pautan peneman tidak pernah melihat kumpulan dan tidak boleh mendaftarkan sesiapa. | Lalai | Pilot (dibina 11 Dis 2026) | 01, 02, 04, 06, 10 |
+
 Keperluan peralihan `MG-01..MG-08` terdapat dalam [12-migration-iqms.md](12-migration-iqms.md); keperluan bukan fungsian dalam [09-nfr-operations.md](09-nfr-operations.md).
 
 ## 6. Glosari
@@ -187,6 +231,14 @@ Keperluan peralihan `MG-01..MG-08` terdapat dalam [12-migration-iqms.md](12-migr
 | Queue entry | Entri giliran | Tempat sesuatu lawatan dalam giliran satu stesen; membawa nombor giliran |
 | Call / Recall / Skip | Panggil / Panggil semula / Langkau | Arahan staf ke atas entri giliran semasa |
 | No-show | Tidak hadir | Pesakit tidak muncul selepas `MAX_CALLS` panggilan |
+| Re-queue | Diulang giliran | Pesakit yang dipanggil diletakkan semula sekali di hujung senarai menunggu oleh peraturan tidak hadir automatik (REQ-50) |
+| Companion | Peneman | Orang yang mengikuti tiket pesakit pada telefonnya sendiri melalui pautan baca sahaja (REQ-57) |
+| Geofence | Kawasan lokasi | Bulatan di sekeliling titik tengah fasiliti yang di dalamnya telefon boleh mendaftar masuk melalui lokasi (REQ-56) |
+| Late arrival | Lewat | Daftar masuk lebih daripada `LATE_ARRIVAL_MIN` selepas temujanji; disusun dengan pemberat standard (REQ-51) |
+| Wait profile | Profil masa menunggu | Masa servis dan masa menunggu teragregat bagi setiap stesen, hari dan jam di belakang julat yang diramal (REQ-58) |
+| Fasting | Berpuasa | Pesanan makmal yang memerlukan pesakit belum makan; pesakit sebegini diambil darah dahulu sehingga `FASTING_PRIORITY_UNTIL` (REQ-61) |
+| Sample taken | Sampel diambil | Tindakan staf makmal yang merekodkan pengambilan dan menyelesaikan langkah makmal (REQ-61) |
+| Result ready | Keputusan sedia | Isyarat HIS (MSG-09) yang melepaskan klinik yang menunggu keputusan makmal (REQ-61) |
 | Virtual queue | Giliran maya | Pesakit menunggu di luar ruang menunggu dan dimaklumkan apabila gilirannya hampir tiba |
 | Check-in window | Tetingkap daftar masuk | Tempoh sebelum temujanji yang membenarkan daftar masuk sendiri |
 | Priority lane | Lorong keutamaan | Susunan berpemberat untuk pesakit warga emas, OKU dan mengandung |
@@ -207,4 +259,4 @@ Keperluan peralihan `MG-01..MG-08` terdapat dalam [12-migration-iqms.md](12-migr
 Indeks penyelesaian, ringkasan seni bina (EN/BM), papan putih penyelesaian, kanvas prototaip 20 skrin (EN/BM) dan dek cadangan bertarikh 4–6 Disember 2026; pengesahan skop daripada ketua projek pada 6 Disember 2026. SRS huluan, dokumen seni bina teknikal dan helaian hari-kerja (man-day): lihat [source/README.md](../../source/README.md).
 
 ---
-*Keperluan diliputi oleh fail ini: daftar semua REQ-01..REQ-43 (definisi).*
+*Keperluan diliputi oleh fail ini: daftar semua REQ-01..REQ-61 (definisi).*

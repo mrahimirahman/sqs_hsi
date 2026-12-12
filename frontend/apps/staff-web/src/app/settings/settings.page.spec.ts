@@ -126,6 +126,12 @@ describe('SettingsPage', () => {
 
     await openTab(fixture, 'locations');
     expect(el.querySelector('[data-testid="first-rule"]')?.textContent).toContain('Kaunter pendaftaran dahulu');
+    // the geofence section (API-A24) loads its own data
+    http.expectOne('/api/v1/admin/facility/geofence').flush({
+      facility: 'HSI', enabled: false, latitude: 1.5338, longitude: 103.7928, radius_m: 300,
+      default_radius_m: 300, max_accuracy_m: 150, min_radius_m: 50, max_radius_m: 2000,
+    });
+    await settle(fixture);
     fixture.destroy();
   });
 
@@ -215,6 +221,38 @@ describe('SettingsPage', () => {
     expect(result).toContain('Warga emas');
     expect(result).toContain('Kategori');
     expect(result).toContain('Priority groups');
+    fixture.destroy();
+  });
+
+  it('"Peraturan giliran": switches on automatic no-show and the late rule with PUT /admin/stations/REG-01', async () => {
+    const fixture = await setup(['ADMIN']);
+    const el = host(fixture);
+    await openTab(fixture, 'queue_rules');
+    const row = () => el.querySelector('tr[data-station="REG-01"]') as HTMLElement;
+    expect(row().textContent).toContain('Tidak aktif');
+    const afterCalls = () => row().querySelector<HTMLInputElement>('input[name="after_calls"]') as HTMLInputElement;
+    await settle(fixture);
+    expect(afterCalls().disabled).toBe(true);
+
+    row().querySelector<HTMLInputElement>('input[name="auto_no_show"]')?.click();
+    await settle(fixture);
+    expect(afterCalls().disabled).toBe(false);
+    afterCalls().value = '1';
+    afterCalls().dispatchEvent(new Event('input'));
+    const late = row().querySelector<HTMLInputElement>('input[name="late_min"]') as HTMLInputElement;
+    late.value = '15';
+    late.dispatchEvent(new Event('input'));
+    row().querySelector<HTMLButtonElement>('[data-action="save"]')?.click();
+    await settle(fixture);
+
+    const req = http.expectOne('/api/v1/admin/stations/REG-01');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ auto_no_show_enabled: true, auto_no_show_after_calls: 1, auto_requeue_once: true, late_arrival_min: 15 });
+    req.flush({ ...config.stations[0], auto_no_show_enabled: true, auto_no_show_after_calls: 1, late_arrival_min: 15 });
+    await settle(fixture);
+    expect(TestBed.inject(ToastService).message()).toBe('Disimpan');
+    http.expectOne(CONFIG_URL).flush(config);
+    await settle(fixture);
     fixture.destroy();
   });
 });

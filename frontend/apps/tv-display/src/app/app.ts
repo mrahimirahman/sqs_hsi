@@ -12,7 +12,9 @@ import { I18nService } from '@hqs/i18n';
 import { SseClient, SseConnection } from '@hqs/sse';
 import { PwaBarsComponent } from '@hqs/ui';
 import { EMPTY, Subscription, switchMap, timer } from 'rxjs';
+import { Announcer } from './audio/announcer';
 import { TvLabels } from './labels';
+import { SeriesColumnComponent } from './series-column.component';
 import { StationColumnComponent } from './station-column.component';
 import { ChipState, TvHeaderComponent } from './tv-header.component';
 import { TV_CONFIG } from './tv-config';
@@ -35,8 +37,8 @@ export const RESYNC_INTERVAL_MS = 60_000;
  */
 @Component({
   selector: 'app-root',
-  imports: [TvHeaderComponent, StationColumnComponent, PwaBarsComponent],
-  providers: [TvStore],
+  imports: [TvHeaderComponent, StationColumnComponent, SeriesColumnComponent, PwaBarsComponent],
+  providers: [TvStore, Announcer],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'tv-shell',
@@ -48,12 +50,16 @@ export const RESYNC_INTERVAL_MS = 60_000;
 
     <main class="tv-main" [style.--tv-cols]="columnCount()">
       @if (store.loaded()) {
-        @for (column of store.columns(); track column.station.id) {
-          <app-station-column
-            [column]="column"
-            [flashSeq]="store.flashSeq()"
-            [size]="ticketSize()"
-          />
+        @for (panel of store.panels(); track panel.key) {
+          @if (panel.kind === 'series') {
+            <app-series-column [column]="panel.column" [flashSeq]="store.flashSeq()" [size]="ticketSize()" />
+          } @else {
+            <app-station-column
+              [column]="panel.column"
+              [flashSeq]="store.flashSeq()"
+              [size]="ticketSize()"
+            />
+          }
         } @empty {
           <section class="tv-message hqs-card">
             {{ labels.primary('tv.empty') }}
@@ -70,15 +76,34 @@ export const RESYNC_INTERVAL_MS = 60_000;
       }
     </main>
 
-    <footer class="tv-footer">
-      @if (store.announcement(); as announcement) {
+    <footer
+      class="tv-footer"
+      [class.tv-footer--announce]="!!store.announcement() || !!announcer.speaking()"
+      [class.tv-footer--speaking]="!!announcer.speaking()"
+    >
+      <span class="tv-footer__icon hqs-icon" aria-hidden="true">{{
+        announcer.enabled() ? 'volume_up' : 'volume_off'
+      }}</span>
+      @if (announcer.speaking(); as line) {
+        <div class="tv-ticker tv-ticker--speech" role="status" [attr.lang]="line.lang" [attr.data-seq]="line.seq">
+          @if (line.recall) {
+            <span class="tv-ticker__recall">{{ labels.primary('tv.recall') }}</span>
+          }
+          <span class="tv-ticker__label">{{ line.display.lead }}</span>
+          <span class="tv-ticker__ticket hqs-number">{{ line.display.ticket }}</span>
+          @if (line.display.place) {
+            <span class="tv-ticker__label">· {{ line.display.verb }}</span>
+            <span class="tv-ticker__room">{{ line.display.place }}</span>
+          }
+        </div>
+      } @else if (store.announcement(); as announcement) {
         <div class="tv-ticker" role="status" [attr.data-seq]="announcement.seq">
           <span class="tv-ticker__label">
             {{ labels.primary('tv.proceed') }}
             <span class="tv-ticker__en">· {{ labels.secondary('tv.proceed') }}</span>
           </span>
-          <span class="tv-ticker__ticket">{{ announcement.ticket }}</span>
-          <span class="tv-ticker__arrow" aria-hidden="true">→</span>
+          <span class="tv-ticker__ticket hqs-number">{{ announcement.ticket }}</span>
+          <span class="tv-ticker__arrow hqs-icon" aria-hidden="true">arrow_forward</span>
           <span class="tv-ticker__room">
             {{ labels.room(announcement.service_point_label) }}
             @if (stationOf(announcement); as station) {
@@ -100,12 +125,36 @@ export const RESYNC_INTERVAL_MS = 60_000;
       }
       <div class="tv-footer__device">{{ config.deviceId }}</div>
     </footer>
+
+    @if (announcer.needsGesture()) {
+      <div class="tv-sound" role="dialog" aria-modal="true" aria-labelledby="tv-sound-title">
+        <div class="tv-sound__card hqs-card">
+          <span class="tv-sound__icon hqs-icon" aria-hidden="true">campaign</span>
+          <h2 id="tv-sound-title" class="tv-sound__title">
+            {{ labels.primary('tv.sound.title') }}
+            <span class="tv-sound__en">{{ labels.secondary('tv.sound.title') }}</span>
+          </h2>
+          <p class="tv-sound__note">
+            {{ labels.primary('tv.sound.note') }}
+            <span class="tv-sound__en">{{ labels.secondary('tv.sound.note') }}</span>
+          </p>
+          <button type="button" class="tv-sound__enable" data-testid="tv-sound-enable" (click)="enableSound()">
+            <span class="hqs-icon" aria-hidden="true">volume_up</span>
+            {{ labels.primary('tv.sound.enable') }} / {{ labels.secondary('tv.sound.enable') }}
+          </button>
+          <button type="button" class="tv-sound__mute" data-testid="tv-sound-mute" (click)="announcer.keepMuted()">
+            {{ labels.primary('tv.sound.mute') }} / {{ labels.secondary('tv.sound.mute') }}
+          </button>
+        </div>
+      </div>
+    }
   `,
 })
 export class App {
   protected readonly store = inject(TvStore);
   protected readonly labels = inject(TvLabels);
   protected readonly config = inject(TV_CONFIG);
+  protected readonly announcer = inject(Announcer);
   private readonly api = inject(DeviceDisplaysApi);
   private readonly sse = inject(SseClient);
   private readonly i18n = inject(I18nService);
@@ -133,12 +182,12 @@ export class App {
     return state;
   });
 
-  protected readonly columnCount = computed(() => Math.max(1, this.store.columns().length));
+  protected readonly columnCount = computed(() => Math.max(1, this.store.panels().length));
 
-  /** Main ticket size: about 22 % of the column width (five bold digits must fit inside the card), between 64 and 200 px. */
+  /** Main ticket size: about 22 % of the column width (five bold digits must fit inside the card), between 64 and 240 px (tv-call-xl). */
   protected readonly ticketSize = computed(() => {
     const perColumn = this.width() / this.columnCount();
-    return Math.max(64, Math.min(200, Math.floor(perColumn * 0.22)));
+    return Math.max(64, Math.min(240, Math.floor(perColumn * 0.22)));
   });
 
   constructor() {
@@ -147,7 +196,9 @@ export class App {
     this.destroyRef.onDestroy(() => {
       clearInterval(clock);
       this.stop();
+      this.announcer.stop();
     });
+    this.announcer.init();
     // An announcement leaves the footer after a while unless a newer one replaced it.
     effect((onCleanup) => {
       const announcement = this.store.announcement();
@@ -163,6 +214,10 @@ export class App {
 
   protected measure(): void {
     this.width.set(window.innerWidth);
+  }
+
+  protected enableSound(): void {
+    void this.announcer.enableSound();
   }
 
   protected stationOf(announcement: Announcement): string {
@@ -184,6 +239,7 @@ export class App {
       connection.events$.subscribe((event) => {
         this.lastEventAt.set(Date.now());
         this.store.apply(event);
+        if (event.type === 'display.announce') this.announcer.announce(this.store.announcement());
       }),
     );
     this.subscriptions.add(

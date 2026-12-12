@@ -192,6 +192,7 @@ paths:
               required: [lookup_token, location_code, poster_code]
               properties:
                 lookup_token: { type: string }
+                group_token: { type: string, description: "REQ-62: the first family member's tracker token (pt_); this visit joins their family group" }
                 location_code: { type: string }
                 poster_code: { type: string }
                 language: { type: string }
@@ -202,12 +203,63 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '425': { $ref: '#/components/responses/BeforeWindow' }
         default: { $ref: '#/components/responses/Problem' }
+  /public/location-check-in/{token}:
+    get:
+      x-api-id: API-P18
+      tags: [public]
+      summary: "Phone check-in by location, read: whether the button is offered now (switch on, window open, not yet checked in); lookup token (pa_) or tracker token of a PLANNED visit; never the facility centre"
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
+      responses:
+        '200':
+          description: Offer state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean }
+                  eligible: { type: boolean }
+                  opens_at: { type: string, format: date-time }
+                  already_checked_in: { type: boolean }
+                  radius_m: { type: integer }
+                  max_accuracy_m: { type: integer }
+                  self_payment: { type: boolean }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      x-api-id: API-P18
+      tags: [public]
+      summary: "Phone check-in by location (docs/spec/08 §4): one browser fix, checked server-side by haversine against the facility geofence (radius + accuracy); coordinates never stored, only outcome, distance band and accuracy; then the API-P15 check-in (202 pay, 201 number)"
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [latitude, longitude, accuracy_m]
+              properties:
+                latitude: { type: number, minimum: -90, maximum: 90 }
+                longitude: { type: number, minimum: -180, maximum: 180 }
+                accuracy_m: { type: number, description: "The browser's reported accuracy in metres; above 150 is refused (LOW_ACCURACY)" }
+                language: { type: string }
+                declared_categories: { type: array, items: { type: string } }
+                location_code: { type: string, description: "From the poster (/daftar); omitted on the tracker, then the facility default location" }
+                poster_code: { type: string }
+      responses:
+        '201': { description: Number issued, content: { application/json: { schema: { $ref: '#/components/schemas/SelfCheckInResponse' } } } }
+        '202': { description: Payment pending at iPayment, content: { application/json: { schema: { $ref: '#/components/schemas/SelfCheckInResponse' } } } }
+        '403': { description: "OUTSIDE_GEOFENCE with distance_m (rounded to 10 m) and radius_m, or a wrong poster code", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: "GEOFENCE_DISABLED, ALREADY_CHECKED_IN (with tracker_token), COUNTER_REQUIRED", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '422': { description: "LOW_ACCURACY with accuracy_m and max_accuracy_m", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '425': { $ref: '#/components/responses/BeforeWindow' }
+        '429': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
   /public/visits/{token}/presence:
     post:
       x-api-id: API-P05
       tags: [public]
       summary: "I'm here / wait elsewhere (REQ-08): the station's virtual-queue hold is re-evaluated"
-      parameters: [ { $ref: '#/components/parameters/Token' } ]
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [presence], properties: { presence: { type: string, enum: [PHYSICAL, VIRTUAL] } } } } } }
       responses:
         '200': { description: Presence recorded, content: { application/json: { schema: { type: object, properties: { visit_id: { type: string, format: uuid }, presence: { type: string } } } } } }
@@ -217,7 +269,7 @@ paths:
       x-api-id: API-P06
       tags: [public]
       summary: Acknowledge a call (REQ-09); shown to staff as a hint on the row
-      parameters: [ { $ref: '#/components/parameters/Token' } ]
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
       responses:
         '200': { description: Acknowledged, content: { application/json: { schema: { type: object, properties: { visit_id: { type: string, format: uuid }, acknowledged: { type: boolean } } } } } }
         default: { $ref: '#/components/responses/Problem' }
@@ -226,7 +278,7 @@ paths:
       x-api-id: API-P11
       tags: [public]
       summary: Rating after the visit (REQ-10); one per visit
-      parameters: [ { $ref: '#/components/parameters/Token' } ]
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [score], properties: { score: { type: integer, minimum: 1, maximum: 5 }, comment: { type: string, maxLength: 280 } } } } } }
       responses:
         '201': { description: Recorded, content: { application/json: { schema: { type: object, properties: { visit_id: { type: string, format: uuid }, score: { type: integer } } } } } }
@@ -244,7 +296,7 @@ paths:
       x-api-id: API-P07
       tags: [public]
       summary: Register or refresh the browser's Web Push subscription for this visit (REQ-36); at most 5 per visit
-      parameters: [ { $ref: '#/components/parameters/Token' } ]
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [endpoint, keys], properties: { endpoint: { type: string, format: uri }, keys: { type: object, required: [p256dh, auth], properties: { p256dh: { type: string }, auth: { type: string } } }, language: { type: string } } } } } }
       responses:
         '201': { description: Registered, content: { application/json: { schema: { type: object, properties: { subscription_id: { type: string, format: uuid }, visit_id: { type: string, format: uuid }, language: { type: string } } } } } }
@@ -255,10 +307,75 @@ paths:
       x-api-id: API-P07
       tags: [public]
       summary: Switch notifications off for this browser
-      parameters: [ { $ref: '#/components/parameters/Token' } ]
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [endpoint], properties: { endpoint: { type: string, format: uri } } } } } }
       responses:
         '204': { description: Removed }
+        default: { $ref: '#/components/responses/Problem' }
+  /public/visits/{token}/reminder-subscription:
+    post:
+      x-api-id: API-P17
+      tags: [public]
+      summary: "Remind me about future appointments: keep this browser's Web Push subscription against the visit's patient for the day-before reminder; at most 5 per patient; never returns the patient id"
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [endpoint, keys], properties: { endpoint: { type: string, format: uri }, keys: { type: object, required: [p256dh, auth], properties: { p256dh: { type: string }, auth: { type: string } } }, language: { type: string } } } } } }
+      responses:
+        '201': { description: Registered, content: { application/json: { schema: { type: object, properties: { subscription_id: { type: string, format: uuid }, reminders: { type: boolean }, language: { type: string } } } } } }
+        '200': { description: Refreshed (same endpoint for this patient), content: { application/json: { schema: { type: object } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      x-api-id: API-P17
+      tags: [public]
+      summary: Stop appointment reminders on this browser for this patient
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [endpoint], properties: { endpoint: { type: string, format: uri } } } } } }
+      responses:
+        '204': { description: Removed (also when it was not registered) }
+        default: { $ref: '#/components/responses/Problem' }
+  /public/visits/{token}/group:
+    get:
+      x-api-id: API-P20
+      tags: [public]
+      summary: "Family group (REQ-62): the members with a tracker token each, so one phone switches between the children's tickets; the patient's own token only, a companion link gets 403 COMPANION_READ_ONLY; 404 when the visit has no group"
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
+      responses:
+        '200': { description: Group, content: { application/json: { schema: { $ref: '#/components/schemas/VisitGroup' } } } }
+        '403': { description: COMPANION_READ_ONLY, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '404': { description: No family group, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /public/visits/{token}/companions:
+    post:
+      x-api-id: API-P19
+      tags: [public]
+      summary: "Share with a companion: a read-only tracker link (scope COMPANION, same expiry as the visit token) returned once as share_url /t/<companion-token>; visit token only, a companion link gets 403 COMPANION_READ_ONLY; at most COMPANION_MAX (2) active links"
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
+      responses:
+        '201': { description: Link created, content: { application/json: { schema: { $ref: '#/components/schemas/CompanionCreated' } } } }
+        '403': { description: COMPANION_READ_ONLY, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: TOO_MANY_COMPANIONS or VISIT_COMPLETED, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+    get:
+      x-api-id: API-P19
+      tags: [public]
+      summary: The visit's companion links, oldest first, without their URLs; visit token only
+      parameters: [ { $ref: '#/components/parameters/PatientToken' } ]
+      responses:
+        '200': { description: Links, content: { application/json: { schema: { $ref: '#/components/schemas/CompanionList' } } } }
+        '403': { description: COMPANION_READ_ONLY, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /public/visits/{token}/companions/{companionId}:
+    delete:
+      x-api-id: API-P19
+      tags: [public]
+      summary: "Revoke a companion link: its holder then gets 404 LINK_REVOKED and its push subscriptions are removed; idempotent; visit token only"
+      parameters:
+        - { $ref: '#/components/parameters/PatientToken' }
+        - { name: companionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Revoked }
+        '403': { description: COMPANION_READ_ONLY, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '404': { description: Not a companion link of this visit, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         default: { $ref: '#/components/responses/Problem' }
   /public/payments/{intentId}:
     get:
@@ -305,7 +422,7 @@ paths:
     get:
       x-api-id: API-D06
       tags: [device]
-      summary: Door display live feed (EV-03 to EV-06, EV-13)
+      summary: Door display live feed (EV-03 to EV-06, EV-13, EV-15, EV-16)
       security: [ { deviceKey: [] } ]
       parameters:
         - { name: servicePointId, in: path, required: true, schema: { type: string } }
@@ -360,7 +477,7 @@ paths:
     get:
       x-api-id: API-S02
       tags: [staff]
-      summary: Live queue (EV-01 to EV-07, EV-12, EV-13)
+      summary: Live queue (EV-01 to EV-07, EV-12 to EV-19; EV-19 lab.stage_changed at LAB stations only)
       parameters:
         - { $ref: '#/components/parameters/StationId' }
         - { $ref: '#/components/parameters/LastEventId' }
@@ -379,6 +496,65 @@ paths:
         '200': { description: Entry called, content: { application/json: { schema: { $ref: '#/components/schemas/EntryResponse' } } } }
         '204': { description: Nobody eligible }
         '409': { $ref: '#/components/responses/Problem' }
+
+  /staff/service-points/{servicePointId}/pause:
+    post:
+      x-api-id: API-S23
+      tags: [staff]
+      summary: "Room on break (Rehat): call-next at this point answers 409 SERVICE_POINT_PAUSED until resumed; idempotent"
+      description: Refused with 409 SERVICE_POINT_BUSY while a patient is called or being served there. Audited; publishes EV-15 service_point.paused to the station's staff stream and the room's door.
+      parameters:
+        - { name: servicePointId, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 120, description: "Optional, e.g. Solat or Mesyuarat" }
+      responses:
+        '200': { description: Service point, content: { application/json: { schema: { $ref: '#/components/schemas/ServicePointStateResponse' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /staff/service-points/{servicePointId}/resume:
+    post:
+      x-api-id: API-S24
+      tags: [staff]
+      summary: End the break so call-next works again; idempotent
+      description: Audited; publishes EV-16 service_point.resumed.
+      parameters:
+        - { name: servicePointId, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: Service point, content: { application/json: { schema: { $ref: '#/components/schemas/ServicePointStateResponse' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /staff/service-points/{servicePointId}/next-preview:
+    get:
+      x-api-id: API-S25
+      tags: [staff]
+      summary: The entry call-next would pick now at this point (same selector, no side effects), with the point's break state
+      parameters:
+        - { name: servicePointId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Preview; next is null when nobody is eligible
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service_point]
+                properties:
+                  service_point: { $ref: '#/components/schemas/ServicePointState' }
+                  next: { $ref: '#/components/schemas/QueueEntryView' }
+                  at: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
 
   /staff/visits/{visitId}/category:
     post:
@@ -540,20 +716,72 @@ paths:
     get:
       x-api-id: API-I02
       tags: [integration]
-      summary: The push subscriptions of a visit, for the notification-worker (integration key)
+      summary: The push subscriptions of a visit, for the notification-worker (integration key); companion marks a browser registered through a companion link (no rating invitation in VISIT_DONE)
       parameters: [ { name: visit_id, in: query, required: true, schema: { type: string, format: uuid } } ]
       responses:
-        '200': { description: Subscriptions, content: { application/json: { schema: { type: array, items: { type: object } } } } }
+        '200': { description: Subscriptions, content: { application/json: { schema: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, visit_id: { type: string, format: uuid }, endpoint: { type: string }, p256dh: { type: string }, auth: { type: string }, language: { type: string }, tracker_url: { type: string }, companion: { type: boolean } } } } } } }
         default: { $ref: '#/components/responses/Problem' }
   /integration/notifications:
     post:
       x-api-id: API-I03
       tags: [integration]
-      summary: One delivery outcome from the worker (SENT, FAILED, GONE, SUPPRESSED); GONE removes the subscription
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [visit_id, kind, channel, status], properties: { visit_id: { type: string, format: uuid }, kind: { type: string }, channel: { type: string }, status: { type: string }, subscription_id: { type: string, format: uuid }, detail: { type: string } } } } } }
+      summary: One delivery outcome from the worker (SENT, FAILED, GONE, SUPPRESSED); GONE removes the subscription. An appointment reminder sends reminder_id instead of visit_id
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [kind, channel, status], properties: { visit_id: { type: string, format: uuid }, reminder_id: { type: string, format: uuid }, kind: { type: string }, channel: { type: string }, status: { type: string }, subscription_id: { type: string, format: uuid }, detail: { type: string } } } } } }
       responses:
         '201': { description: Logged, content: { application/json: { schema: { type: object } } } }
         default: { $ref: '#/components/responses/Problem' }
+  /integration/reminder-subscriptions:
+    get:
+      x-api-id: API-I04
+      tags: [integration]
+      summary: The patient-level push subscriptions an appointment reminder goes to, by reminder id; endpoint, keys and language only, no patient id (integration key)
+      parameters: [ { name: reminder_id, in: query, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Subscriptions, content: { application/json: { schema: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, endpoint: { type: string }, p256dh: { type: string }, auth: { type: string }, language: { type: string } } } } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/reminders/run:
+    post:
+      x-api-id: API-A23
+      tags: [admin]
+      summary: Run the day-before appointment reminder job now for a date (default tomorrow); one reminder per patient and date, so a second run sends nothing new. ADMIN, audited notification.reminders.run
+      parameters:
+        - { name: date, in: query, required: false, schema: { type: string, format: date } }
+        - { name: ignore_quiet_hours, in: query, required: false, schema: { type: boolean, default: false }, description: "Without it the run is refused in QUIET_HOURS (409 QUIET_HOURS)" }
+      responses:
+        '200': { description: Run result, content: { application/json: { schema: { type: object, properties: { service_date: { type: string, format: date }, patients: { type: integer }, sent: { type: integer }, already_sent: { type: integer }, not_planned: { type: integer }, reminder_ids: { type: array, items: { type: string, format: uuid } } } } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/reminders:
+    get:
+      x-api-id: API-A23
+      tags: [admin]
+      summary: Appointment reminders sent for a date (default tomorrow) with their delivery outcomes; clinic and time only, never a name, MRN or patient id. ADMIN or MANAGEMENT
+      parameters:
+        - { name: date, in: query, required: false, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Reminders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, format: uuid }
+                    service_date: { type: string, format: date }
+                    appointment_time: { type: string, example: '09:30' }
+                    appointment_count: { type: integer }
+                    station: { type: object, properties: { id: { type: string }, name_ms: { type: string }, name_en: { type: string } } }
+                    location_code: { type: [string, 'null'] }
+                    link_kind: { type: string, enum: [DAFTAR, LANDING] }
+                    subscriptions: { type: integer }
+                    triggered_by: { type: string, enum: [SCHEDULE, ADMIN] }
+                    created_at: { type: string, format: date-time }
+                    outcomes: { type: array, items: { type: object, properties: { channel: { type: string }, status: { type: string }, detail: { type: string }, at: { type: string, format: date-time } } } }
   /admin/audit:
     get:
       x-api-id: API-A15
@@ -614,6 +842,34 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { default_location: { type: string }, ticket_scope: { type: string, enum: [FACILITY, STATION] } } } } } }
       responses:
         '200': { description: Facility numbering, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/facility/geofence:
+    get:
+      x-api-id: API-A24
+      tags: [admin]
+      summary: "Geofence for phone check-in by location (API-P18): centre, radius (default GEOFENCE_RADIUS_M 300) and switch (default off); ADMIN or MANAGEMENT"
+      responses:
+        '200': { description: Geofence, content: { application/json: { schema: { $ref: '#/components/schemas/Geofence' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      x-api-id: API-A24
+      tags: [admin]
+      summary: "Change the geofence (ADMIN, audited config.facility.geofence); omitted fields stay; radius 50 to 2000 m; switching on needs a centre"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                latitude: { type: number, minimum: -90, maximum: 90 }
+                longitude: { type: number, minimum: -180, maximum: 180 }
+                radius_m: { type: integer, minimum: 50, maximum: 2000 }
+      responses:
+        '200': { description: Geofence after the change, content: { application/json: { schema: { $ref: '#/components/schemas/Geofence' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         default: { $ref: '#/components/responses/Problem' }
 
   /admin/issuing-locations:
@@ -750,7 +1006,7 @@ paths:
     put:
       x-api-id: API-A20
       tags: [admin]
-      summary: "Station switch arrival_required (REQ-43): call-next sees only patients scanned in at the counter (ADMIN)"
+      summary: "Station settings (ADMIN): arrival_required (REQ-43), waiting capacity and the queue rules (auto no-show, late arrival, spec/02 §6); absent fields stay as they are"
       parameters:
         - { $ref: '#/components/parameters/StationId' }
       requestBody:
@@ -761,6 +1017,11 @@ paths:
               type: object
               properties:
                 arrival_required: { type: boolean }
+                waiting_capacity: { type: integer, minimum: 0 }
+                auto_no_show_enabled: { type: boolean, description: "Automatic no-show rule on (default off): CALLED entries not served CALL_TIMEOUT_MIN after the last call are re-queued, then released as NO_SHOW" }
+                auto_no_show_after_calls: { type: integer, minimum: 0, maximum: 10, description: "Calls before the rule acts; 0 = MAX_CALLS" }
+                auto_requeue_once: { type: boolean, description: "True (default): first time back to the end of the waiting list with the same number, next time NO_SHOW; false: NO_SHOW at once" }
+                late_arrival_min: { type: integer, minimum: 0, maximum: 480, description: "Minutes after the appointment beyond which a check-in (or required counter scan) is late: standard weight, joins at that time; 0 = off" }
       responses:
         '200': { description: Station, content: { application/json: { schema: { type: object } } } }
         '403': { $ref: '#/components/responses/Problem' }
@@ -827,6 +1088,152 @@ paths:
       responses:
         '200': { description: Summary, content: { application/json: { schema: { $ref: '#/components/schemas/KpiSummary' } } } }
 
+  /admin/capacity-alerts:
+    get:
+      x-api-id: API-A22
+      tags: [admin]
+      summary: "Clinic capacity alerts: the active ones and the history raised in [from, to) (default the last 7 days, newest first, max 500)"
+      parameters:
+        - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Alerts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  active: { type: array, items: { $ref: '#/components/schemas/CapacityAlert' } }
+                  history: { type: array, items: { $ref: '#/components/schemas/CapacityAlert' } }
+                  from: { type: string, format: date-time }
+                  to: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/capacity-alerts/thresholds:
+    get:
+      x-api-id: API-A22
+      tags: [admin]
+      summary: Capacity alert thresholds per station with the current WAITING count and longest wait
+      responses:
+        '200': { description: Thresholds, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CapacityThreshold' } } } } }
+
+  /admin/capacity-alerts/thresholds/{stationId}:
+    put:
+      x-api-id: API-A22
+      tags: [admin]
+      summary: "Set a station's capacity alert thresholds; null or 0 switches one off (ADMIN, audited). Raise at the threshold, clear below 80 % of it."
+      parameters:
+        - { $ref: '#/components/parameters/StationId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                wait_alert_minutes: { type: [integer, 'null'], minimum: 0, maximum: 1440 }
+                queue_length_alert: { type: [integer, 'null'], minimum: 0, maximum: 10000 }
+      responses:
+        '200': { description: Thresholds, content: { application/json: { schema: { $ref: '#/components/schemas/CapacityThreshold' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /staff/stations/{stationId}/capacity-alerts:
+    get:
+      x-api-id: API-S26
+      tags: [staff]
+      summary: "The station's active capacity alerts (call panel banner); live changes arrive as EV-17 station.alert_raised / EV-18 station.alert_cleared"
+      parameters:
+        - { $ref: '#/components/parameters/StationId' }
+      responses:
+        '200': { description: Active alerts, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CapacityAlert' } } } } }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /staff/lab/stations/{stationId}/board:
+    get:
+      x-api-id: API-S27
+      tags: [staff]
+      summary: "Lab console board (V16): Menunggu, Dipanggil, Diambil and Keputusan sedia, with test names (never results), fasting and priority"
+      description: Calling, recall, skip and no-show at the sample collection counters are the station queue's API-S03 to API-S06. Live changes arrive on the station stream as EV-01 queue.updated and EV-19 lab.stage_changed.
+      parameters:
+        - { $ref: '#/components/parameters/StationId' }
+      responses:
+        '200': { description: Board, content: { application/json: { schema: { $ref: '#/components/schemas/LabBoard' } } } }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /staff/lab/entries/{entryId}/collected:
+    post:
+      x-api-id: API-S28
+      tags: [staff]
+      summary: "Sample taken (Sampel diambil); completes the lab entry, records the collection and advances the journey"
+      description: Only for a CALLED or SERVING entry at a LAB station (409 STATE_CONFLICT otherwise). When the order waits for the result, the clinic step stays PLANNED until MSG-09 his.lab.result_ready. Audited (lab.collected); publishes EV-19 lab.stage_changed (COLLECTED).
+      parameters: [ { $ref: '#/components/parameters/EntryId' } ]
+      responses:
+        '200':
+          description: The completed entry, the lab details and the next step when one is live
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entry: { $ref: '#/components/schemas/QueueEntryView' }
+                  lab: { $ref: '#/components/schemas/LabInfo' }
+                  next_step: { $ref: '#/components/schemas/JourneyStepView' }
+        '409': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/reports/satisfaction:
+    get:
+      x-api-id: API-A13
+      tags: [admin]
+      summary: "Patient satisfaction report (SCR-17): face ratings per station and day, average, distribution 1..5, response rate; format=csv downloads it"
+      parameters:
+        - { name: from, in: query, required: false, description: Default 6 days before `to`, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, description: Default today, schema: { type: string, format: date } }
+        - { name: format, in: query, required: false, schema: { type: string, enum: [json, csv], default: json } }
+      responses:
+        '200':
+          description: Report
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/SatisfactionReport' } }
+            text/csv: { schema: { type: string } }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /admin/wait-profile:
+    get:
+      x-api-id: API-A25
+      tags: [admin]
+      summary: "Historical wait profile (spec/02 §7.1): per station, ISO day of week and hour the median and P80 service time and wait, throughput and open service points over the last PREDICTION_HISTORY_WEEKS weeks; aggregates only. ADMIN or MANAGEMENT"
+      parameters:
+        - { name: station, in: query, required: false, description: Station id; all stations when absent, schema: { type: string } }
+        - { name: dow, in: query, required: false, description: "ISO day of week, 1 = Monday .. 7 = Sunday; all days when absent", schema: { type: integer, minimum: 1, maximum: 7 } }
+      responses:
+        '200': { description: Profile, content: { application/json: { schema: { $ref: '#/components/schemas/WaitProfile' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /admin/wait-profile/rebuild:
+    post:
+      x-api-id: API-A26
+      tags: [admin]
+      summary: "Rebuild the wait profile now from the PREDICTION_HISTORY_WEEKS weeks before today (also runs nightly); replaces every row. ADMIN, audited queue.wait_profile.rebuild"
+      responses:
+        '200':
+          description: Build summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  window_from: { type: string, format: date }
+                  window_to: { type: string, format: date, description: Exclusive; the build day }
+                  history_weeks: { type: integer }
+                  stations: { type: integer }
+                  rows: { type: integer }
+                  built_at: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+
   /integration/health:
     get:
       x-api-id: API-I01
@@ -874,13 +1281,27 @@ components:
         tracker_token: { type: string }
       required: [title, status, code]
 
+    Geofence:
+      type: object
+      description: "Facility geofence for phone check-in by location (API-A24). The seeded HSI centre is approximate until HSI confirms it."
+      properties:
+        facility: { type: string }
+        enabled: { type: boolean }
+        latitude: { type: number }
+        longitude: { type: number }
+        radius_m: { type: integer }
+        default_radius_m: { type: integer }
+        max_accuracy_m: { type: integer }
+        min_radius_m: { type: integer }
+        max_radius_m: { type: integer }
+
     CheckInRequest:
       type: object
       properties:
         token: { type: string, description: Appointment-scoped token }
         qr_payload: { type: string }
         presence: { type: string, enum: [PHYSICAL, VIRTUAL], default: PHYSICAL }
-        language: { type: string, enum: [ms, en, zh, ta], default: ms }
+        language: { type: string, enum: [ms, en], default: ms }
     IdentifyRequest:
       type: object
       properties:
@@ -914,9 +1335,10 @@ components:
       required: [identify_ref]
       properties:
         identify_ref: { type: string }
-        language: { type: string, enum: [ms, en, zh, ta], default: ms }
+        language: { type: string, enum: [ms, en], default: ms }
         print: { type: boolean, default: false }
         declared_categories: { type: array, items: { type: string }, description: 'Self-declared categories, e.g. BLOOD_DONOR; verified at the counter (EC-23)' }
+        group_token: { type: string, description: "REQ-62: the first family member's tracker token (pt_); this visit joins their family group. A companion link is refused with 403" }
     CheckInResponse:
       type: object
       required: [visit_id, ticket, journey, tracker_token]
@@ -929,6 +1351,7 @@ components:
         print_payload: { $ref: '#/components/schemas/PrintPayload' }
         series: { $ref: '#/components/schemas/SeriesRef' }
         priority_category: { type: string }
+        group: { $ref: '#/components/schemas/VisitGroup' }
     LookupResponse:
       type: object
       required: [patient, appointments_today, eligible, already_checked_in, location]
@@ -1125,8 +1548,9 @@ components:
       required: [id, name]
       properties:
         id: { type: string, examples: [CLN-ORT] }
-        name: { type: string }
+        name: { type: string, description: 'In the language the response was built for (BM on the kiosk, TV and door; the visit language on journeys)' }
         type: { type: string, enum: [LAB, CLINIC, BILLING, PHARMACY, REGISTRATION] }
+        name_en: { type: string, description: 'English name, so a client can show the station in its own language without a refetch' }
     JourneyStepView:
       type: object
       required: [seq, station, status]
@@ -1150,6 +1574,96 @@ components:
         journey: { type: array, items: { $ref: '#/components/schemas/JourneyStepView' } }
         presence: { type: string, enum: [PHYSICAL, VIRTUAL] }
         summary: { $ref: '#/components/schemas/VisitSummary' }
+        role: { type: string, enum: [patient, companion], description: "companion when read with a companion link (API-P19): read-only, masked name only" }
+        lab: { $ref: '#/components/schemas/TrackerLab' }
+    VisitGroup:
+      type: object
+      description: "REQ-62 family group: visits registered together by one guardian (a parent with two children). Each member keeps their own visit, ticket and link; the queue keeps them adjacent and the room that finished one member calls the next (docs/spec/02 §13)"
+      required: [group_id, size, max, members]
+      properties:
+        group_id: { type: string, format: uuid }
+        size: { type: integer }
+        max: { type: integer, description: GROUP_MAX (4) }
+        members: { type: array, items: { $ref: '#/components/schemas/VisitGroupMember' } }
+    VisitGroupMember:
+      type: object
+      required: [visit_id, ticket, status, current]
+      properties:
+        visit_id: { type: string, format: uuid }
+        ticket: { type: string, examples: [A0021] }
+        status: { type: string, description: "Visit status: CHECKED_IN, IN_PROGRESS, COMPLETED, ABANDONED, CANCELLED" }
+        tracker_token: { type: string, description: "Only on API-P20, read with the registering patient's own token; never on API-P03 and never for a companion link" }
+        current: { type: boolean, description: This member is the visit the request was made with }
+    TrackerLab:
+      type: object
+      description: The visit's lab step for the tracker (V16); absent when the journey has no lab step
+      properties:
+        stage: { type: string, enum: [PLANNED, WAITING, CALLED, COLLECTED, RESULT_READY] }
+        awaiting_result: { type: boolean, description: The clinic waits for the result (MSG-09) }
+        fasting: { type: boolean }
+        service_point: { type: string, description: The counter when called }
+        next_station: { $ref: '#/components/schemas/StationRef' }
+    LabInfo:
+      type: object
+      description: A patient's lab orders today; test names only, never results
+      properties:
+        tests: { type: array, items: { type: string } }
+        fasting: { type: boolean }
+        priority: { type: string, enum: [ROUTINE, URGENT] }
+        wait_for_result: { type: boolean }
+        placement: { type: string, enum: [BEFORE_CLINIC, AFTER_CLINIC] }
+        collected_at: { type: string, format: date-time }
+        result_ready_at: { type: string, format: date-time }
+        fasting_priority: { type: boolean, description: Fasting and before FASTING_PRIORITY_UNTIL, so weighted like a priority category }
+    LabEntry:
+      type: object
+      properties:
+        entry: { $ref: '#/components/schemas/QueueEntryView' }
+        lab: { $ref: '#/components/schemas/LabInfo' }
+    LabCard:
+      type: object
+      properties:
+        visit_id: { type: string, format: uuid }
+        ticket: { type: string }
+        patient: { type: object }
+        lab: { $ref: '#/components/schemas/LabInfo' }
+    LabBoard:
+      type: object
+      properties:
+        station: { type: object }
+        counts: { type: object, properties: { waiting: { type: integer }, called: { type: integer }, collected: { type: integer }, result_ready: { type: integer } } }
+        waiting: { type: array, items: { $ref: '#/components/schemas/LabEntry' } }
+        called: { type: array, items: { $ref: '#/components/schemas/LabEntry' } }
+        missed: { type: array, items: { $ref: '#/components/schemas/LabEntry' } }
+        collected: { type: array, items: { $ref: '#/components/schemas/LabCard' } }
+        result_ready: { type: array, items: { $ref: '#/components/schemas/LabCard' } }
+        fasting_priority_until: { type: string, example: "10:00" }
+        updated_at: { type: string, format: date-time }
+    CompanionCreated:
+      type: object
+      required: [companion_id, share_url, expires_at]
+      properties:
+        companion_id: { type: string, format: uuid }
+        share_url: { type: string, format: uri, description: The only place the companion token appears; not retrievable later }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        companion_max: { type: integer }
+    CompanionList:
+      type: object
+      properties:
+        companion_max: { type: integer }
+        active: { type: integer }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              companion_id: { type: string, format: uuid }
+              created_at: { type: string, format: date-time }
+              expires_at: { type: string, format: date-time }
+              revoked_at: { type: [string, 'null'], format: date-time }
+              active: { type: boolean }
+              push_subscribed: { type: boolean }
     TrackerPosition:
       type: object
       properties:
@@ -1157,11 +1671,56 @@ components:
         entry_status: { type: string }
         position: { type: integer }
         ahead: { type: integer }
-        estimate_min: { type: integer }
+        estimate_min: { type: integer, description: Single figure rounded to 5 min (kept for compatibility; equals estimate_range.low) }
+        estimate_range: { $ref: '#/components/schemas/EstimateRange' }
+        estimate_source: { type: string, enum: [live, history, blend], description: "live = today's service times only (no history), history = nothing served today yet, blend = both (spec/02 §7.1)" }
+        estimate_confidence: { type: string, enum: [low, medium, high], description: low when the history is thin and few were served today }
         now_calling: { type: string }
         service_point: { type: string }
         held: { type: boolean }
         pharmacy_stage: { type: string }
+        late: { type: boolean, description: Late arrival at this station (spec/02 §6); the tracker shows Lewat }
+    EstimateRange:
+      type: object
+      description: Predicted wait in minutes, median (low) .. P80 (high), rounded to 5 min; the tracker shows "~15–25 min"
+      required: [low, high]
+      properties:
+        low: { type: integer }
+        high: { type: integer }
+    ExpectedWait:
+      type: object
+      description: Expected wait for someone `ahead` places back; on the call panel the last person in the queue (spec/02 §7.1)
+      properties:
+        ahead: { type: integer }
+        estimate_min: { type: integer }
+        range: { $ref: '#/components/schemas/EstimateRange' }
+        source: { type: string, enum: [live, history, blend] }
+        confidence: { type: string, enum: [low, medium, high] }
+        active_points: { type: integer, description: Service points open and not on break (REQ-44) }
+    WaitProfile:
+      type: object
+      properties:
+        window_from: { type: [string, 'null'], format: date }
+        window_to: { type: [string, 'null'], format: date }
+        built_at: { type: [string, 'null'], format: date-time }
+        history_weeks: { type: integer }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              station_id: { type: string }
+              dow: { type: integer, description: "ISO day of week, 1 = Monday" }
+              hour: { type: integer, description: Local hour 0..23 (facility time zone) }
+              samples: { type: integer, description: Served entries whose service started in the hour }
+              days: { type: integer }
+              service_median_min: { type: number }
+              service_p80_min: { type: number }
+              wait_samples: { type: integer }
+              wait_median_min: { type: number, description: Joined to first call, for patients who joined in the hour }
+              wait_p80_min: { type: number }
+              throughput_per_hour: { type: number }
+              open_points: { type: number }
     VisitSummary:
       type: object
       properties:
@@ -1201,6 +1760,10 @@ components:
         arrived_at: { type: string, format: date-time, description: First seen at this station (counter scan or implied by serving), REQ-43 }
         on_my_way_at: { type: string, format: date-time, description: Patient acknowledged the call (API-P06) }
         held: { type: boolean, description: Virtual patient held while the waiting area is full (spec/02 §4) }
+        late: { type: boolean, description: "Checked in (or scanned in where arrival is required) more than the station's late_arrival_min after the appointment: standard weight, shown as Lewat (spec/02 §6)" }
+        late_min: { type: integer, description: Minutes after the appointment when late; absent when on time }
+        requeue_count: { type: integer, description: Times the automatic no-show rule put the entry back at the end of the waiting list }
+        group_size: { type: integer, description: 'REQ-62: members in the family group when more than one; the row shows a family icon' }
     ServicePointRef:
       type: object
       properties:
@@ -1219,6 +1782,7 @@ components:
             status: { type: string }
             occupancy: { type: number }
             virtual_hold: { type: boolean }
+            expected_wait: { $ref: '#/components/schemas/ExpectedWait' }
         counts:
           type: object
           properties:
@@ -1278,7 +1842,27 @@ components:
         station: { $ref: '#/components/schemas/StationRef' }
         current: { type: string }
         next: { type: array, items: { type: string }, maxItems: 3 }
+        paused: { type: boolean, description: "Room on break (API-S23); the door shows Rehat and no number" }
+        paused_at: { type: string, format: date-time }
+        pause_reason: { type: string }
         updated_at: { type: string, format: date-time }
+    ServicePointState:
+      type: object
+      required: [id, paused]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        station_id: { type: string }
+        status: { type: string, enum: [OPEN, CLOSED] }
+        paused: { type: boolean }
+        paused_at: { type: string, format: date-time }
+        paused_by: { type: string }
+        pause_reason: { type: string }
+    ServicePointStateResponse:
+      type: object
+      required: [service_point]
+      properties:
+        service_point: { $ref: '#/components/schemas/ServicePointState' }
     DevLoginRequest:
       type: object
       required: [username]
@@ -1331,5 +1915,56 @@ components:
               median_min: { type: integer }
               p90_min: { type: integer }
               status: { type: string, enum: [NORMAL, NEAR_TARGET, OVER_TARGET] }
+    StationInfo:
+      type: object
+      properties:
+        id: { type: string }
+        name_bm: { type: string }
+        name_en: { type: string }
+        type: { type: string }
+        department: { type: string }
+    CapacityAlert:
+      type: object
+      description: "A station capacity alert (API-A22). kind WAIT: value in minutes (longest current wait); QUEUE_LENGTH: WAITING entries."
+      properties:
+        id: { type: integer }
+        station: { $ref: '#/components/schemas/StationInfo' }
+        kind: { type: string, enum: [WAIT, QUEUE_LENGTH] }
+        value: { type: integer, description: Value when raised }
+        peak_value: { type: integer }
+        threshold: { type: integer }
+        raised_at: { type: string, format: date-time }
+        cleared_at: { type: string, format: date-time }
+        cleared_value: { type: integer }
+        active: { type: boolean }
+    CapacityThreshold:
+      type: object
+      properties:
+        station: { $ref: '#/components/schemas/StationInfo' }
+        wait_alert_minutes: { type: integer, description: Absent = off }
+        queue_length_alert: { type: integer, description: Absent = off }
+        waiting: { type: integer }
+        longest_wait_min: { type: integer }
+        active_kinds: { type: array, items: { type: string, enum: [WAIT, QUEUE_LENGTH] } }
+    SatisfactionStat:
+      type: object
+      description: "One aggregate; date is absent on per-station and total figures, station on per-day and total figures."
+      properties:
+        date: { type: string, format: date }
+        station: { $ref: '#/components/schemas/StationInfo' }
+        ratings: { type: integer }
+        average: { type: number, description: "1–5, absent without ratings" }
+        distribution: { type: array, items: { type: integer }, minItems: 5, maxItems: 5, description: Count of scores 1..5 }
+        completed_visits: { type: integer }
+        response_rate: { type: number, description: "ratings ÷ completed visits (0–1)" }
+    SatisfactionReport:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        totals: { $ref: '#/components/schemas/SatisfactionStat' }
+        stations: { type: array, items: { $ref: '#/components/schemas/SatisfactionStat' } }
+        days: { type: array, items: { $ref: '#/components/schemas/SatisfactionStat' } }
+        rows: { type: array, items: { $ref: '#/components/schemas/SatisfactionStat' } }
 security:
   - staffJwt: []

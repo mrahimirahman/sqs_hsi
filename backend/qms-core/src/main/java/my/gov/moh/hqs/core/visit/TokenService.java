@@ -55,10 +55,68 @@ public class TokenService {
         }
         PatientToken t = tokens.findById(Hashing.sha256Hex(raw))
                 .orElseThrow(() -> new ApiException(org.springframework.http.HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Unknown patient token"));
+        if (t.isRevoked() && t.isCompanion()) {
+            // the patient withdrew this companion link (or it was replaced): it no longer exists for the holder
+            throw new ApiException(org.springframework.http.HttpStatus.NOT_FOUND, "LINK_REVOKED", "This companion link was withdrawn by the patient");
+        }
         if (!t.isValid(Instant.now(clock))) {
             throw ApiException.gone("TOKEN_EXPIRED", "This link has expired");
         }
         return t;
+    }
+
+    /** The tracker (API-P03, API-P04, API-P07): a visit token or a read-only companion link. */
+    @Transactional(readOnly = true)
+    public PatientToken resolveTracker(String raw) {
+        PatientToken t = resolve(raw);
+        if ((t.getScope() != PatientToken.Scope.VISIT && t.getScope() != PatientToken.Scope.COMPANION) || t.getVisitId() == null) {
+            throw ApiException.validation("Not a visit token");
+        }
+        return t;
+    }
+
+    /**
+     * Endpoints that act for the patient (presence, on my way, feedback, reminders, companion links): the visit token
+     * only. A companion link is read-only and gets 403 {@code COMPANION_READ_ONLY}.
+     */
+    @Transactional(readOnly = true)
+    public PatientToken resolvePatient(String raw) {
+        PatientToken t = resolve(raw);
+        if (t.isCompanion()) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "COMPANION_READ_ONLY", "A companion link can only follow the ticket");
+        }
+        if (t.getScope() != PatientToken.Scope.VISIT || t.getVisitId() == null) {
+            throw ApiException.validation("Not a visit token");
+        }
+        return t;
+    }
+
+    /** A companion link for the visit behind {@code visitToken}: its own secret, the same expiry as the visit token. */
+    @Transactional
+    /**
+     * REQ-62: the visit behind the first family member's tracker token, for "register the next family member". Only the
+     * patient's own token qualifies: a companion link (read-only) cannot register anyone (EC-48). Null for no token.
+     */
+    public UUID groupAnchor(String groupToken) {
+        if (groupToken == null || groupToken.isBlank()) {
+            return null;
+        }
+        PatientToken t = resolveTracker(groupToken.trim());
+        if (t.isCompanion()) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "COMPANION_READ_ONLY", "A companion link cannot register family members");
+        }
+        return t.getVisitId();
+    }
+
+    @Transactional
+    public Issued issueCompanion(PatientToken visitToken) {
+        String raw = "pc_" + newSecret();
+        PatientToken t = tokens.save(new PatientToken(Hashing.sha256Hex(raw), PatientToken.Scope.COMPANION, visitToken.getVisitId(), null, "COMPANION",
+                visitToken.getExpiresAt(), Instant.now(clock)));
+        return new Issued(t, raw);
+    }
+
+    public record Issued(PatientToken token, String raw) {
     }
 
     @Transactional

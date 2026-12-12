@@ -5,13 +5,15 @@ import {
   EntryEvent,
   HeartbeatEvent,
   QueueUpdatedEvent,
+  ServicePointPauseEvent,
   ServicePointRef,
   StationRef,
 } from '@hqs/api';
 import { SseEvent } from '@hqs/sse';
 
 /**
- * SSE event names the door folds. API-D06 sends EV-03, EV-04, EV-05, EV-06, EV-08 and EV-13;
+ * SSE event names the door folds. API-D06 sends EV-03, EV-04, EV-05, EV-06, EV-08, EV-13 and the
+ * break events EV-15/EV-16 (`service_point.paused` / `resumed`);
  * `entry.no_show`, `entry.skipped` and `queue.updated` are tolerated should the hub widen the
  * audience.
  */
@@ -24,13 +26,15 @@ export const DOOR_EVENTS = [
   'entry.skipped',
   'queue.updated',
   'display.announce',
+  'service_point.paused',
+  'service_point.resumed',
   'heartbeat',
 ] as const;
 
 /** How many upcoming tickets the panel shows. */
 export const NEXT_MAX = 2;
 
-export type DoorStatus = 'called' | 'serving' | 'free';
+export type DoorStatus = 'called' | 'serving' | 'free' | 'paused';
 
 /**
  * The door snapshot (API-D07) with the optional staff fields a later backend may add. Staff
@@ -56,6 +60,9 @@ export class DoorStore {
   readonly current = signal<string | null>(null);
   readonly currentStatus = signal<'CALLED' | 'SERVING' | null>(null);
   readonly next = signal<string[]>([]);
+  /** Room on break ("Rehat", API-S23): no number at the door while it is. */
+  readonly paused = signal(false);
+  readonly pauseReason = signal<string | null>(null);
   readonly waiting = signal<number | null>(null);
   /** Incremented on every call/recall; drives the flash animation. */
   readonly flashSeq = signal(0);
@@ -65,6 +72,7 @@ export class DoorStore {
   readonly loaded = computed(() => this.updatedAt() !== null);
 
   readonly status = computed<DoorStatus>(() => {
+    if (this.paused()) return 'paused';
     if (!this.current()) return 'free';
     return this.currentStatus() === 'SERVING' ? 'serving' : 'called';
   });
@@ -82,7 +90,7 @@ export class DoorStore {
     this.servicePoint.set(sp ? { id: sp.id, label: sp.label } : null);
     const station = snapshot.station;
     this.station.set(
-      station ? { id: station.id, name: station.name, type: station.type } : null,
+      station ? { id: station.id, name: station.name, type: station.type, name_en: station.name_en } : null,
     );
     this.staffName.set(staffNameOf(snapshot));
     const current = typeof snapshot.current === 'string' && snapshot.current ? snapshot.current : null;
@@ -91,6 +99,8 @@ export class DoorStore {
       this.currentStatus.set(current ? 'CALLED' : null);
     }
     this.next.set((snapshot.next ?? []).filter((t): t is string => typeof t === 'string' && !!t));
+    this.paused.set(snapshot.paused === true);
+    this.pauseReason.set(snapshot.paused === true ? (snapshot.pause_reason ?? null) : null);
     this.updatedAt.set(snapshot.updated_at ?? new Date().toISOString());
   }
 
@@ -140,6 +150,16 @@ export class DoorStore {
         if (data?.station_name) {
           this.stationNames.update((names) => ({ ...names, ...data.station_name }));
         }
+        break;
+      }
+      case 'service_point.paused':
+      case 'service_point.resumed': {
+        const data = event.data as ServicePointPauseEvent;
+        const sp = this.servicePoint();
+        if (data?.service_point?.id && sp?.id && data.service_point.id !== sp.id) break;
+        const paused = event.type === 'service_point.paused';
+        this.paused.set(paused);
+        this.pauseReason.set(paused ? (data?.reason ?? null) : null);
         break;
       }
       case 'heartbeat':

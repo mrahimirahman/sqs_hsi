@@ -136,13 +136,14 @@ public class PublicVisitController {
         Set<String> declared = req.declaredCategories() == null ? Set.of() : new HashSet<>(req.declaredCategories());
         String language = req.language() == null ? "ms" : req.language();
         Actor actor = Actor.patient(t.getTokenHash().substring(0, 12));
+        UUID groupOf = tokens.groupAnchor(req.groupToken()); // REQ-62: "Tambah ahli keluarga" from the tracker
         if (loc.isSelfPaymentEnabled()) {
-            PaymentIntent intent = payments.start(a.getPatientId(), loc.code(), language, declared, Visit.Channel.SELF_QR, actor);
+            PaymentIntent intent = payments.start(a.getPatientId(), loc.code(), language, declared, Visit.Channel.SELF_QR, actor, groupOf);
             PaymentViews.SelfCheckInResponse body = payments.view(intent);
             return ResponseEntity.status(body.ticket() != null ? HttpStatus.CREATED : HttpStatus.ACCEPTED).body(body);
         }
         VisitService.CheckInResult r = visits.checkIn(new VisitService.CheckInCommand(a.getPatientId(), Visit.Channel.SELF_QR, Visit.Presence.PHYSICAL,
-                language, false, null, null, actor, loc.code(), null, declared));
+                language, false, null, null, actor, loc.code(), null, declared, false, null, groupOf));
         return ResponseEntity.status(HttpStatus.CREATED).body(plainView(r));
     }
 
@@ -165,7 +166,25 @@ public class PublicVisitController {
         var journey = queueQueries.journeyView(r.visit().getId(), r.visit().getLanguage());
         VisitDtos.SeriesRef series = numbering.series(r.visit().getSeriesCode()).map(KioskController::seriesRef).orElse(null);
         return ResponseEntity.status(HttpStatus.CREATED).body(new VisitDtos.CheckInResponse(r.visit().getId(), r.visit().getTicketNo(), journey,
-                r.trackerToken(), r.trackerUrl(), null, series, r.visit().getPriorityCategory()));
+                r.trackerToken(), r.trackerUrl(), null, series, r.visit().getPriorityCategory(), null));
+    }
+
+    /**
+     * API-P20 (REQ-62): the family group with a tracker token per member, so one phone can switch between the
+     * children's tickets. The registering patient's own token only; a companion link gets 403 (EC-48).
+     */
+    @GetMapping("/visits/{token}/group")
+    public my.gov.moh.hqs.core.visit.VisitViews.GroupView group(@PathVariable String token) {
+        PatientToken t = tokens.resolveTracker(token);
+        if (t.isCompanion()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "COMPANION_READ_ONLY", "A companion link cannot open the family's other tickets");
+        }
+        Visit v = visits.get(t.getVisitId());
+        my.gov.moh.hqs.core.visit.VisitViews.GroupView g = visits.groupView(v, true, "GROUP");
+        if (g == null) {
+            throw ApiException.notFound("family group");
+        }
+        return g;
     }
 
     // ---- presence, acknowledgement, feedback (API-P05, API-P06, API-P11) -------------------------------------
@@ -207,26 +226,25 @@ public class PublicVisitController {
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("visit_id", f.getVisitId(), "score", f.getScore()));
     }
 
+    /** Acting for the patient: the visit token only; a companion link answers 403 COMPANION_READ_ONLY. */
     private PatientToken visitToken(String token) {
-        PatientToken t = tokens.resolve(token);
-        if (t.getScope() != PatientToken.Scope.VISIT || t.getVisitId() == null) {
-            throw ApiException.validation("Not a visit token");
-        }
-        return t;
+        return tokens.resolvePatient(token);
     }
 
     // ---- tracker (API-P03) ---------------------------------------------------------------------------------------
 
+    /** API-P03: the visit token, or a companion link (read-only, {@code role: "companion"}). */
     @GetMapping("/visits/{token}")
     public VisitDtos.VisitView visit(@PathVariable String token) {
-        PatientToken t = tokens.resolve(token);
-        if (t.getScope() != PatientToken.Scope.VISIT || t.getVisitId() == null) {
-            throw ApiException.validation("Not a visit token");
-        }
-        return view(t.getVisitId());
+        PatientToken t = tokens.resolveTracker(token);
+        return view(t.getVisitId(), t.isCompanion() ? VisitDtos.ROLE_COMPANION : VisitDtos.ROLE_PATIENT);
     }
 
     VisitDtos.VisitView view(UUID visitId) {
+        return view(visitId, VisitDtos.ROLE_PATIENT);
+    }
+
+    VisitDtos.VisitView view(UUID visitId, String role) {
         Visit v = visits.get(visitId);
         var journey = queueQueries.journeyView(v.getId(), v.getLanguage());
         var position = queueQueries.positionOf(v.getId()).orElse(null);
@@ -234,7 +252,22 @@ public class PublicVisitController {
                 : new VisitDtos.VisitSummary(v.getOpenedAt() == null ? null : Duration.between(v.getOpenedAt(), v.getClosedAt()).toMinutes(), v.getClosedAt());
         var patient = visits.patientOf(v);
         return new VisitDtos.VisitView(v.getId(), v.getTicketNo(), v.getStatus().name(), position, journey, v.getPresence().name(), summary,
-                patient == null ? null : patient.masked());
+                patient == null ? null : companionSafe(patient.masked(), role), role,
+                lab == null ? null : lab.trackerStatus(v.getId(), v.getLanguage()).orElse(null),
+                VisitDtos.ROLE_COMPANION.equals(role) ? null : visits.groupView(v, false, "TRACKER")); // a companion sees one ticket only
+    }
+
+    private my.gov.moh.hqs.core.lab.LabService lab;
+
+    /** The lab status on the tracker (V16): Sila ke Makmal darah / sampel diambil / tunggu keputusan. */
+    @org.springframework.beans.factory.annotation.Autowired
+    void setLab(my.gov.moh.hqs.core.lab.LabService lab) {
+        this.lab = lab;
+    }
+
+    /** A companion sees the masked name only: no age or sex either (docs/spec/08 §5). */
+    private static my.gov.moh.hqs.core.visit.PatientRef companionSafe(my.gov.moh.hqs.core.visit.PatientRef masked, String role) {
+        return VisitDtos.ROLE_COMPANION.equals(role) ? new my.gov.moh.hqs.core.visit.PatientRef(null, masked.maskedName(), null, null, null) : masked;
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------------------
@@ -253,7 +286,7 @@ public class PublicVisitController {
         PaymentViews.SeriesRef series = numbering.series(v.getSeriesCode())
                 .map(s -> new PaymentViews.SeriesRef(s.code(), s.getNameBm(), s.getNameEn(), s.getCountersBm(), s.getCountersEn())).orElse(null);
         return new PaymentViews.SelfCheckInResponse(null, v.getId(), v.getTicketNo(), queueQueries.journeyView(v.getId(), v.getLanguage()), r.trackerToken(),
-                r.trackerUrl(), v.getOpenedAt(), series, v.getPriorityCategory());
+                r.trackerUrl(), v.getOpenedAt(), series, v.getPriorityCategory(), visits.groupView(v, false, "SELF_QR"));
     }
 
     private static String clientIp(HttpServletRequest http) {

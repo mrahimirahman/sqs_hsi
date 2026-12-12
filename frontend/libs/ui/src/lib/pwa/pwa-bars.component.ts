@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core
 import { PwaService } from './pwa.service';
 
 /**
- * The three app-level bars every HQS app shows: "new version, reload" at the top, "offline" at the
- * top, and the install banner at the bottom. Labels are inputs (BM defaults) so each app can bind
+ * The three app-level bars every HQS app shows (SQS HSI I1): "new version, reload" at the top (teal),
+ * "Mod terhad" offline at the top (amber), and the install sheet at the bottom. Labels are inputs (BM defaults) so each app can bind
  * its translations; `showInstall` is false on provisioned devices (TV, door).
  */
 @Component({
@@ -12,20 +12,31 @@ import { PwaService } from './pwa.service';
   template: `
     @if (pwa.updateReady()) {
       <div class="bar bar--update" role="status" data-testid="pwa-update">
-        <span>{{ updateText() }}</span>
+        <span class="bar__msg">
+          <span class="hqs-icon bar__icon" aria-hidden="true">system_update</span>
+          <span>{{ updateText() }}</span>
+        </span>
         <button type="button" class="bar__btn" (click)="pwa.reload()">{{ reloadText() }}</button>
       </div>
     }
     @if (!pwa.online()) {
       <div class="bar bar--offline" role="status" data-testid="pwa-offline">
-        <span class="dot"></span><span>{{ offlineText() }}</span>
+        <span class="bar__msg">
+          <span class="hqs-icon bar__icon" aria-hidden="true">cloud_off</span>
+          <span>{{ offlineText() }}</span>
+        </span>
       </div>
     }
     @if (showInstall() && pwa.canInstall() && !pwa.installed()) {
       <div class="install" role="dialog" aria-label="Install" data-testid="pwa-install">
-        <div class="install__text">
-          <b>{{ installTitle() }}</b>
-          <span>{{ installBody() }}</span>
+        <div class="install__head">
+          <span class="install__tile" aria-hidden="true">
+            <span class="hqs-icon">install_mobile</span>
+          </span>
+          <div class="install__text">
+            <b>{{ installTitle() }}</b>
+            <span>{{ installBody() }}</span>
+          </div>
         </div>
         <div class="install__actions">
           <button type="button" class="install__later" (click)="pwa.dismissInstall()">{{ installLater() }}</button>
@@ -43,120 +54,190 @@ import { PwaService } from './pwa.service';
       top: 0;
       left: 0;
       right: 0;
-      z-index: 50;
+      z-index: 60;
       display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 12px;
-      padding: 10px max(16px, env(safe-area-inset-left)) 10px max(16px, env(safe-area-inset-right));
-      padding-top: calc(10px + env(safe-area-inset-top, 0px));
-      font-size: 14px;
+      justify-content: space-between;
+      gap: var(--hqs-space-sm);
+      min-height: 56px;
+      padding: var(--hqs-space-xs) max(var(--hqs-gutter), env(safe-area-inset-right, 0px))
+        var(--hqs-space-xs) max(var(--hqs-gutter), env(safe-area-inset-left, 0px));
+      padding-top: calc(var(--hqs-space-xs) + env(safe-area-inset-top, 0px));
+      font-size: 16px;
       font-weight: 600;
-      animation: slide-down 200ms ease-out;
+      line-height: 1.35;
+      box-shadow: var(--hqs-shadow);
+      animation: surface-enter-down 220ms var(--hqs-ease-enter);
     }
+    .bar__msg {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--hqs-space-xs);
+      min-width: 0;
+    }
+    .bar__icon {
+      flex: none;
+      font-size: 22px;
+    }
+    /* I1.2: teal bar, white "Muat semula" button */
     .bar--update {
-      background: var(--hqs-navy);
+      background: var(--hqs-teal);
       color: var(--hqs-on-dark);
+      border-bottom: 1px solid var(--hqs-navy-line);
     }
+    /* I1.3: amber "Mod terhad" bar */
     .bar--offline {
-      background: var(--hqs-amber-bg);
-      color: var(--hqs-amber-text);
+      justify-content: center;
+      background: var(--hqs-warning-bg);
+      color: var(--hqs-warning-text);
+      border-bottom: 1px solid var(--hqs-attention);
     }
     .bar--update + .bar--offline {
-      top: 44px;
-    }
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: currentColor;
-      animation: pulse 1.6s ease-in-out infinite;
+      top: calc(56px + env(safe-area-inset-top, 0px));
+      padding-top: var(--hqs-space-xs);
     }
     .bar__btn {
-      border: 1px solid rgba(255, 255, 255, 0.6);
-      background: transparent;
-      color: inherit;
-      border-radius: var(--hqs-radius-pill);
-      padding: 6px 14px;
-      font-weight: 700;
-      min-height: 32px;
+      flex: none;
+      min-height: var(--hqs-touch);
+      padding: 0 var(--hqs-space-md);
+      border: 0;
+      border-radius: var(--hqs-radius);
+      background: var(--hqs-surface);
+      color: var(--hqs-teal);
+      font: inherit;
+      font-weight: 600;
       cursor: pointer;
+      transition: transform var(--hqs-ease-state);
     }
+    .bar__btn:active {
+      transform: scale(0.98);
+    }
+    .bar__btn:focus-visible {
+      outline: 3px solid var(--hqs-surface);
+      outline-offset: 2px;
+    }
+
+    /* I1.1: install sheet pinned to the bottom on phones, floating card on wider screens */
     .install {
       position: fixed;
-      left: max(12px, env(safe-area-inset-left));
-      right: max(12px, env(safe-area-inset-right));
-      bottom: max(12px, env(safe-area-inset-bottom));
-      z-index: 50;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 60;
       display: grid;
-      gap: 12px;
-      padding: 14px 16px;
+      gap: var(--hqs-space-sm);
+      padding: var(--hqs-space-md) max(var(--hqs-gutter), env(safe-area-inset-right, 0px))
+        calc(var(--hqs-space-md) + env(safe-area-inset-bottom, 0px))
+        max(var(--hqs-gutter), env(safe-area-inset-left, 0px));
       background: var(--hqs-surface);
-      border: 1px solid var(--hqs-line);
-      border-radius: var(--hqs-radius-lg);
-      box-shadow: 0 12px 32px rgba(15, 42, 61, 0.18);
-      animation: slide-up 220ms ease-out;
+      color: var(--hqs-text);
+      border-top: 1px solid var(--hqs-line);
+      box-shadow: 0 -2px 8px rgba(16, 40, 58, 0.06);
+      animation: surface-enter-up 220ms var(--hqs-ease-enter);
     }
     @media (min-width: 720px) {
       .install {
         left: auto;
-        right: 20px;
-        bottom: 20px;
+        right: var(--hqs-space-lg);
+        bottom: var(--hqs-space-lg);
         width: 420px;
+        padding: var(--hqs-space-md);
+        border: 1px solid var(--hqs-line);
+        border-radius: var(--hqs-radius-lg);
+        box-shadow: var(--hqs-shadow);
       }
+    }
+    .install__head {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--hqs-space-sm);
+    }
+    .install__tile {
+      flex: none;
+      width: 44px;
+      height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--hqs-radius);
+      background: var(--hqs-teal);
+      color: var(--hqs-on-dark);
+      font-size: 18px;
     }
     .install__text {
       display: grid;
       gap: 2px;
-      font-size: 14px;
+      font-size: 16px;
+      line-height: 1.4;
+    }
+    .install__text b {
+      font-weight: 600;
     }
     .install__text span {
       color: var(--hqs-muted);
     }
     .install__actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 8px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--hqs-space-sm);
     }
     .install__yes,
     .install__later {
       min-height: var(--hqs-touch);
-      padding: 0 18px;
-      border-radius: var(--hqs-radius-pill);
-      font-weight: 700;
+      padding: 0 var(--hqs-space-md);
+      border-radius: var(--hqs-radius);
+      font: inherit;
+      font-size: 16px;
+      font-weight: 600;
       cursor: pointer;
+      transition:
+        background-color var(--hqs-ease-state),
+        transform var(--hqs-ease-state);
+    }
+    .install__yes:active,
+    .install__later:active {
+      transform: scale(0.98);
+    }
+    .install__yes:focus-visible,
+    .install__later:focus-visible {
+      outline: 3px solid var(--hqs-teal);
+      outline-offset: 2px;
     }
     .install__yes {
-      border: 0;
+      border: 1px solid transparent;
       background: var(--hqs-teal);
       color: var(--hqs-on-dark);
     }
+    .install__yes:hover {
+      background: var(--hqs-teal-dark);
+    }
     .install__later {
       border: 1px solid var(--hqs-line);
-      background: transparent;
+      background: var(--hqs-bg);
       color: var(--hqs-text);
     }
-    @keyframes slide-down {
+    @keyframes surface-enter-down {
       from {
+        opacity: 0;
         transform: translateY(-100%);
       }
     }
-    @keyframes slide-up {
+    @keyframes surface-enter-up {
       from {
         transform: translateY(24px);
         opacity: 0;
       }
     }
-    @keyframes pulse {
-      50% {
-        opacity: 0.35;
-      }
-    }
     @media (prefers-reduced-motion: reduce) {
       .bar,
-      .install,
-      .dot {
+      .install {
         animation: none;
+      }
+      .bar__btn,
+      .install__yes,
+      .install__later {
+        transition: none;
+        transform: none;
       }
     }
   `,

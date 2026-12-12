@@ -14,15 +14,20 @@ export type ChipState = 'connecting' | 'live' | 'polling' | 'stale' | 'closed';
 
 const TIME_ZONE = 'Asia/Kuala_Lumpur';
 
-/** Navy header: hospital, the stations this TV serves, the stream chip and the clock. */
+/** Navy header: hospital mark,the stations this TV serves, the stream chip and the clock. */
 @Component({
   selector: 'app-tv-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="tv-header">
       <div class="tv-header__brand">
-        <div class="tv-header__hospital">{{ labels.primary('common.hospital') }}</div>
-        <div class="tv-header__area">{{ area() || labels.primary('tv.title') }}</div>
+        <span class="tv-header__logo" aria-hidden="true">
+          <span class="hqs-icon">local_hospital</span>
+        </span>
+        <div class="tv-header__names">
+          <div class="tv-header__hospital">{{ labels.primary('common.hospital') }}</div>
+          <div class="tv-header__area">{{ area() || labels.primary('tv.title') }}</div>
+        </div>
       </div>
       <div class="tv-header__right">
         <span class="tv-chip" [attr.data-state]="state()" role="status">

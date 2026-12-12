@@ -17,27 +17,34 @@ interface SummaryRow {
   minutes: number | null;
 }
 
-/** "Visit complete": per-station times, total minutes, a 1–5 rating and the expiry note. */
+/** "Visit complete" (SQS HSI P5): per-station times, total minutes, a 1–5 face rating (I2.4) and the expiry note. */
 @Component({
   selector: 'app-done-summary',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="hqs-card hero">
-      <span class="hqs-chip hqs-chip--success">✓ {{ t('journey.status.DONE') }}</span>
-      <h2 class="title">{{ t('tracker.done.title') }}</h2>
-      <p class="hqs-muted">{{ t('tracker.done.subtitle', { hospital: t('common.hospital') }) }}</p>
+    <section class="hqs-card summary">
+      <div class="head">
+        <h2 class="title">{{ t('tracker.done.title') }}</h2>
+        <p class="hqs-muted">{{ t('tracker.done.subtitle', { hospital: t('common.hospital') }) }}</p>
+      </div>
       @if (totalMin() !== null) {
-        <p class="total">{{ t('tracker.done.total', { n: totalMin() }) }}</p>
+        <div class="total-row">
+          <span class="hqs-muted">{{ t('tracker.done.total_label') }}</span>
+          <p class="total">{{ t('tracker.done.total', { n: totalMin() }) }}</p>
+        </div>
       }
-    </section>
 
-    @if (rows().length) {
-      <section class="hqs-card">
+      @if (rows().length) {
         <table class="times">
           <tbody>
             @for (row of rows(); track $index) {
               <tr>
-                <td class="station">{{ row.station }}</td>
+                <td>
+                  <span class="station">
+                    <span class="hqs-icon tick" aria-hidden="true">check_circle</span>
+                    <span>{{ row.station }}</span>
+                  </span>
+                </td>
                 <td class="span hqs-muted">
                   @if (row.start) {
                     {{ row.start }}@if (row.end) {–{{ row.end }}}
@@ -52,101 +59,213 @@ interface SummaryRow {
             }
           </tbody>
         </table>
-      </section>
-    }
+      }
+    </section>
 
-    <section class="hqs-card rating">
+    @if (!readOnly()) {
+    <section class="hqs-card rating" data-testid="rating">
       <h3 class="subtitle">{{ t('tracker.done.rate') }}</h3>
-      @if (rating() === null) {
-        <div class="stars" role="group" [attr.aria-label]="t('tracker.done.rate')">
+      @if (rating(); as chosen) {
+        <div class="thanks">
+          <span class="hqs-icon thanks__icon" aria-hidden="true">{{ faces[chosen - 1] }}</span>
+          <p>{{ t('tracker.done.thanks') }}</p>
+        </div>
+      } @else {
+        <div class="faces" role="group" [attr.aria-label]="t('tracker.done.rate')">
           @for (n of [1, 2, 3, 4, 5]; track n) {
-            <button type="button" class="hqs-btn hqs-btn--secondary star" (click)="rate(n)">
-              {{ n }}
+            <button
+              type="button"
+              class="face"
+              [attr.aria-label]="n + ' · ' + t('tracker.done.face.' + n)"
+              (click)="rate(n)"
+            >
+              <span class="hqs-icon face__icon" aria-hidden="true">{{ faces[n - 1] }}</span>
+              <span class="face__n">{{ n }}</span>
             </button>
           }
         </div>
         <p class="hqs-muted hint">{{ t('tracker.done.rate_hint') }}</p>
-      } @else {
-        <p class="thanks">{{ t('tracker.done.thanks') }}</p>
       }
     </section>
+    }
 
     <p class="hqs-muted expires">{{ t('tracker.done.expires') }}</p>
   `,
   styles: `
     :host {
       display: grid;
-      gap: 12px;
+      gap: var(--hqs-space-md);
+      align-items: start;
     }
-    .hero {
+    .summary,
+    .rating {
       display: grid;
-      gap: 6px;
-      justify-items: start;
+      gap: var(--hqs-space-md);
+      padding: var(--hqs-space-lg);
+    }
+    .head {
+      display: grid;
+      gap: var(--hqs-space-xs);
     }
     .title {
-      font-size: 24px;
+      font-size: 28px;
       font-weight: 700;
+      line-height: 36px;
       letter-spacing: -0.01em;
     }
+    .total-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--hqs-space-xs) var(--hqs-space-md);
+      padding: var(--hqs-space-sm) var(--hqs-space-md);
+      background: var(--hqs-bg);
+      border: 1px solid var(--hqs-line);
+      border-radius: var(--hqs-radius);
+    }
     .total {
-      margin-top: 6px;
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--hqs-teal-dark);
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 28px;
+      font-variant-numeric: tabular-nums;
+      color: var(--hqs-text);
     }
     .times {
       width: 100%;
       border-collapse: collapse;
-      font-size: 15px;
+      font-size: 16px;
+      border-top: 1px solid var(--hqs-line);
     }
     .times td {
-      padding: 10px 0;
-      border-bottom: 1px solid var(--hqs-line);
-      vertical-align: top;
+      padding: var(--hqs-space-sm) 0 0;
+      vertical-align: middle;
     }
-    .times tr:last-child td {
-      border-bottom: 0;
+    .times td.span,
+    .times td.mins {
+      padding-left: var(--hqs-space-sm);
+      white-space: nowrap;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .times td.mins {
+      font-weight: 600;
     }
     .station {
-      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: var(--hqs-space-xs);
+      color: var(--hqs-text);
     }
-    .span {
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      padding-left: 10px;
-    }
-    .mins {
-      text-align: right;
-      font-weight: 600;
-      white-space: nowrap;
-      padding-left: 10px;
+    .tick {
+      flex: none;
+      font-size: 20px;
+      color: var(--hqs-success);
     }
     .subtitle {
-      font-size: 16px;
-      font-weight: 700;
-      margin-bottom: 10px;
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 28px;
+      text-wrap: balance;
     }
-    .stars {
+
+    /* Feedback faces 1-5 (I2.4) */
+    .faces {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 8px;
+      gap: var(--hqs-space-xs);
     }
-    .star {
-      padding: 0;
-      font-size: 18px;
+    .face {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--hqs-space-micro);
+      min-height: 64px;
+      padding: var(--hqs-space-xs) 0;
+      border: 1px solid var(--hqs-line);
+      border-radius: var(--hqs-radius);
+      background: var(--hqs-bg);
+      color: var(--hqs-muted);
+      cursor: pointer;
+      transition:
+        background-color var(--hqs-ease-state),
+        border-color var(--hqs-ease-state),
+        color var(--hqs-ease-state),
+        transform var(--hqs-ease-state);
+      -webkit-tap-highlight-color: transparent;
+    }
+    .face:hover {
+      border-color: var(--hqs-teal);
+      color: var(--hqs-teal);
+      background: var(--hqs-teal-soft);
+    }
+    .face:active {
+      transform: scale(0.98);
+    }
+    .face:focus-visible {
+      outline: 3px solid var(--hqs-teal);
+      outline-offset: 2px;
+    }
+    .face__icon {
+      font-size: 28px;
+    }
+    .face__n {
+      font-size: 16px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--hqs-text);
     }
     .hint {
-      margin-top: 8px;
-      font-size: 13px;
+      font-size: 16px;
     }
     .thanks {
-      color: var(--hqs-teal-dark);
-      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: var(--hqs-space-xs);
+      padding: var(--hqs-space-sm);
+      border-radius: var(--hqs-radius);
+      background: var(--hqs-teal-soft);
+      border: 1px solid var(--hqs-line);
+      color: var(--hqs-on-teal-soft);
+      font-size: 16px;
+      animation: surface-enter 220ms var(--hqs-ease-enter);
+    }
+    .thanks__icon {
+      flex: none;
+      font-size: 24px;
+      color: var(--hqs-teal);
     }
     .expires {
       text-align: center;
-      font-size: 13px;
-      padding-bottom: 8px;
+      font-size: 16px;
+      padding: var(--hqs-space-xs) 0;
+    }
+    @media (min-width: 768px) {
+      :host {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--hqs-space-lg);
+      }
+      .expires {
+        grid-column: 1 / -1;
+      }
+    }
+    @keyframes surface-enter {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .face {
+        transition: none;
+      }
+      .face:active {
+        transform: none;
+      }
+      .thanks {
+        animation: none;
+      }
     }
   `,
 })
@@ -157,8 +276,19 @@ export class DoneSummaryComponent {
 
   readonly visit = input.required<VisitView>();
   readonly done = input<TrackerDoneEvent | null>(null);
+  /** A companion follows the visit read-only: no rating (API-P11 is the patient's). */
+  readonly readOnly = input(false);
 
   protected readonly rating = signal<number | null>(null);
+
+  /** Material Symbols faces for ratings 1 to 5. */
+  protected readonly faces = [
+    'sentiment_very_dissatisfied',
+    'sentiment_dissatisfied',
+    'sentiment_neutral',
+    'sentiment_satisfied',
+    'sentiment_very_satisfied',
+  ];
 
   protected readonly totalMin = computed(
     () => this.done()?.total_min ?? this.visit().summary?.total_min ?? null,

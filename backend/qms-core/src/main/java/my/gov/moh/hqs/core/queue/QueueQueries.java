@@ -16,8 +16,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.Set;
+import java.util.HashSet;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -41,10 +44,12 @@ public class QueueQueries {
     private final NumberingService numbering;
     private final HqsProperties props;
     private final Clock clock;
+    private final WaitProfileService waitProfiles;
 
     public QueueQueries(QueueRepositories.Entries entries, VisitRepositories.JourneySteps steps, VisitRepositories.Visits visits,
                         VisitRepositories.Appointments appointments, VisitService visitService, StationService stations,
-                        NumberingService numbering, HqsProperties props, Clock clock) {
+                        NumberingService numbering, HqsProperties props, Clock clock, WaitProfileService waitProfiles) {
+        this.waitProfiles = waitProfiles;
         this.entries = entries;
         this.steps = steps;
         this.visits = visits;
@@ -71,7 +76,83 @@ public class QueueQueries {
         Map<UUID, JourneyStep.Status> stepStatus = stepStatuses(live);
         Map<UUID, Boolean> urgent = urgentByVisit(live);
         List<QueueEntry> eligible = live.stream().filter(OrderingPolicy.eligible(station, stepStatus, false)).toList();
-        return OrderingPolicy.sorted(eligible, Instant.now(clock), urgent);
+        return OrderingPolicy.sorted(eligible, Instant.now(clock), urgent, groupAnchors(eligible));
+    }
+
+    // ---- family group (REQ-62, docs/spec/02 §13) ---------------------------------------------------------------
+
+    /** A room that finished one family member within this window takes the next member first. */
+    static final Duration GROUP_FOLLOW_WINDOW = Duration.ofMinutes(30);
+
+    /** visit id → group id for the entries that belong to a family group. */
+    Map<UUID, UUID> groupByVisit(List<QueueEntry> entries) {
+        Map<UUID, UUID> m = new HashMap<>();
+        Set<UUID> seen = new HashSet<>();
+        for (QueueEntry e : entries) {
+            if (seen.add(e.getVisitId())) {
+                visits.findById(e.getVisitId()).map(Visit::getGroupId).ifPresent(g -> m.put(e.getVisitId(), g));
+            }
+        }
+        return m;
+    }
+
+    /**
+     * Anchor time per entry: a family member's {@code joined_at} is the earliest of the group's members in this list,
+     * so the children sort adjacent (ticket order among them); everyone else keeps their own time.
+     */
+    java.util.function.Function<QueueEntry, Instant> groupAnchors(List<QueueEntry> entries) {
+        Map<UUID, UUID> groups = groupByVisit(entries);
+        if (groups.isEmpty()) {
+            return QueueEntry::getJoinedAt;
+        }
+        Map<UUID, Instant> earliest = new HashMap<>();
+        for (QueueEntry e : entries) {
+            UUID g = groups.get(e.getVisitId());
+            if (g != null) {
+                earliest.merge(g, e.getJoinedAt(), (a, b) -> a.isBefore(b) ? a : b);
+            }
+        }
+        return e -> {
+            UUID g = groups.get(e.getVisitId());
+            return g == null ? e.getJoinedAt() : earliest.getOrDefault(g, e.getJoinedAt());
+        };
+    }
+
+    /**
+     * What one room may call from the ordered list: (a) a member whose sibling is called or being served at another
+     * room of this station is deferred, so the guardian is not asked to be in two rooms at once (EC-56); (b) the room
+     * that finished a member within GROUP_FOLLOW_WINDOW takes the next waiting member first, unless an urgent entry
+     * heads the list (EC-57).
+     */
+    List<QueueEntry> applyGroupRules(Station station, ServicePoint sp, List<QueueEntry> ordered) {
+        if (ordered.isEmpty()) {
+            return ordered;
+        }
+        Map<UUID, UUID> groups = groupByVisit(ordered);
+        if (groups.isEmpty()) {
+            return ordered;
+        }
+        Map<UUID, String> busyElsewhere = new HashMap<>();
+        for (QueueEntry b : entries.calledAtStation(station.getId())) {
+            if (b.getServicePointId() != null && !b.getServicePointId().equals(sp.getId())) {
+                visits.findById(b.getVisitId()).map(Visit::getGroupId).ifPresent(g -> busyElsewhere.putIfAbsent(g, b.getServicePointId()));
+            }
+        }
+        List<QueueEntry> result = new java.util.ArrayList<>(ordered.stream()
+                .filter(e -> !busyElsewhere.containsKey(groups.get(e.getVisitId()))).toList());
+        entries.lastDoneAt(sp.getId(), Instant.now(clock).minus(GROUP_FOLLOW_WINDOW))
+                .flatMap(d -> visits.findById(d.getVisitId())).map(Visit::getGroupId).ifPresent(g -> {
+                    for (int i = 1; i < result.size(); i++) {
+                        if (g.equals(groups.get(result.get(i).getVisitId()))) {
+                            QueueEntry head = result.get(0);
+                            if (!OrderingPolicy.isUrgent(head, urgentByVisit(List.of(head)))) {
+                                result.add(0, result.remove(i));
+                            }
+                            break;
+                        }
+                    }
+                });
+        return result;
     }
 
     /**
@@ -81,10 +162,28 @@ public class QueueQueries {
     List<QueueEntry> orderedEligibleFor(Station station, List<QueueEntry> live, ServicePoint sp) {
         List<QueueEntry> ordered = orderedEligible(station, live);
         if (sp.seriesList().isEmpty()) {
-            return ordered;
+            return applyGroupRules(station, sp, ordered);
         }
         List<QueueEntry> mine = ordered.stream().filter(e -> sp.serves(e.getSeriesCode())).toList();
-        return numbering.orderingFor(sp) == TicketSeries.Ordering.FIFO ? OrderingPolicy.sortedFifo(mine, urgentByVisit(mine)) : mine;
+        return applyGroupRules(station, sp, numbering.orderingFor(sp) == TicketSeries.Ordering.FIFO
+                ? OrderingPolicy.sortedFifo(mine, urgentByVisit(mine), groupAnchors(mine)) : mine);
+    }
+
+    /**
+     * API-S25: the entry call-next at this point would pick now, without side effects. Same selector as
+     * {@link QueueService#callNext} (eligibility, weighting, the point's series and their ordering).
+     */
+    public Optional<QueueEntry> nextFor(String servicePointId) {
+        ServicePoint sp = stations.servicePoint(servicePointId);
+        Station station = stations.station(sp.getStationId());
+        return orderedEligibleFor(station, entries.liveAtStation(station.getId()), sp).stream().findFirst();
+    }
+
+    /** {@link #nextFor} as the staff row view (eligible, with the visit's urgent flag). */
+    public Optional<QueueViews.EntryView> nextView(String servicePointId, String language) {
+        Instant now = Instant.now(clock);
+        return nextFor(servicePointId).map(e -> view(e, stations.station(e.getStationId()), true, null,
+                urgentByVisit(List.of(e)).getOrDefault(e.getVisitId(), false), language, now));
     }
 
     Map<UUID, JourneyStep.Status> stepStatuses(List<QueueEntry> live) {
@@ -122,11 +221,57 @@ public class QueueQueries {
 
     /** With a series on a partitioned station, only the points that call that series count (docs/spec/02 §7, §8.4). */
     public int estimateMinutes(Station station, int ahead, String seriesCode) {
-        long active = seriesCode != null && numbering.partitioned(station.getId())
-                ? numbering.pointsServing(station.getId(), seriesCode)
-                : Math.max(1, stations.openServicePoints(station.getId()));
-        double est = ahead * meanServiceMinutes(station) / active;
-        return (int) (Math.round(est / 5.0) * 5);
+        return estimate(station, ahead, seriesCode).estimateMin();
+    }
+
+    /**
+     * Blended wait prediction (docs/spec/02 §7.1): the live EWMA estimate weighed against the station's history for the
+     * current and next hours; only service points that are OPEN and not on break count (REQ-44), and on a partitioned
+     * station only those that call the series.
+     */
+    public WaitPrediction.Result estimate(Station station, int ahead, String seriesCode) {
+        String series = seriesCode != null && numbering.partitioned(station.getId()) ? seriesCode : null;
+        long active = activePoints(station.getId(), series);
+        double live = meanServiceMinutes(station);
+        ZonedDateTime now = ZonedDateTime.now(clock.withZone(props.zone()));
+        WaitPrediction.History history = waitProfiles.history(station.getId(), now, ahead * live / Math.max(1, active));
+        int today = waitProfiles.todaySamples(station.getId());
+        return WaitPrediction.predict(ahead, active, live, today, history, props.getQueue().getPredictionMinSamples());
+    }
+
+    /** At an entry's first call: records |predicted at join − actual wait| (qms_prediction_abs_error_minutes). */
+    public void recordFirstCall(QueueEntry e, Station station, Instant calledAt) {
+        waitProfiles.recordFirstCall(e, station, calledAt);
+    }
+
+    /** Service points that can call now: OPEN, not on break (REQ-44) and, with a series, serving it. May be 0. */
+    public long activePoints(String stationId, String seriesCode) {
+        return stations.servicePoints(stationId).stream()
+                .filter(sp -> sp.getStatus() == ServicePoint.Status.OPEN && !sp.isPaused())
+                .filter(sp -> seriesCode == null || sp.serves(seriesCode))
+                .count();
+    }
+
+    /** The prediction a joining entry gets (stored for qms_prediction_abs_error_minutes); the entry need not be saved yet. */
+    public int predictAtJoin(QueueEntry joining, Station station) {
+        List<QueueEntry> live = new ArrayList<>(entries.liveAtStation(station.getId()));
+        live.removeIf(x -> x.getId().equals(joining.getId()));
+        live.add(joining);
+        return estimate(station, aheadOf(joining, station, orderedEligible(station, live)), joining.getSeriesCode()).estimateMin();
+    }
+
+    /** Eligible entries before {@code e} in the order its counters call (its series only on a partitioned station); all of them when {@code e} is not eligible yet. */
+    private int aheadOf(QueueEntry e, Station station, List<QueueEntry> ordered) {
+        if (numbering.partitioned(station.getId())) {
+            List<QueueEntry> same = ordered.stream().filter(x -> e.getSeriesCode().equals(x.getSeriesCode())).toList();
+            ordered = numbering.orderingOf(e.getSeriesCode()) == TicketSeries.Ordering.FIFO ? OrderingPolicy.sortedFifo(same, urgentByVisit(same)) : same;
+        }
+        for (int i = 0; i < ordered.size(); i++) {
+            if (ordered.get(i).getId().equals(e.getId())) {
+                return i;
+            }
+        }
+        return ordered.size();
     }
 
     /** Tracker position of a visit's live entry (EV-09 payload). */
@@ -153,11 +298,13 @@ public class QueueQueries {
             }
         }
         Integer ahead = idx >= 0 ? idx : null;
-        Integer estimate = ahead == null ? null : estimateMinutes(station, ahead, partitioned ? e.getSeriesCode() : null);
+        WaitPrediction.Result estimate = ahead == null ? null : estimate(station, ahead, partitioned ? e.getSeriesCode() : null);
         String nowCalling = entries.calledAtStation(station.getId()).stream().findFirst().map(QueueEntry::getTicketNo).orElse(null);
         String sp = e.getServicePointId() == null ? null : stations.servicePoint(e.getServicePointId()).getLabel();
-        return Optional.of(new QueueViews.Position(ref(station, "ms"), e.getStatus().name(), ahead == null ? null : ahead + 1, ahead, estimate,
-                nowCalling, sp, e.isHeld(), e.getPharmacyStage() == null ? null : e.getPharmacyStage().name()));
+        return Optional.of(new QueueViews.Position(ref(station, "ms"), e.getStatus().name(), ahead == null ? null : ahead + 1, ahead,
+                estimate == null ? null : estimate.estimateMin(), nowCalling, sp, e.isHeld(), e.getPharmacyStage() == null ? null : e.getPharmacyStage().name(),
+                e.isLate(), estimate == null ? null : new QueueViews.EstimateRange(estimate.low(), estimate.high()),
+                estimate == null ? null : estimate.source(), estimate == null ? null : estimate.confidence()));
     }
 
     /** Full station view for staff screens (API-S01). */
@@ -191,7 +338,17 @@ public class QueueQueries {
         st.put("status", station.getStatus().name());
         st.put("occupancy", Math.round(occupancy * 100) / 100.0);
         st.put("virtual_hold", occupancy >= props.getQueue().getHoldOn());
+        if (!ordered.isEmpty()) {
+            st.put("expected_wait", expectedWait(station, ordered.size() - 1)); // the last person in the queue (call panel)
+        }
         return new QueueViews.StationQueue(st, new QueueViews.Counts(waiting, called, done, noShow, priority), views, nowCalling, now);
+    }
+
+    /** Expected wait {@code ahead} places back, over the whole station (every open point not on break). */
+    public QueueViews.ExpectedWait expectedWait(Station station, int ahead) {
+        WaitPrediction.Result r = estimate(station, ahead, null);
+        return new QueueViews.ExpectedWait(ahead, r.estimateMin(), new QueueViews.EstimateRange(r.low(), r.high()), r.source(), r.confidence(),
+                activePoints(station.getId(), null));
     }
 
     private String reason(QueueEntry e, Station station, Map<UUID, JourneyStep.Status> stepStatus) {
@@ -218,12 +375,18 @@ public class QueueQueries {
         PatientRef patient = v == null ? null : visitService.patientOf(v);
         String category = v == null ? "STANDARD" : v.getPriorityCategory();
         List<QueueViews.StepView> journey = v == null ? List.of() : journeyView(v.getId(), language);
-        Instant apptAt = steps.findById(e.getStepId()).map(JourneyStep::getAppointmentId).flatMap(appointments::findById).map(Appointment::getScheduledAt).orElse(null);
+        Instant apptAt = appointmentAt(e.getStepId());
         QueueViews.ServicePointRef sp = e.getServicePointId() == null ? null : spRef(stations.servicePoint(e.getServicePointId()));
         int waitingMin = (int) Duration.between(e.getJoinedAt(), now).toMinutes();
         return new QueueViews.EntryView(e.getId(), e.getTicketNo(), e.getSeriesCode(), e.getStatus().name(), eligible, reason, category, urgent || e.isUrgentCategory(),
                 e.getCallCount(), waitingMin, e.getJoinedAt(), apptAt, e.getPharmacyStage() == null ? null : e.getPharmacyStage().name(),
-                e.getPresence().name(), patient, sp, journey, e.getLastCalledAt(), e.getVisitId(), e.getArrivedAt(), e.getOnMyWayAt(), e.isHeld());
+                e.getPresence().name(), patient, sp, journey, e.getLastCalledAt(), e.getVisitId(), e.getArrivedAt(), e.getOnMyWayAt(), e.isHeld(),
+                e.isLate(), e.getLateMin(), e.getRequeueCount(), v == null || v.getGroupId() == null ? null : visits.countByGroupId(v.getGroupId()));
+    }
+
+    /** The appointment time behind a journey step, if the step came from an appointment. */
+    Instant appointmentAt(UUID stepId) {
+        return steps.findById(stepId).map(JourneyStep::getAppointmentId).flatMap(appointments::findById).map(Appointment::getScheduledAt).orElse(null);
     }
 
     public List<QueueViews.StepView> journeyView(UUID visitId, String language) {
@@ -248,7 +411,7 @@ public class QueueQueries {
     }
 
     public static QueueViews.StationRef ref(Station s, String language) {
-        return new QueueViews.StationRef(s.getId(), s.name(language), s.getType().name());
+        return new QueueViews.StationRef(s.getId(), s.name(language), s.getType().name(), s.getNameEn());
     }
 
     public static QueueViews.ServicePointRef spRef(ServicePoint sp) {

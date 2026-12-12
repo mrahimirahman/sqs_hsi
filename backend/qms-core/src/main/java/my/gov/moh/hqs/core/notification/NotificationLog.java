@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * One delivery attempt (docs/spec/07 §6): kind (FIVE_LEFT, CALLED, RECALLED, VISIT_DONE, REMINDER), channel (PUSH, SMS,
+ * One delivery attempt (docs/spec/07 §6): kind (FIVE_LEFT, CALLED, RECALLED, VISIT_DONE, APPOINTMENT_REMINDER), channel (PUSH, SMS,
  * LOG), status (SENT, FAILED, GONE, SUPPRESSED) and a short detail. Visit id and ticket only, never a name or phone.
  */
 @Entity
@@ -18,8 +18,11 @@ public class NotificationLog {
 
     @Id
     private UUID id;
-    @Column(name = "visit_id", nullable = false)
+    @Column(name = "visit_id")
     private UUID visitId;
+    /** Set instead of the visit for an APPOINTMENT_REMINDER (V12). */
+    @Column(name = "reminder_id")
+    private UUID reminderId;
     @Column(nullable = false)
     private String kind;
     @Column(nullable = false)
@@ -47,8 +50,14 @@ public class NotificationLog {
         this.createdAt = now;
     }
 
+    public NotificationLog forReminder(UUID reminderId) {
+        this.reminderId = reminderId;
+        return this;
+    }
+
     public UUID getId() { return id; }
     public UUID getVisitId() { return visitId; }
+    public UUID getReminderId() { return reminderId; }
     public String getKind() { return kind; }
     public String getChannel() { return channel; }
     public String getStatus() { return status; }

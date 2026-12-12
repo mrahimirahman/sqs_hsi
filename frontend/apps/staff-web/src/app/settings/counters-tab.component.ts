@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, linkedSignal } from '@angul
 import { FormsModule } from '@angular/forms';
 import { AdminApi, ServicePointConfig, StationConfig } from '@hqs/api';
 import { I18nService } from '@hqs/i18n';
+import { seriesTone } from '../queue/labels';
 import { SettingsStore } from './settings.store';
 
 /** Tab 3: counters and rooms per station, with the series each one calls (API-A02). */
@@ -48,7 +49,7 @@ import { SettingsStore } from './settings.store';
                       @for (code of seriesCodes(st); track code) {
                         <label>
                           <input type="checkbox" [checked]="sp.series.includes(code)" [disabled]="store.readOnly()" (change)="toggle(sp, code)" />
-                          {{ code }}
+                          <span [class]="'hqs-series hqs-series--' + seriesTone(code)">{{ code }}</span>
                         </label>
                       }
                       @if (!sp.series.length) {
@@ -59,7 +60,7 @@ import { SettingsStore } from './settings.store';
                   <td><input type="checkbox" name="implicit" [(ngModel)]="sp.implicit_serve_start" [disabled]="store.readOnly()" /></td>
                   <td>
                     <div class="set-row-actions">
-                      <button type="button" class="his-btn his-btn--blue" data-action="save" [disabled]="store.readOnly() || store.busy()" (click)="save(st, sp)">
+                      <button type="button" class="hqs-btn hqs-btn--secondary" data-action="save" [disabled]="store.readOnly() || store.busy()" (click)="save(st, sp)">
                         {{ t('staff.settings.save') }}
                       </button>
                     </div>
@@ -79,6 +80,10 @@ export class CountersTabComponent {
   protected readonly store = inject(SettingsStore);
   private readonly api = inject(AdminApi);
   protected readonly t = inject(I18nService).t;
+
+  protected seriesTone(code: string | null | undefined): string {
+    return seriesTone(code);
+  }
 
   /** Editable copies of stations that have service points; reset whenever the snapshot reloads. */
   protected readonly stations = linkedSignal<StationConfig[]>(() =>

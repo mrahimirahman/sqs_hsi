@@ -37,10 +37,8 @@ public class StreamController {
 
     @GetMapping(value = "/public/visits/{token}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter tracker(@PathVariable String token, @RequestHeader(value = "Last-Event-ID", required = false) String lastEventId) {
-        PatientToken t = tokens.resolve(token);
-        if (t.getScope() != PatientToken.Scope.VISIT) {
-            throw ApiException.validation("Not a visit token");
-        }
+        // the visit token or a read-only companion link: both follow the same visit stream
+        PatientToken t = tokens.resolveTracker(token);
         return hub.forVisit(t.getVisitId(), parse(lastEventId));
     }
 

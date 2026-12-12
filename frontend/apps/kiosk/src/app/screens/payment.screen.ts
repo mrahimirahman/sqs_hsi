@@ -4,117 +4,138 @@ import { I18nService } from '@hqs/i18n';
 import { QrCodeComponent } from '../qr-code.component';
 
 /**
- * Step 2 of 3 when the location collects the fee at check-in (docs/spec/13, SCR-22): the amount from the HIS and the
- * iPayment DuitNow QR for the patient's banking or e-wallet app. The flow polls the payment and moves to the ticket
- * screen when the number is issued; the patient may cancel and go to the counter instead.
+ * Step 2 of 3 when the location collects the fee at check-in (docs/spec/13, SCR-22; SQS HSI K4): the amount from the
+ * HIS and the iPayment DuitNow QR for the patient's banking or e-wallet app. The flow polls the payment and moves to
+ * the ticket screen when the number is issued; the patient may cancel and go to the counter instead.
  */
 @Component({
   selector: 'app-payment-screen',
   imports: [QrCodeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'kiosk-screen' },
   template: `
-    <header class="top">
-      <button type="button" class="hqs-btn hqs-btn--secondary" [disabled]="busy()" (click)="giveUp.emit()">
-        ✕ {{ t('kiosk.payment.cancel') }}
-      </button>
-      <span class="hqs-chip hqs-chip--neutral">{{ t('kiosk.step', { n: 2 }) }}</span>
-    </header>
+    <main class="kiosk-main main">
+      <section class="pay" data-testid="payment-screen">
+        <span class="hqs-chip hqs-chip--neutral">{{ t('kiosk.step', { n: 2 }) }}</span>
+        <h1 class="kiosk-title">{{ t('kiosk.payment.title') }}</h1>
+        <p class="amount" data-testid="payment-amount">RM {{ amountText() }}</p>
+        <p class="kiosk-muted">{{ t('kiosk.payment.fee') }}</p>
 
-    <section class="hqs-card panel" data-testid="payment-screen">
-      <h1 class="title">{{ t('kiosk.payment.title') }}</h1>
-      <p class="amount" data-testid="payment-amount">RM {{ amountText() }}</p>
-      <p class="hqs-muted">{{ t('kiosk.payment.fee') }}</p>
+        @if (payment().state === 'PENDING') {
+          <div class="qr">
+            <span class="qr__tag">{{ t('kiosk.payment.qr_label') }}</span>
+            <app-qr-code [value]="payment().qr_payload || payment().pay_url || ''" [size]="216" [label]="t('kiosk.payment.scan')" />
+          </div>
+          <p class="scan">{{ t('kiosk.payment.scan') }}</p>
+          <p class="kiosk-muted methods">{{ t('kiosk.payment.methods') }}</p>
+          <div class="hqs-note hqs-note--info waiting" role="status" data-testid="payment-waiting">
+            <span class="hqs-icon kiosk-spin waiting__icon" aria-hidden="true">progress_activity</span>
+            <span>
+              {{ t('kiosk.payment.waiting') }}
+              @if (remaining() !== null) {
+                <span class="waiting__left"> · {{ t('kiosk.payment.expires', { min: remaining() }) }}</span>
+              }
+            </span>
+          </div>
+        } @else {
+          <div class="hqs-note hqs-note--warning kiosk-note ended" role="alert" data-testid="payment-ended">
+            <span class="hqs-icon" aria-hidden="true">warning</span>
+            <span>{{ t('kiosk.payment.state.' + payment().state) }}</span>
+          </div>
+        }
 
-      @if (payment().state === 'PENDING') {
-        <div class="qr">
-          <app-qr-code [value]="payment().qr_payload || payment().pay_url || ''" [size]="240" [label]="t('kiosk.payment.scan')" />
-        </div>
-        <p class="scan">{{ t('kiosk.payment.scan') }}</p>
-        <p class="hqs-muted methods">{{ t('kiosk.payment.methods') }}</p>
-        <div class="hqs-note hqs-note--info waiting" role="status" data-testid="payment-waiting">
-          <span class="dot" aria-hidden="true"></span>
-          {{ t('kiosk.payment.waiting') }}
-          @if (remaining() !== null) {
-            <span class="hqs-muted"> · {{ t('kiosk.payment.expires', { min: remaining() }) }}</span>
-          }
-        </div>
-      } @else {
-        <div class="hqs-note hqs-note--warning" role="alert" data-testid="payment-ended">
-          {{ t('kiosk.payment.state.' + payment().state) }}
-        </div>
-      }
+        @if (errorText()) {
+          <div class="hqs-note hqs-note--danger kiosk-note ended" role="alert">
+            <span class="hqs-icon" aria-hidden="true">error</span>
+            <span>{{ errorText() }}</span>
+          </div>
+        }
 
-      @if (errorText()) {
-        <div class="hqs-note hqs-note--danger" role="alert">{{ errorText() }}</div>
-      }
-
-      <p class="hqs-muted counter">{{ t('kiosk.payment.counter_hint') }}</p>
-    </section>
+        <button type="button" class="hqs-btn hqs-btn--secondary hqs-btn--lg hqs-btn--block cancel" [disabled]="busy()" (click)="giveUp.emit()">
+          <span class="hqs-icon" aria-hidden="true">close</span>
+          {{ t('kiosk.payment.cancel') }}
+        </button>
+        <p class="kiosk-muted counter">{{ t('kiosk.payment.counter_hint') }}</p>
+      </section>
+    </main>
   `,
   styles: `
-    .top {
+    .main {
+      max-width: 720px;
+      justify-content: center;
+      padding-top: var(--hqs-space-lg);
+      padding-bottom: var(--hqs-space-lg);
+    }
+    .pay {
       display: flex;
-      justify-content: space-between;
+      flex-direction: column;
       align-items: center;
-      margin-bottom: 16px;
-    }
-    .panel {
-      display: grid;
-      justify-items: center;
       text-align: center;
-      gap: 8px;
-      padding: 28px 24px;
-    }
-    .title {
-      font-size: 28px;
-      margin: 0;
+      gap: var(--hqs-space-xs);
     }
     .amount {
-      font-size: 64px;
-      font-weight: 700;
-      line-height: 1;
-      margin: 8px 0 0;
-      color: #0f766e;
-      font-variant-numeric: tabular-nums;
+      font-size: 56px;
+      line-height: 64px;
+      font-weight: 800;
+      letter-spacing: -1.5px;
+      font-variant-numeric: tabular-nums lining-nums;
+      color: var(--hqs-teal-dark);
     }
     .qr {
-      margin-top: 12px;
-      padding: 12px;
-      background: #fff;
-      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--hqs-space-sm);
+      margin-top: var(--hqs-space-xs);
+      padding: var(--hqs-space-md);
+      background: var(--hqs-surface);
+      border: 2px solid var(--hqs-line);
+      border-radius: var(--hqs-radius-lg);
+    }
+    .qr__tag {
+      padding: var(--hqs-space-micro) var(--hqs-space-md);
+      border-radius: var(--hqs-radius-pill);
+      background: var(--hqs-navy);
+      color: var(--hqs-on-dark);
+      font-size: 18px;
+      line-height: 26px;
+      font-weight: 600;
+    }
+    .qr app-qr-code {
+      border: 0;
+      padding: 0;
     }
     .scan {
-      font-size: 20px;
       font-weight: 600;
-      margin: 4px 0 0;
-    }
-    .methods {
-      font-size: 15px;
-      margin: 0;
+      text-wrap: balance;
     }
     .waiting {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
-      margin-top: 12px;
+      gap: var(--hqs-space-sm);
+      padding: var(--hqs-space-sm) var(--hqs-space-lg);
+      border-radius: var(--hqs-radius-lg);
+      border: 1px solid var(--hqs-line);
+      text-align: left;
+      background: var(--hqs-series-a-bg);
+      color: var(--hqs-on-series-a-bg);
+      font-variant-numeric: tabular-nums;
     }
-    .dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: #0f766e;
-      animation: pulse 1.2s ease-in-out infinite;
+    .waiting__icon {
+      flex: none;
+      font-size: 30px;
+      color: var(--hqs-teal);
     }
-    @keyframes pulse {
-      0%, 100% { opacity: 0.25; }
-      50% { opacity: 1; }
+    .ended {
+      width: 100%;
+      text-align: left;
+    }
+    .cancel {
+      max-width: 448px;
+      margin-top: var(--hqs-space-xs);
     }
     .counter {
-      margin-top: 16px;
-      font-size: 15px;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .dot { animation: none; }
+      text-wrap: balance;
     }
   `,
 })

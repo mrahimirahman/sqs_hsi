@@ -120,6 +120,9 @@ public class QueueService {
         if (station.getType() == Station.Type.REGISTRATION && v.getPresence() == Visit.Presence.PHYSICAL) {
             entry.arrive(now); // checked in at registration: the patient is standing there
         }
+        // late arrival rule (docs/spec/02 §6): the check-in time against this step's appointment
+        applyLateRule(entry, station, v.getOpenedAt() != null ? v.getOpenedAt() : now, now);
+        entry.setPredictedWaitMin(queries.predictAtJoin(entry, station)); // for qms_prediction_abs_error_minutes (docs/spec/02 §7.1)
         entries.save(entry);
         publishQueueUpdated(e.stationId(), v.getId());
         publishPosition(v.getId());
@@ -164,7 +167,7 @@ public class QueueService {
         BigDecimal weight = cat == null ? BigDecimal.valueOf(props.getQueue().getWeightStandard()) : cat.getWeight();
         for (QueueEntry e : live) {
             if (e.getStatus() == QueueEntry.Status.WAITING) {
-                e.reweigh(code, weight, now);
+                e.reweigh(code, e.isLate() ? standardWeight() : weight, now); // a late patient stays at standard weight
             }
         }
         audit.record(actor, "visit.category_change", "visit", visitId.toString(), Map.of("category", String.valueOf(before)),
@@ -183,6 +186,9 @@ public class QueueService {
         if (sp.getStatus() != ServicePoint.Status.OPEN) {
             throw new ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "STATION_CLOSED", "Service point is closed");
         }
+        if (sp.isPaused()) {
+            throw ApiException.conflict("SERVICE_POINT_PAUSED", sp.getLabel() + " is on break; resume it first");
+        }
         Optional<QueueEntry> current = entries.currentAtServicePoint(servicePointId);
         if (current.isPresent()) {
             throw ApiException.conflict("SERVICE_POINT_BUSY", "Finish or skip " + current.get().getTicketNo() + " first");
@@ -197,12 +203,70 @@ public class QueueService {
         sp.occupy(next.getId(), actor.effectiveUser());
         visitService.markInProgress(next.getVisitId());
         callEvents.save(new CallEvent(next, CallEvent.Type.CALL, actor.effectiveUser(), actor.actingLocation(), now, null));
+        queries.recordFirstCall(next, station, now);
         audit.record(actor, "queue.call_next", "entry", next.getId().toString(), null, Map.of("ticket", next.getTicketNo(), "service_point", servicePointId));
         announce(next, sp, station, EventTypes.ENTRY_CALLED);
         publishQueueUpdated(station.getId(), next.getVisitId());
         evaluateFiveLeft(station, ordered.subList(1, ordered.size()));
         rebalanceHold(station);
         return Optional.of(next);
+    }
+
+    /**
+     * API-S23: the room or counter goes on break ("Rehat"). Refused while a patient is called or being served there
+     * (finish or skip first), so the door never shows a number and "Rehat" together. Pausing a paused point changes nothing.
+     */
+    @Transactional
+    public ServicePoint pause(String servicePointId, String reason, Actor actor) {
+        Instant now = Instant.now(clock).truncatedTo(java.time.temporal.ChronoUnit.MICROS); // as stored, so a repeat answers the same time
+        ServicePoint sp = stations.servicePoint(servicePointId);
+        requireOperator(actor, sp.getStationId());
+        if (reason != null && reason.trim().length() > 120) {
+            throw ApiException.validation("reason is at most 120 characters");
+        }
+        if (sp.isPaused()) {
+            return sp;
+        }
+        Optional<QueueEntry> current = entries.currentAtServicePoint(servicePointId);
+        if (current.isPresent()) {
+            throw ApiException.conflict("SERVICE_POINT_BUSY", "Finish or skip " + current.get().getTicketNo() + " first");
+        }
+        sp.pause(actor.effectiveUser(), reason, now);
+        Map<String, Object> after = new HashMap<>();
+        after.put("paused_at", now.toString());
+        if (sp.getPauseReason() != null) {
+            after.put("reason", sp.getPauseReason());
+        }
+        audit.record(actor, "service_point.pause", "service_point", sp.getId(), null, after);
+        publishPause(sp, EventTypes.SERVICE_POINT_PAUSED, now);
+        return sp;
+    }
+
+    /** API-S24: the break ends; call-next works again. Resuming a point that is not paused changes nothing. */
+    @Transactional
+    public ServicePoint resume(String servicePointId, Actor actor) {
+        Instant now = Instant.now(clock);
+        ServicePoint sp = stations.servicePoint(servicePointId);
+        requireOperator(actor, sp.getStationId());
+        Instant pausedAt = sp.getPausedAt();
+        if (!sp.resume()) {
+            return sp;
+        }
+        audit.record(actor, "service_point.resume", "service_point", sp.getId(), Map.of("paused_at", String.valueOf(pausedAt)), null);
+        publishPause(sp, EventTypes.SERVICE_POINT_RESUMED, now);
+        return sp;
+    }
+
+    /** EV-15/EV-16 to the station's staff stream and the room's door (no staff id: the door is public). */
+    private void publishPause(ServicePoint sp, String type, Instant now) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("station_id", sp.getStationId());
+        payload.put("service_point", Map.of("id", sp.getId(), "label", sp.getLabel()));
+        payload.put("paused", sp.isPaused());
+        payload.put("paused_at", sp.getPausedAt() == null ? null : sp.getPausedAt().toString());
+        payload.put("reason", sp.getPauseReason());
+        payload.put("at", now.toString());
+        outbox.publish(DomainEvent.of(type, "service_point", sp.getId(), payload).at(sp.getStationId(), sp.getId(), null));
     }
 
     /**
@@ -366,6 +430,10 @@ public class QueueService {
         };
         boolean first = entry.arrive(now);
         if (first) {
+            if (station.isArrivalRequired()) {
+                // where the counter scan admits the patient to the callable queue, lateness is judged at the scan
+                applyLateRule(entry, station, now, now);
+            }
             entries.save(entry);
             audit.record(actor, "queue.arrive", "entry", entry.getId().toString(), null,
                     Map.of("ticket", entry.getTicketNo(), "station", stationId, "via", code.kind().name()));
@@ -387,6 +455,10 @@ public class QueueService {
                 throw ApiException.notFound("queue code");
             }
             throw e;
+        }
+        if (token.isCompanion()) {
+            // a companion link only follows the ticket; the patient's own QR admits them
+            throw ApiException.forbidden("This is a companion link; scan the patient's own ticket or tracker QR");
         }
         if (token.getScope() != PatientToken.Scope.VISIT || token.getVisitId() == null) {
             throw ApiException.conflict("NOT_CHECKED_IN", "This is an appointment code; the patient has not checked in yet");
@@ -502,8 +574,14 @@ public class QueueService {
             payload.put("entry_status", pos.entryStatus());
             payload.put("ahead", pos.ahead());
             payload.put("estimate_min", pos.estimateMin());
+            if (pos.estimateRange() != null) {
+                payload.put("estimate_range", Map.of("low", pos.estimateRange().low(), "high", pos.estimateRange().high()));
+                payload.put("estimate_source", pos.estimateSource());
+                payload.put("estimate_confidence", pos.estimateConfidence());
+            }
             payload.put("now_calling", pos.nowCalling());
             payload.put("held", pos.held());
+            payload.put("late", pos.late());
             payload.put("pharmacy_stage", pos.pharmacyStage());
             outbox.publish(DomainEvent.of(EventTypes.TRACKER_POSITION, "visit", visitId.toString(), payload).at(null, null, visitId));
         });
@@ -661,6 +739,102 @@ public class QueueService {
                 rebalanceHold(s);
             }
         }
+    }
+
+    // ---- queue rules per station ("Peraturan giliran", V10) -------------------------------------------------
+
+    /**
+     * Late arrival rule: when the station has {@code late_arrival_min} and {@code reference} (check-in, or the counter
+     * scan where arrival is required) is that much after the appointment of this step, the entry is marked late: standard
+     * weight, joining time not before {@code reference}. Entries already late, or without an appointment, are left alone.
+     */
+    private void applyLateRule(QueueEntry entry, Station station, Instant reference, Instant now) {
+        if (entry.isLate() || station.getLateArrivalMin() == null) {
+            return;
+        }
+        Integer late = QueueRules.minutesLate(queries.appointmentAt(entry.getStepId()), reference, station.getLateArrivalMin());
+        if (late == null) {
+            return;
+        }
+        BigDecimal before = entry.getWeight();
+        entry.markLate(late, standardWeight(), reference, now);
+        Map<String, Object> after = new HashMap<>();
+        after.put("ticket", entry.getTicketNo());
+        after.put("late_min", late);
+        after.put("weight", String.valueOf(entry.getWeight()));
+        after.put("joined_at", String.valueOf(entry.getJoinedAt()));
+        audit.record(Actor.system(), "queue.late_arrival", "entry", entry.getId().toString(), Map.of("weight", String.valueOf(before)), after);
+    }
+
+    private BigDecimal standardWeight() {
+        PriorityCategory std = stations.priorityCategories().get("STANDARD");
+        return std != null && std.getWeight() != null ? std.getWeight() : BigDecimal.valueOf(props.getQueue().getWeightStandard());
+    }
+
+    /**
+     * Automatic no-show rule, every {@code AUTO_NO_SHOW_SWEEP_SEC}: at stations with the rule on, a CALLED entry not
+     * served {@code CALL_TIMEOUT_MIN} after its last call, called at least the station's number of times (default
+     * MAX_CALLS), is re-queued at the end once and released as NO_SHOW the next time. Returns the entries changed.
+     */
+    @Scheduled(fixedDelayString = "${hqs.queue.auto-no-show-sweep-sec:30}000", initialDelayString = "${hqs.queue.auto-no-show-sweep-sec:30}000")
+    @Transactional
+    public int autoNoShowSweep() {
+        int n = 0;
+        for (Station s : stations.stations()) {
+            if (s.isAutoNoShowEnabled()) {
+                n += autoNoShow(s);
+            }
+        }
+        return n;
+    }
+
+    private int autoNoShow(Station station) {
+        Instant now = Instant.now(clock);
+        Duration timeout = Duration.ofMinutes(props.getQueue().getCallTimeoutMin());
+        int n = 0;
+        for (QueueEntry e : entries.calledAtStation(station.getId())) {
+            QueueRules.AutoAction action = QueueRules.autoNoShow(e.getStatus(), e.getCallCount(), e.getLastCalledAt(), e.getRequeueCount(),
+                    station.getAutoNoShowAfterCalls(), props.getQueue().getMaxCalls(), station.isAutoRequeueOnce(), timeout, now);
+            switch (action) {
+                case REQUEUE -> autoRequeue(e, now);
+                case RELEASE -> autoRelease(e, station, now);
+                case NONE -> {
+                    continue;
+                }
+            }
+            n++;
+        }
+        return n;
+    }
+
+    /** First strike: the entry leaves the room and goes back to the end of the waiting list with its number (EV entry.skipped). */
+    private void autoRequeue(QueueEntry e, Instant now) {
+        Actor system = Actor.system();
+        String servicePointId = e.getServicePointId();
+        int calls = e.getCallCount();
+        Map<String, Object> payload = basePayload(e); // still carries the room, so the door and TV clear the number
+        callEvents.save(new CallEvent(e, CallEvent.Type.SKIP, system.effectiveUser(), null, now, "AUTO_REQUEUE"));
+        releaseServicePoint(e);
+        e.requeue(now);
+        audit.record(system, "queue.auto_requeue", "entry", e.getId().toString(), Map.of("status", "CALLED", "call_count", calls),
+                Map.of("status", "WAITING", "ticket", e.getTicketNo(), "requeue_count", e.getRequeueCount(), "reason", "AUTO_NO_SHOW"));
+        payload.put("status", e.getStatus().name());
+        payload.put("call_count", e.getCallCount());
+        payload.put("requeued", true);
+        payload.put("reason", "AUTO_REQUEUE");
+        outbox.publish(DomainEvent.of(EventTypes.ENTRY_SKIPPED, "entry", e.getId().toString(), payload).at(e.getStationId(), servicePointId, e.getVisitId()));
+        publishQueueUpdated(e.getStationId(), e.getVisitId());
+    }
+
+    /** Second strike (or the first when re-queue is off): NO_SHOW, held, recallable by staff as today (EV entry.no_show). */
+    private void autoRelease(QueueEntry e, Station station, Instant now) {
+        Actor system = Actor.system();
+        e.noShow(now);
+        releaseServicePoint(e);
+        callEvents.save(new CallEvent(e, CallEvent.Type.NO_SHOW, system.effectiveUser(), null, now, "AUTO"));
+        audit.record(system, "queue.no_show", "entry", e.getId().toString(), Map.of("status", "CALLED"),
+                Map.of("ticket", e.getTicketNo(), "reason", "AUTO_NO_SHOW", "requeue_count", e.getRequeueCount()));
+        publishNoShow(e, station);
     }
 
     /** EC-10: the end-of-day sweep cancels what is still live for a visit; the journey module closes the visit. */

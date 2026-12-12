@@ -45,9 +45,12 @@ export class ApiHttp {
     );
   }
 
-  delete<T>(path: string, options?: RequestOptions): Promise<T> {
+  /** `body` for endpoints that identify what to remove in the request body (e.g. a push endpoint, API-P07/P17). */
+  delete<T>(path: string, options?: RequestOptions, body?: unknown): Promise<T> {
     return this.run(
-      firstValueFrom(this.http.delete<T>(this.url(path), this.build(options))),
+      firstValueFrom(
+        this.http.delete<T>(this.url(path), { ...this.build(options), body }),
+      ),
     );
   }
 

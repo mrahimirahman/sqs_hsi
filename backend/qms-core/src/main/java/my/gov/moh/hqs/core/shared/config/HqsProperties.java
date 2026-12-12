@@ -23,6 +23,7 @@ public class HqsProperties {
     private final Events events = new Events();
     private final Payment payment = new Payment();
     private final Push push = new Push();
+    private final Notifications notifications = new Notifications();
 
     public ZoneId zone() {
         return ZoneId.of(timezone);
@@ -39,6 +40,7 @@ public class HqsProperties {
     public Events getEvents() { return events; }
     public Payment getPayment() { return payment; }
     public Push getPush() { return push; }
+    public Notifications getNotifications() { return notifications; }
 
     public static class Security {
         private String jwtSecret;
@@ -72,7 +74,10 @@ public class HqsProperties {
         private int checkInWindowMin = 60;        // CHECK_IN_WINDOW_MIN
         private double estimateAlpha = 0.3;       // ESTIMATE_ALPHA
         private int estimateWindow = 20;          // ESTIMATE_WINDOW
+        private int predictionHistoryWeeks = 8;   // PREDICTION_HISTORY_WEEKS: weeks of history in station_wait_profile (§7.1)
+        private int predictionMinSamples = 5;     // PREDICTION_MIN_SAMPLES: today's served entries at which live and history weigh equally
         private int projectionTickSec = 30;       // PROJECTION_TICK_SEC
+        private int autoNoShowSweepSec = 30;      // AUTO_NO_SHOW_SWEEP_SEC: how often the automatic no-show rule runs
 
         public double getWeightStandard() { return weightStandard; }
         public void setWeightStandard(double v) { this.weightStandard = v; }
@@ -96,8 +101,14 @@ public class HqsProperties {
         public void setEstimateAlpha(double v) { this.estimateAlpha = v; }
         public int getEstimateWindow() { return estimateWindow; }
         public void setEstimateWindow(int v) { this.estimateWindow = v; }
+        public int getPredictionHistoryWeeks() { return predictionHistoryWeeks; }
+        public void setPredictionHistoryWeeks(int v) { this.predictionHistoryWeeks = v; }
+        public int getPredictionMinSamples() { return predictionMinSamples; }
+        public void setPredictionMinSamples(int v) { this.predictionMinSamples = v; }
         public int getProjectionTickSec() { return projectionTickSec; }
         public void setProjectionTickSec(int v) { this.projectionTickSec = v; }
+        public int getAutoNoShowSweepSec() { return autoNoShowSweepSec; }
+        public void setAutoNoShowSweepSec(int v) { this.autoNoShowSweepSec = v; }
     }
 
     public static class Events {
@@ -157,5 +168,25 @@ public class HqsProperties {
         public void setVapidPublicKey(String v) { this.vapidPublicKey = v; }
         public String getVapidSubject() { return vapidSubject; }
         public void setVapidSubject(String v) { this.vapidSubject = v; }
+    }
+
+    /** Notification constants (docs/spec/07 §1) used by qms-core's reminder job; delivery itself is in the notification-worker. */
+    public static class Notifications {
+        private java.time.LocalTime reminderHour = java.time.LocalTime.of(9, 0);       // REMINDER_HOUR
+        private java.time.LocalTime quietHoursStart = java.time.LocalTime.of(22, 0);   // QUIET_HOURS start
+        private java.time.LocalTime quietHoursEnd = java.time.LocalTime.of(7, 0);      // QUIET_HOURS end
+        private int reminderTickSec = 600;                                             // how often the job checks whether it is due
+        private int subscriptionRetentionDays = 180;                                   // patient-level push subscriptions unused this long are purged
+
+        public java.time.LocalTime getReminderHour() { return reminderHour; }
+        public void setReminderHour(java.time.LocalTime v) { this.reminderHour = v; }
+        public java.time.LocalTime getQuietHoursStart() { return quietHoursStart; }
+        public void setQuietHoursStart(java.time.LocalTime v) { this.quietHoursStart = v; }
+        public java.time.LocalTime getQuietHoursEnd() { return quietHoursEnd; }
+        public void setQuietHoursEnd(java.time.LocalTime v) { this.quietHoursEnd = v; }
+        public int getReminderTickSec() { return reminderTickSec; }
+        public void setReminderTickSec(int v) { this.reminderTickSec = v; }
+        public int getSubscriptionRetentionDays() { return subscriptionRetentionDays; }
+        public void setSubscriptionRetentionDays(int v) { this.subscriptionRetentionDays = v; }
     }
 }

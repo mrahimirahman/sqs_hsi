@@ -56,7 +56,8 @@
 | `SIU_S12` / `SIU_S13` / `SIU_S15` appointment created, rescheduled, cancelled | `AppReservationsFacade.saveAppointment`, `rescheduleAppointment`, `nextAppointment`, `cancelReservations`, `deleteReservations`; `ReservationProcess.insertNewAppointment`; `PatientEncounterDB.insertAppReservations` (next to the existing `APTN`/`APTR` mirth rows) | MSG-02 / MSG-03 |
 | `ENC_A01` attendance (encounter opened) | `PatientEncounterProcess.insertOP*`, `insertED`, `insertSC*` and siblings, immediately after `insertEncounter` returns the `encounter_id` (same place as `insertHisLis` / `insertECGADT`) | MSG-02 (status CHECKED_IN at the HIS) and used to reconcile walk-ins (EC-02) |
 | `ORM_O01` lab order placed or cancelled | `CreateLabOrderProcessRemote.DoMainSubmitCreateOrderLab` next to the `ORM_LAB` mirth insert; cancellation paths | MSG-04 / MSG-05 |
-| `SPM_COLLECTED` specimen collected (optional, Phase 2) | `SpecimenProcess` collection and receipt | lab step done signal |
+| `SPM_COLLECTED` specimen collected (optional, Phase 2) | `SpecimenProcess` collection and receipt | lab step done signal; today the lab console's "Sampel diambil" (API-S28) records the collection instead (OQ-31) |
+| `ORU_R01` lab result ready (Phase 2, REQ-61) | To be established (OQ-31): the result verification path in the HIS, or the LIS return read from `his_lis_mirth` | MSG-09 |
 | `RDE_O11` prescription issued, modified, cancelled | `CreateOrderMedProcessRemote.DoMainSaveCreateOrderMed`, `DoUpdateModifyActiveorder`, `DoUpdateDrugCancellation` | MSG-06 |
 | `DFT_P03` charge posted | `BillDetailDB.insertBillDetail`, `GenerateBilling.DoMain`, `PatientEncounterProcess.insertGetBillMaster` | MSG-07 |
 | `PAY_P05` payment received | `BillPaymentDB.insertBillPayment`, `PatientEncounterDB.insertBillPaymentWithReceipt` | MSG-08 variant: billing step may be skipped when already paid |
@@ -106,11 +107,12 @@ Exchange `his.events` (topic) for inbound, `qms.events` for outbound. Routing ke
 | MSG-01 | `his.patient.upserted` | `mrn, ic_hash, name, dob, sex, phone, flags[]` (OKU from `person_is_oku`) | `v_qms_person` |
 | MSG-02 | `his.appointment.upserted` | `his_appt_id (reserve_id), mrn, station_his_code, scheduled_at, slot_index, status, urgency, encounter_id?` | `v_qms_appointment` |
 | MSG-03 | `his.appointment.cancelled` | `his_appt_id, reason` | |
-| MSG-04 | `his.lab.ordered` | `his_order_id, mrn, encounter_id, station_his_code, ordered_at` | `v_qms_order` |
+| MSG-04 | `his.lab.ordered` | `his_order_id, mrn, encounter_id, station_his_code, ordered_at`; since 11 Dec 2026 (REQ-61, migration V16) also `tests[{code, name}]` (plain codes accepted; names only, never results), `fasting`, `pre_clinic` (true = ordered in advance, lab before the clinic; false = after; absent = not stated), `wait_for_result` (default = `pre_clinic`), `priority` (ROUTINE, URGENT; STAT counts as URGENT), `his_appt_id`, `service_date` (an order for another day) | `v_qms_order`, `order_lab_item` |
 | MSG-05 | `his.lab.cancelled` | `his_order_id` | |
 | MSG-06 | `his.prescription.issued` | `his_order_id, mrn, encounter_id, items_count, issued_at, clinic_his_code, pregnant_flag` | `v_qms_med_item` |
 | MSG-07 | `his.charge.posted` | `bill_master_id, mrn, encounter_id, posted_at, payment_status` | `v_qms_bill` |
 | MSG-08 | `his.charge.settled` | `bill_master_id, paid_at` | |
+| MSG-09 | `his.lab.result_ready` | `his_order_id, result_ready_at?`; only that the result is available, never a value (REQ-61, built 11 Dec 2026: sets `LabOrder.result_ready_at` and releases a clinic that waits for it, [03 §4](03-journey-rules.md)) | result verification path, OQ-31 |
 | MSG-10 | `qms.visit.checked_in` | `visit_id, ticket, mrn, his_appt_ids[], encounter_id?, checked_in_at, channel` | → `qms_visit_link` |
 | MSG-11 | `qms.visit.step_completed` | `visit_id, station_code, called_at, serve_start, serve_end, service_point` | → `qms_visit_link` |
 | MSG-12 | `qms.visit.completed` | `visit_id, completed_at, total_min` | → `qms_visit_link` |
@@ -143,6 +145,8 @@ A HAPI FHIR R4 server inside `his-adapter` exposes read-only Patient, Appointmen
 | `POST /mock/emit/adt` `{mrn}` | Publishes MSG-01 for a canonical patient |
 | `POST /mock/emit/siu` `{mrn, station, at}` | Publishes MSG-02 |
 | `POST /mock/emit/orm` `{mrn}` | Publishes MSG-04 |
+| `POST /mock/emit/lab-order` `{mrn, orderId?, apptId?, tests[{code, name}], fasting, preClinic, waitForResult, priority, station?, serviceDate?}` | Publishes MSG-04 with the lab fields (REQ-61): `preClinic` true is a pre-clinic blood test ordered in advance; false or absent while the patient is with the doctor puts the lab after the clinic; `serviceDate` (yyyy-MM-dd) orders for another day |
+| `POST /mock/emit/lab-result` `{orderId}` | Publishes MSG-09 for that order |
 | `POST /mock/emit/rde` `{mrn, items}` | Publishes MSG-06 |
 | `POST /mock/emit/charge` `{mrn}` | Publishes MSG-07 |
 | `POST /mock/scenario/{name}` | Replays a scripted day for the canonical dataset |
@@ -166,10 +170,11 @@ Items answered by the survey are marked ✔.
 10. HIS release: the QMS module (helper class, views, two tables, screens) ships as part of a HIS tag through the existing GitLab pipeline; change window at HSI (OQ-15).
 11. Dispensing completion: whether a "ready" or "dispensed" signal is needed from PHIS (OQ-16).
 12. Sign-off: project lead and HSI IT, with the pilot station list attached.
+13. Lab result signal (Phase 2): where MSG-09 is captured, whether `SPM_COLLECTED` is needed next to the console's "Sampel diambil", and which `order_lab_item` fields give the test codes and names for MSG-04 (OQ-31).
 
 ## 11. Monitoring
 
 Every relayed row is an IntegrationMessage ([01 §2.4](01-domain-model.md)); the monitor (SCR-18) shows adapter connection to the HIS database, age of the oldest unrelayed row, counts per `txn_type`, API call counts from the staff screens, failed rows (`txn_sts = 9`) with retry, and a log. Metrics: `his_outbox_pending`, `his_outbox_oldest_age_seconds`, `his_messages_total{type,status}`, `his_dlq_size`, `qms_visit_link_write_failures_total`.
 
 ---
-*Requirements covered: REQ-16 (trigger), REQ-17 (trigger), REQ-18 (OKU source), REQ-30, REQ-33, REQ-34, REQ-37 (field minimisation).*
+*Requirements covered: REQ-16 (trigger), REQ-17 (trigger), REQ-18 (OKU source), REQ-30, REQ-33, REQ-34, REQ-37 (field minimisation), REQ-61 (MSG-04 lab fields, MSG-09).*

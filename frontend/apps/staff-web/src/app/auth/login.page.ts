@@ -13,7 +13,7 @@ import { I18nService, Lang } from '@hqs/i18n';
 import { environment } from '../../environments/environment';
 import { StaffContext } from './staff-context.service';
 
-const ROLE_OPTIONS: readonly StaffRole[] = ['CLINIC', 'PHARMACY', 'COUNTER', 'ADMIN'];
+const ROLE_OPTIONS: readonly StaffRole[] = ['CLINIC', 'PHARMACY', 'LAB', 'COUNTER', 'ADMIN'];
 
 /**
  * `/login`: API-S20 dev login. Stores the JWT (`StaffSession`), the acting user/location and
@@ -26,8 +26,14 @@ const ROLE_OPTIONS: readonly StaffRole[] = ['CLINIC', 'PHARMACY', 'COUNTER', 'AD
   template: `
     <div class="page">
       <header class="hdr">
-        <div class="brand">{{ t('common.hospital') }} · {{ t('staff.app.title') }}</div>
-        <div class="hqs-lang" role="group" aria-label="Language">
+        <div class="brand">
+          <span class="brand__logo" aria-hidden="true"><span class="hqs-icon">local_hospital</span></span>
+          <span class="brand__text">
+            <span class="brand__hospital">{{ t('common.hospital') }}</span>
+            <span class="brand__app">{{ t('staff.app.title') }}</span>
+          </span>
+        </div>
+        <div class="hqs-lang hqs-lang--light" role="group" aria-label="Language">
           <button type="button" [attr.aria-pressed]="i18n.lang() === 'ms'" (click)="setLang('ms')">BM</button>
           <button type="button" [attr.aria-pressed]="i18n.lang() === 'en'" (click)="setLang('en')">EN</button>
         </div>
@@ -44,7 +50,10 @@ const ROLE_OPTIONS: readonly StaffRole[] = ['CLINIC', 'PHARMACY', 'COUNTER', 'AD
 
         @if (context.isLoggedIn() && identity(); as me) {
           <section class="identity" data-testid="identity">
-            <h2>{{ t('staff.login.signed_in', { user: me.user_id || context.actingUser() }) }}</h2>
+            <h2>
+              <span class="hqs-icon" aria-hidden="true">verified_user</span>
+              <span>{{ t('staff.login.signed_in', { user: me.user_id || context.actingUser() }) }}</span>
+            </h2>
             <dl>
               <dt>{{ t('staff.login.identity.roles') }}</dt>
               <dd>{{ (me.roles ?? []).join(', ') || '—' }}</dd>
@@ -56,10 +65,17 @@ const ROLE_OPTIONS: readonly StaffRole[] = ['CLINIC', 'PHARMACY', 'COUNTER', 'AD
               <dd>{{ me.facility || '—' }}</dd>
             </dl>
             <div class="actions">
-              <a class="hqs-btn hqs-btn--primary" routerLink="/call">{{ t('staff.login.open_call') }}</a>
-              <a class="hqs-btn hqs-btn--secondary" routerLink="/pharmacy">{{ t('staff.login.open_pharmacy') }}</a>
-              <button type="button" class="hqs-btn hqs-btn--secondary" (click)="logout()">
-                {{ t('staff.login.logout') }}
+              <a class="hqs-btn hqs-btn--primary" routerLink="/call">
+                <span class="hqs-icon" aria-hidden="true">campaign</span>
+                <span>{{ t('staff.login.open_call') }}</span>
+              </a>
+              <a class="hqs-btn hqs-btn--secondary" routerLink="/pharmacy">
+                <span class="hqs-icon" aria-hidden="true">medication</span>
+                <span>{{ t('staff.login.open_pharmacy') }}</span>
+              </a>
+              <button type="button" class="hqs-btn hqs-btn--ghost" (click)="logout()">
+                <span class="hqs-icon" aria-hidden="true">logout</span>
+                <span>{{ t('staff.login.logout') }}</span>
               </button>
             </div>
           </section>
@@ -138,97 +154,125 @@ const ROLE_OPTIONS: readonly StaffRole[] = ['CLINIC', 'PHARMACY', 'COUNTER', 'AD
       min-height: 100vh;
       display: grid;
       grid-template-rows: auto 1fr;
-      gap: 24px;
+      gap: var(--hqs-space-xl);
+      padding-bottom: var(--hqs-space-xl);
     }
     .hdr {
-      background: var(--hqs-navy);
-      color: var(--hqs-on-dark);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 24px;
+      gap: var(--hqs-space-md);
+      padding: var(--hqs-space-sm) var(--hqs-space-xl);
+      background: var(--hqs-surface);
+      border-bottom: 1px solid var(--hqs-line);
     }
     .brand {
-      font-weight: 600;
-      font-size: 15px;
+      display: flex;
+      align-items: center;
+      gap: var(--hqs-space-sm);
+      min-width: 0;
+    }
+    .brand__logo {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      width: 48px;
+      height: 48px;
+      border-radius: var(--hqs-radius);
+      background: var(--hqs-navy);
+      color: var(--hqs-on-dark);
+      font-size: 22px;
+    }
+    .brand__text {
+      display: grid;
+      min-width: 0;
+    }
+    .brand__hospital {
+      font-weight: 700;
+    }
+    .brand__app {
+      font-size: 14px;
+      color: var(--hqs-muted);
     }
     .card {
-      width: min(560px, calc(100% - 32px));
+      width: min(560px, calc(100% - 2 * var(--hqs-gutter)));
       margin: 0 auto;
       align-self: start;
       display: grid;
-      gap: 16px;
-      padding: 24px;
+      gap: var(--hqs-space-md);
+      padding: var(--hqs-space-lg);
     }
     .title-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: var(--hqs-space-sm);
       flex-wrap: wrap;
     }
     h1 {
-      font-size: 22px;
+      font-size: 28px;
       font-weight: 700;
-      color: var(--hqs-navy);
+      line-height: 36px;
+      letter-spacing: -0.25px;
     }
     .form {
       display: grid;
-      gap: 14px;
+      gap: var(--hqs-space-md);
     }
     .form label:not(.check) {
       display: grid;
-      gap: 6px;
-      font-size: 13px;
+      gap: var(--hqs-space-micro);
+      font-size: 14px;
       font-weight: 600;
-      color: var(--hqs-muted);
-    }
-    .req {
-      color: #b91c1c;
     }
     fieldset {
+      margin: 0;
+      padding: var(--hqs-space-xs) var(--hqs-space-md) var(--hqs-space-sm);
       border: 1px solid var(--hqs-line);
       border-radius: var(--hqs-radius);
-      padding: 10px 14px 12px;
-      margin: 0;
     }
     legend {
-      font-size: 13px;
+      padding: 0 var(--hqs-space-xs);
+      font-size: 14px;
       font-weight: 600;
-      color: var(--hqs-muted);
-      padding: 0 6px;
     }
     .roles {
       display: flex;
-      gap: 16px;
+      gap: 0 var(--hqs-space-lg);
       flex-wrap: wrap;
     }
     .check {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      font-weight: 600;
+      gap: var(--hqs-space-xs);
       min-height: var(--hqs-touch);
+      font-weight: 600;
       cursor: pointer;
-    }
-    .check input {
-      width: 18px;
-      height: 18px;
     }
     .identity {
       display: grid;
-      gap: 12px;
+      gap: var(--hqs-space-md);
     }
     .identity h2 {
-      font-size: 18px;
-      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: var(--hqs-space-xs);
+      font-size: 20px;
+      font-weight: 600;
+    }
+    .identity h2 .hqs-icon {
+      color: var(--hqs-success);
     }
     dl {
       display: grid;
       grid-template-columns: auto 1fr;
-      gap: 6px 16px;
+      gap: var(--hqs-space-xs) var(--hqs-space-md);
       margin: 0;
-      font-size: 14px;
+      padding: var(--hqs-space-md);
+      border-radius: var(--hqs-radius);
+      background: var(--hqs-bg);
+      font-size: 15px;
     }
     dt {
       color: var(--hqs-muted);
@@ -239,8 +283,16 @@ const ROLE_OPTIONS: readonly StaffRole[] = ['CLINIC', 'PHARMACY', 'COUNTER', 'AD
     }
     .actions {
       display: flex;
-      gap: 10px;
+      gap: var(--hqs-space-xs);
       flex-wrap: wrap;
+    }
+    @media (max-width: 600px) {
+      .hdr {
+        padding: var(--hqs-space-xs) var(--hqs-gutter);
+      }
+      .page {
+        gap: var(--hqs-space-md);
+      }
     }
   `,
 })

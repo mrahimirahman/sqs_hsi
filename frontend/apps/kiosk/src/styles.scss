@@ -11,7 +11,170 @@ body {
 }
 
 body {
-  font-size: 18px;
+  font-size: 24px; // kiosk-body: never below 24px on the kiosk
+  line-height: 34px;
+}
+
+// Kiosk sizes of the shared components (SQS HSI: 64px touch targets, 24px copy on self-service kiosks).
+
+.hqs-btn {
+  min-height: var(--hqs-touch-kiosk);
+  min-width: var(--hqs-touch-kiosk);
+  padding: 0 var(--hqs-space-lg);
+  gap: var(--hqs-space-sm);
+  font-size: 24px;
+  line-height: 1.2;
+
+  &--lg {
+    min-height: var(--hqs-btn-h-lg);
+    font-size: 24px;
+    border-radius: var(--hqs-radius);
+  }
+
+  // Kiosk secondary (K2–K4): white, ink text, outlined
+  &--secondary {
+    color: var(--hqs-text);
+    border-color: var(--hqs-border-strong);
+
+    &:hover:not(:disabled) {
+      background: var(--hqs-bg);
+    }
+  }
+
+  .hqs-icon {
+    font-size: 28px;
+  }
+}
+
+.hqs-chip {
+  height: auto;
+  min-height: 40px;
+  padding: 4px 16px;
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.hqs-note {
+  padding: var(--hqs-space-md) 20px;
+  font-size: 24px;
+  line-height: 34px;
+}
+
+.hqs-series {
+  min-height: 40px;
+  min-width: 48px;
+  justify-content: center;
+  padding: 0 var(--hqs-space-md);
+  font-size: 22px;
+}
+
+// Screen scaffold shared by the five screens: a scrolling main area and an optional white footer bar.
+
+.kiosk-screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.kiosk-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 896px;
+  margin: 0 auto;
+  padding: var(--hqs-space-xl) var(--hqs-space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hqs-space-lg);
+}
+
+.kiosk-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hqs-space-lg);
+  padding: var(--hqs-space-lg) var(--hqs-space-xl);
+  background: var(--hqs-surface);
+  border-top: 1px solid var(--hqs-line);
+}
+
+.kiosk-title {
+  font-size: 36px;
+  line-height: 44px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--hqs-text);
+  text-wrap: balance;
+}
+
+.kiosk-body {
+  font-size: 24px;
+  line-height: 34px;
+  font-weight: 500;
+}
+
+.kiosk-muted {
+  color: var(--hqs-muted);
+}
+
+// A note with a leading icon
+.kiosk-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--hqs-space-sm);
+
+  > .hqs-icon {
+    flex: none;
+    font-size: 30px;
+    margin-top: 2px;
+  }
+}
+
+// Tiles and keys that are not .hqs-btn: 150ms press feedback
+.kiosk-press {
+  transition:
+    background-color var(--hqs-ease-state),
+    border-color var(--hqs-ease-state),
+    color var(--hqs-ease-state),
+    transform var(--hqs-ease-state);
+  -webkit-tap-highlight-color: transparent;
+
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--hqs-teal);
+    outline-offset: 2px;
+  }
+}
+
+// Inline loading spinner (Material Symbols "progress_activity")
+.kiosk-spin {
+  animation: kiosk-spin 1s linear infinite;
+}
+
+@keyframes kiosk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kiosk-press {
+    transition: none;
+
+    &:active:not(:disabled) {
+      transform: none;
+    }
+  }
+
+  .kiosk-spin {
+    animation: none;
+  }
 }
 
 // Simple print view: only the ticket block of the ticket screen is printed.
@@ -21,6 +184,11 @@ body {
     height: auto;
     overflow: visible;
     background: #fff;
+  }
+
+  .kiosk-shell {
+    display: block !important;
+    height: auto !important;
   }
 
   .kiosk-shell > *:not(app-ticket-screen) {

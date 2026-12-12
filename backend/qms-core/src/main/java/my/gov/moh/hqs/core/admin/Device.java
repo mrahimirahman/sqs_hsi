@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -17,6 +18,8 @@ import java.util.List;
 public class Device {
 
     public enum Kind { KIOSK, TV, DOOR, EDGE }
+
+    public static final Duration ONLINE_WINDOW = Duration.ofSeconds(90);
 
     @Id
     private String id;
@@ -80,6 +83,12 @@ public class Device {
 
     public boolean isActive() {
         return "ACTIVE".equals(status);
+    }
+
+    /** Online = active and a heartbeat (API-D09) or any authenticated call within {@link #ONLINE_WINDOW}. */
+    public boolean isOnline(Instant now) {
+        Instant last = heartbeatAt != null && (lastSeenAt == null || heartbeatAt.isAfter(lastSeenAt)) ? heartbeatAt : lastSeenAt;
+        return isActive() && last != null && Duration.between(last, now).compareTo(ONLINE_WINDOW) <= 0;
     }
 
     /** API-D09: what the device reports about itself every minute. */

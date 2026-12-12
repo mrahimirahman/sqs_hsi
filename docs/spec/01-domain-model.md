@@ -8,7 +8,12 @@
 erDiagram
   Facility ||--o{ Station : has
   Station ||--o{ ServicePoint : has
+  Station ||--o{ StationAlert : raises
+  Station ||--o{ StationWaitProfile : aggregates
   Patient ||--o{ Appointment : has
+  Patient ||--o{ HisOrder : has
+  HisOrder |o--o| LabOrder : detailed_by
+  LabOrder ||--o{ LabOrderTest : lists
   Patient ||--o{ Visit : has
   Facility ||--o{ Visit : hosts
   Visit ||--|{ JourneyStep : consists_of
@@ -20,6 +25,12 @@ erDiagram
   Visit ||--o{ PatientToken : accessed_by
   Visit ||--o{ Notification : triggers
   Visit ||--o{ PushSubscription : subscribes
+  PatientToken |o--o{ PushSubscription : companion_of
+  Facility ||--o{ LocationCheck : records
+  Visit |o--o{ LocationCheck : verified_by
+  Patient ||--o{ PatientPushSubscription : subscribes
+  Patient ||--o{ ReminderSent : reminded_by
+  ReminderSent ||--o{ Notification : logs
   Facility ||--o{ TicketSequence : numbers
   Facility ||--o{ IssuingLocation : has
   IssuingLocation ||--o{ TicketSeries : issues
@@ -37,9 +48,9 @@ Attribute types are indicative. `enc` = encrypted at rest and shown only to staf
 
 | Entity | Key attributes | Notes |
 |---|---|---|
-| **Facility** | `code` (e.g. HSI), `name_en`, `name_bm`, `timezone` (Asia/Kuala_Lumpur), `geofence_centre`, `geofence_radius_m`, `ticket_scope` (FACILITY) | One per hospital or health clinic (REQ-12). |
-| **Station** | `facility`, `his_code`, `type` ∈ {LAB, CLINIC, BILLING, PHARMACY, REGISTRATION}, `name_en`, `name_bm`, `department`, `operating_hours[]`, `waiting_capacity`, `status` ∈ {OPEN, PAUSED, CLOSED}, `check_in_window_min` (default `CHECK_IN_WINDOW_MIN`), `default_service_min`, `poster_qr_secret`, `arrival_required` (bool, default false: call only patients scanned in at the counter, REQ-43) | REQ-28. `his_code` maps HIS appointment/order codes to stations ([05](05-his-integration.md)). |
-| **ServicePoint** | `station`, `label` ("Room 3", "Counter 2"), `kind` ∈ {ROOM, COUNTER}, `status` ∈ {OPEN, CLOSED}, `current_staff_id`, `current_entry`, `series[]` (empty = any) | One patient at a time. A counter with series assigned calls only those series ([02 §8.4](02-queue-algorithm.md)). |
+| **Facility** | `code` (e.g. HSI), `name_en`, `name_bm`, `timezone` (Asia/Kuala_Lumpur), `geofence_lat`, `geofence_lng` (the centre), `geofence_radius_m` (default `GEOFENCE_RADIUS_M`), `geofence_enabled` (bool, default false; migration V13), `ticket_scope` (FACILITY), `reminders_enabled` (bool, default true; migration V12) | One per hospital or health clinic (REQ-12). `reminders_enabled` switches the day-before reminder job on or off (REQ-54, [07 §8](07-notifications.md)). `geofence_enabled` switches phone check-in by location on or off (REQ-56, API-A24); it can be on only when the centre is set. HSI's centre is seeded as 1.5338, 103.7928 by V13 (approximate, taken from a map; V2 had seeded 1.5083, 103.7986), to be confirmed by HSI before the switch is turned on (OQ-30). |
+| **Station** | `facility`, `his_code`, `type` ∈ {LAB, CLINIC, BILLING, PHARMACY, REGISTRATION}, `name_en`, `name_bm`, `department`, `operating_hours[]`, `waiting_capacity`, `status` ∈ {OPEN, PAUSED, CLOSED}, `check_in_window_min` (default `CHECK_IN_WINDOW_MIN`), `default_service_min`, `poster_qr_secret`, `arrival_required` (bool, default false: call only patients scanned in at the counter, REQ-43); queue rules (migration V10): `auto_no_show_enabled` (bool, default false), `auto_no_show_after_calls` (1–10, none = `MAX_CALLS`), `auto_requeue_once` (bool, default true), `late_arrival_min` (1–480, none = off; the station's `LATE_ARRIVAL_MIN`); capacity alerts (migration V11): `wait_alert_minutes`, `queue_length_alert` (none = off) | REQ-28; queue rules REQ-50, REQ-51 ([02 §6.1, §6.2](02-queue-algorithm.md)); alerts REQ-52 ([02 §11](02-queue-algorithm.md)). `his_code` maps HIS appointment/order codes to stations ([05](05-his-integration.md)). |
+| **ServicePoint** | `station`, `label` ("Room 3", "Counter 2"), `kind` ∈ {ROOM, COUNTER}, `status` ∈ {OPEN, CLOSED}, `current_staff_id`, `current_entry`, `series[]` (empty = any), `paused_at`, `paused_by`, `pause_reason` (on break, "Rehat"; migration V9) | One patient at a time. A counter with series assigned calls only those series ([02 §8.4](02-queue-algorithm.md)). A break is separate from `status` and from the station's PAUSED: the point stays OPEN, but while `paused_at` is set call-next there is refused, and a point with a CALLED or SERVING entry cannot go on break (REQ-44, [02 §6](02-queue-algorithm.md)). |
 | **SequencingRule** | `facility`, `type` ∈ {DEPENDENCY, LAST, CONDITIONAL, LOAD_BALANCE, VIRTUAL_QUEUE}, `config` (JSON per type, see [03](03-journey-rules.md)), `priority` (evaluation order), `active`, `note` | REQ-15. |
 | **PriorityCategory** | `facility`, `code` ∈ {STANDARD, ELDERLY, OKU, PENSIONER, BLOOD_DONOR, PREGNANT, URGENT}, `weight`, `source` ∈ {DEFAULT, HIS_AGE, HIS_FLAG, HIS_ENTITLEMENT, COUNTER_CARD, CLINICAL}, `min_age` (ELDERLY: 60), `citizen_only` (ELDERLY: true), `active` | REQ-18. The weight orders clinics and pharmacy; the series at registration is chosen by TicketSeriesRule ([02 §8.5](02-queue-algorithm.md)). Weights default `WEIGHT_STANDARD`, `WEIGHT_PRIORITY`. |
 | **IssuingLocation** | `facility`, `code` (e.g. REG-MAIN), `name_bm`, `name_en`, `own_numbering` (bool), devices (kiosks, TVs) | A place that issues numbers (REQ-38, [02 §8.1](02-queue-algorithm.md)). |
@@ -54,20 +65,26 @@ Attribute types are indicative. `enc` = encrypted at rest and shown only to staf
 |---|---|---|
 | **Patient** | `mrn` (unique per facility), `ic_hash`, `name_enc`, `dob`, `sex`, `phone_enc`, `priority_flags` ⊆ {ELDERLY, OKU, PENSIONER, BLOOD_DONOR, PREGNANT}, `source_message_id`, `updated_at` | From the HIS `persons` / `patients` rows via MSG-01. `ELDERLY` derived at check-in from `dob` (60+), citizenship (`nation_code` MYS) and not being a pensioner, as the HIS rule `CheckWargaEmas` does; `OKU` from the HIS `person_is_oku` flag; `PENSIONER` from the HIS `occupation_code` (pension code); `BLOOD_DONOR` declared at the kiosk and verified at the counter; `PREGNANT` from an active order's pregnancy flag or set at the counter (REQ-18, OQ-08). Raw IC never stored (REQ-37). |
 | **Appointment** | `his_appt_id` (unique), `patient`, `station` (via `his_code`), `scheduled_at`, `status` (§3.3), `confirmation` ∈ {NONE, CONFIRMED, RESCHEDULE_REQUESTED}, `superseded_by`, `source_message_id` | From SIU. Many appointments on one day become one Visit. |
-| **HisOrder** | `his_order_id`, `patient`, `kind` ∈ {LAB, PRESCRIPTION, CHARGE}, `station`, `items_count`, `status`, `source_message_id` | From ORM / RDE / charge feed. Drives journey steps (REQ-16, REQ-17). |
+| **HisOrder** | `his_order_id`, `patient`, `kind` ∈ {LAB, PRESCRIPTION, CHARGE}, `station`, `items_count`, `status`, `service_date`, `source_message_id` | From ORM / RDE / charge feed. Drives journey steps (REQ-16, REQ-17, REQ-61). |
+| **LabOrder** | same `id` as its HisOrder (kind LAB; migration V16), `fasting` (bool), `pre_clinic` (bool or not stated: true = ordered in advance, lab before the clinic; false = after), `wait_for_result` (bool, default = `pre_clinic`: the clinic waits for MSG-09), `priority` ∈ {ROUTINE, URGENT}, `his_appt_id`, `placement` ∈ {BEFORE_CLINIC, AFTER_CLINIC} (decided once by the journey engine, [03 §3.1](03-journey-rules.md)), `collected_at`, `collected_by`, `result_ready_at` | What the lab queue needs on top of the order (REQ-61, MSG-04, MSG-09). Carries no result values. `collected_at` is set by "Sampel diambil" or by whatever completes the lab entry ([02 §12](02-queue-algorithm.md)); `result_ready_at` by MSG-09. |
+| **LabOrderTest** | `lab_order`, `seq`, `code`, `name` | The tests of an order in HIS order (e.g. FBC "Full blood count"): code and display name only, never values or results; shown to lab staff, never to the patient (REQ-61). |
 
 ### 2.3 Visit and queue (owned by QMS)
 
 | Entity | Key attributes | Notes |
 |---|---|---|
-| **Visit** | `id` (Visit ID, shown as the first ticket number), `patient`, `facility`, `service_date`, `status` (§3.1), `check_in_channel` ∈ {KIOSK, COUNTER, SELF_QR}, `priority_category`, `urgent` (bool), `companion_phone_enc`, `opened_at`, `closed_at`, `feedback_score` | REQ-01. Exactly one non-terminal Visit per `(patient, facility, service_date)`. |
+| **Visit** | `id` (Visit ID, shown as the first ticket number), `patient`, `facility`, `service_date`, `status` (§3.1), `check_in_channel` ∈ {KIOSK, COUNTER, SELF_QR}, `priority_category`, `urgent` (bool), `companion_phone_enc`, `opened_at`, `closed_at`, `feedback_score`, `group` (REQ-62, optional, fixed once set) | REQ-01. Exactly one non-terminal Visit per `(patient, facility, service_date)`. |
+| **VisitGroup** | `id`, `facility`, `service_date`, `channel` ∈ {KIOSK, SELF_QR, COUNTER}, `created_at` | REQ-62 (migration V17). Links the visits one guardian registered together; carries no patient data. Created when the second member joins; at most `GROUP_MAX` (4) visits; rules in [02 §13](02-queue-algorithm.md). |
 | **JourneyStep** | `visit`, `station`, `seq`, `origin` ∈ {APPOINTMENT, RULE, HIS_ORDER, STAFF}, `appointment`, `his_order`, `status` ∈ {PLANNED, READY, ACTIVE, DONE, SKIPPED, CANCELLED}, `depends_on[]` (step ids), `allow_early_by` (staff id) | One per station per visit. `READY` = dependencies met and station open; `ACTIVE` = patient is queued or being served there. |
-| **QueueEntry** | `visit`, `step`, `station`, `ticket_number` (e.g. A1024), `series`, `weight`, `presence` ∈ {PHYSICAL, VIRTUAL}, `status` (§3.2), `joined_at`, `call_count`, `last_called_at`, `service_point`, `pharmacy_stage` ∈ {SCREENING, PREPARATION, READY, DISPENSED} (PHARMACY only), `held` (bool), `arrived_at` (first seen at the station: counter scan, or implied by serving, REQ-43), `served_start`, `served_end`, `transferred_to` | The queue line itself. One per JourneyStep. |
+| **QueueEntry** | `visit`, `step`, `station`, `ticket_number` (e.g. A1024), `series`, `weight`, `presence` ∈ {PHYSICAL, VIRTUAL}, `status` (§3.2), `joined_at`, `call_count`, `last_called_at`, `service_point`, `pharmacy_stage` ∈ {SCREENING, PREPARATION, READY, DISPENSED} (PHARMACY only), `held` (bool), `arrived_at` (first seen at the station: counter scan, or implied by serving, REQ-43), `requeue_count` (times put back by the automatic no-show rule, default 0, REQ-50), `late_min` (minutes late against the step's appointment, none = on time, REQ-51), `predicted_wait_min` (the estimate shown when the entry joined, for the accuracy metric; migration V15, REQ-58), `served_start`, `served_end`, `transferred_to` | The queue line itself. One per JourneyStep. `late` in views = `late_min` set. |
 | **TicketSequence** | `facility`, `service_date`, `series`, `last_no` | Row-locked allocation (REQ-19, [02 §8](02-queue-algorithm.md)). |
 | **CallEvent** | `entry`, `type` ∈ {CALL, RECALL, SKIP, NO_SHOW, SERVE_START, SERVE_END, TRANSFER, HOLD, RELEASE, REINSTATE}, `staff_id`, `service_point`, `at`, `note` | Append-only; source for KPIs. |
-| **PatientToken** | `token_hash`, `scope` ∈ {VISIT, APPOINTMENT}, `visit` or `appointment`, `issued_via` ∈ {KIOSK, SMS, COUNTER, SELF_QR, LOOKUP}, `expires_at` (= `TOKEN_EXPIRY`), `revoked` | REQ-13. |
-| **PushSubscription** | `visit`, `endpoint`, `p256dh`, `auth`, `user_agent`, `created_at`, `expires_at` | REQ-36. Deleted with the visit's retention window. |
-| **Notification** | `visit` or `appointment`, `kind` ∈ {REMINDER_3D, REMINDER_1D, FIVE_LEFT, CALLED, RECALLED, RESCHEDULE_ACK, VISIT_DONE}, `channel` ∈ {PUSH, SMS, WHATSAPP}, `status` (§3.4), `scheduled_at`, `sent_at`, `delivered_at`, `provider_ref`, `fallback_of`, `language` | [07](07-notifications.md). |
+| **PatientToken** | `id` (public id, migration V14), `token_hash`, `scope` ∈ {VISIT, APPOINTMENT, COMPANION}, `visit` or `appointment`, `issued_via` ∈ {KIOSK, SMS, COUNTER, SELF_QR, LOOKUP}, `expires_at` (= `TOKEN_EXPIRY`), `revoked`, `revoked_at` (V14) | REQ-13. A COMPANION token (REQ-57) is a read-only link to a visit, created by the patient with the visit token (API-P19): prefix `pc_`, its `expires_at` copied from the visit token, at most `COMPANION_MAX` unrevoked per visit; `revoked_at` is set when the patient revokes it. The `id` lets the patient list and revoke a link without ever seeing its hash. Index on `(visit, scope)`. Rules in [08 §3](08-security-pdpa.md). |
+| **PushSubscription** | `visit`, `endpoint`, `p256dh`, `auth`, `user_agent`, `companion_token` (V14; set when registered with a companion link), `created_at`, `expires_at` | REQ-36. At most 5 per visit, the companions' phones included (REQ-57). Deleted with the visit's retention window, and at once when its companion link is revoked. |
+| **PatientPushSubscription** | `patient`, `endpoint`, `p256dh`, `auth`, `language`, `user_agent`, `failures`, `created_at`, `last_used_at` | Patient-level Web Push subscription for appointment reminders (REQ-54, migration V12), registered from the tracker with the visit token (API-P17) so a reminder can reach the phone before the next visit exists. One row per `(patient, endpoint)`: one phone may serve several patients (a parent's phone). At most 5 per patient. Deleted when the push service answers GONE or after five FAILED in a row; `last_used_at` set on SENT; purged when unused per [08 §7](08-security-pdpa.md). The browser never sees the patient id. |
+| **ReminderSent** | `facility`, `patient`, `service_date`, `kind` (APPOINTMENT_REMINDER), `appointment` (earliest of the day), `visit` (PLANNED visit, if any), `station` (clinic), `scheduled_at` (appointment time), `appointment_count`, `location_code` (issuing location of the link), `link_kind` ∈ {DAFTAR, LANDING}, `subscriptions` (count when sent), `triggered_by` ∈ {SCHEDULE, ADMIN}, `created_at` | One reminder per `(patient, service_date, kind)`: the idempotency key of the daily job ([07 §8](07-notifications.md), migration V12). Carries no name, MRN or phone. |
+| **Notification** | `visit` or `appointment` (since V12 `visit` may be empty and `reminder` set: delivery outcomes of a ReminderSent), `kind` ∈ {REMINDER_3D, REMINDER_1D, FIVE_LEFT, CALLED, RECALLED, RESCHEDULE_ACK, VISIT_DONE, APPOINTMENT_REMINDER (the built form of REMINDER_1D, REQ-54)}, `channel` ∈ {PUSH, SMS, WHATSAPP}, `status` (§3.4), `scheduled_at`, `sent_at`, `delivered_at`, `provider_ref`, `fallback_of`, `language` | [07](07-notifications.md). |
+| **LocationCheck** | `facility`, `visit` (the PLANNED or new visit, if any), `appointment` (when checked in from a lookup), `outcome` ∈ {VERIFIED, OUTSIDE_GEOFENCE, LOW_ACCURACY}, `distance_bucket` (100 m bands to 1 km, then 1–5 km and 5 km+), `accuracy_m` (as reported by the browser, rounded up to 10 m), `created_at` | One row per phone check-in attempt by location (REQ-56, migration V13, API-P18). Holds **no coordinates**: the latitude and longitude are used in memory for the distance and then discarded ([08 §5](08-security-pdpa.md)). Retention proposed 90 days (OQ-30). |
 | **Feedback** | `visit`, `score` 1–5, `comment` (optional, no PII), `at` | REQ-10. |
 
 ### 2.4 Integration and platform
@@ -77,7 +94,9 @@ Attribute types are indicative. `enc` = encrypted at rest and shown only to staf
 | **IntegrationMessage** | `direction` ∈ {IN, OUT}, `msg_type` (SIU^S12…), `control_id` (unique per direction), `received_at`, `payload_ref`, `status` ∈ {RECEIVED, APPLIED, FAILED, DEAD_LETTER, SENT, ACKED}, `retries`, `error`, `reference_text` | REQ-30; [05](05-his-integration.md). |
 | **OutboxEvent** | `seq` (monotonic, = SSE `id`), `aggregate_type`, `aggregate_id`, `event_type` (EV-/MSG- names), `payload`, `created_at`, `published_at` | Single event source for SSE, HIS outbound and notifications ([ADR-0005](../adr/0005-transactional-outbox-single-event-source.md)). |
 | **AuditLog** | `at`, `actor_type` ∈ {STAFF, DEVICE, PATIENT_TOKEN, SYSTEM, HIS}, `actor_id`, `action`, `target_type`, `target_id`, `before`, `after`, `request_id` | Written in the same transaction as every staff command (REQ-24). |
+| **StationAlert** | `facility`, `station`, `kind` ∈ {WAIT, QUEUE_LENGTH}, `value` (when raised: minutes or entries), `peak_value`, `threshold` (in force when raised), `raised_at`, `cleared_at`, `cleared_value` | Capacity alert (REQ-52, migration V11, [02 §11](02-queue-algorithm.md)); at most one active (`cleared_at` empty) per station and kind; kept as history. |
 | **KpiSnapshot** | `facility`, `station`, `period_start`, `period_end`, `metric`, `value_p50`, `value_p90`, `count` | Materialised for dashboards and reports (REQ-31, REQ-32). |
+| **StationWaitProfile** | `station`, `dow` (ISO 1 = Monday .. 7 = Sunday), `hour` (local 0..23), `samples`, `days`, `service_median_min`, `service_p80_min`, `wait_samples`, `wait_median_min`, `wait_p80_min`, `throughput_per_hour`, `open_points`, `window_from`, `window_to`, `built_at`; key `(station, dow, hour)` | Historical wait profile behind the prediction (REQ-58, migration V15, [02 §7.1](02-queue-algorithm.md)): aggregates over the last `PREDICTION_HISTORY_WEEKS` weeks only, no visit, entry or patient reference. Rebuilt nightly and by API-A26; read by API-A25. |
 
 ## 3. State machines
 
@@ -118,7 +137,8 @@ stateDiagram-v2
   CALLED --> CALLED : recall (call_count < MAX_CALLS)
   CALLED --> SKIPPED : skip
   SKIPPED --> CALLED : recall
-  CALLED --> NO_SHOW : no-show (call_count >= MAX_CALLS or staff)
+  CALLED --> NO_SHOW : no-show (call_count >= MAX_CALLS, staff, or automatic rule)
+  CALLED --> WAITING : automatic re-queue (once)
   SKIPPED --> NO_SHOW : no-show
   NO_SHOW --> CALLED : staff recall (reinstate)
   NO_SHOW --> WAITING : patient re-check-in
@@ -132,11 +152,13 @@ stateDiagram-v2
 
 | From | Trigger | Guard | To | Effects |
 |---|---|---|---|---|
-| — | JourneyStep becomes READY | station OPEN | WAITING | Ticket allocated in the same transaction (reuses the visit's number when `ticket_scope` = FACILITY, see [02 §8](02-queue-algorithm.md)); `joined_at` = now; EV queue.updated. |
+| — | JourneyStep becomes READY | station OPEN | WAITING | Ticket allocated in the same transaction (reuses the visit's number when `ticket_scope` = FACILITY, see [02 §8](02-queue-algorithm.md)); `joined_at` = now; late-arrival rule applied (`late_min`, standard weight, [02 §6.2](02-queue-algorithm.md)); EV queue.updated. |
 | WAITING | staff call-next | entry is first in order ([02 §3](02-queue-algorithm.md)) | CALLED | `call_count` = 1, `last_called_at`, `service_point` set; CallEvent CALL; EV entry.called, display.announce; Notification CALLED. |
 | CALLED | staff recall | `call_count` < `MAX_CALLS` | CALLED | `call_count` + 1; CallEvent RECALL; EV entry.recalled; Notification RECALLED. |
 | CALLED | staff skip | — | SKIPPED | Counts as a call attempt; CallEvent SKIP; service point freed; display moves on. |
 | CALLED, SKIPPED | staff no-show, or recall attempted when `call_count` ≥ `MAX_CALLS` | — | NO_SHOW | `held` = true; CallEvent NO_SHOW; EV entry.no_show; removed from displays; Appointment stays CHECKED_IN. |
+| CALLED | automatic no-show sweep, first time ([02 §6.1](02-queue-algorithm.md)) | station rule on, `auto_requeue_once`, `requeue_count` = 0, called ≥ `auto_no_show_after_calls` times, `CALL_TIMEOUT_MIN` since the last call | WAITING | Same ticket; `joined_at` = now (end of the order); `call_count` = 0; `requeue_count` + 1; service point freed; CallEvent SKIP (`AUTO_REQUEUE`); EV queue.updated; audit actor SYSTEM (REQ-50). |
+| CALLED | automatic no-show sweep, later time or re-queue off | as above, without the re-queue guard | NO_SHOW | As staff no-show; CallEvent NO_SHOW (`AUTO`); EV entry.no_show; audit actor SYSTEM. |
 | SKIPPED, NO_SHOW | staff recall | same service day | CALLED | CallEvent REINSTATE then CALL; `call_count` continues. |
 | NO_SHOW | patient re-check-in (kiosk/counter/self QR) | same service day | WAITING | `joined_at` = now (loses place; EC-09); `call_count` = 0. |
 | CALLED | staff serve-start (rooms may do this implicitly on call) | — | SERVING | `served_start`; CallEvent SERVE_START. |
@@ -180,7 +202,7 @@ Pharmacy entries additionally carry `pharmacy_stage`: SCREENING → PREPARATION 
 | INV-3 | `ticket_number` unique per `(facility, service_date, series)`; allocated in the same transaction as the entry. | TicketSequence row lock ([02 §8](02-queue-algorithm.md)). |
 | INV-4 | A PHARMACY step is created only from a HIS prescription order or a staff *add station*; it is always the last step. | Journey engine rule LAST ([03](03-journey-rules.md)). |
 | INV-5 | A BILLING step exists only if a HIS charge order exists; it sits after the last CLINIC step and before PHARMACY. | Rule CONDITIONAL. |
-| INV-6 | `series` and `weight` are fixed when the entry is created: the series by the location's rules ([02 §8.2](02-queue-algorithm.md)), the weight by the visit's category. Marking urgent later sets `visit.urgent` and re-orders without renumbering; removing an unproven category changes future weights only (EC-23). | Entry creation; [02 §3](02-queue-algorithm.md); [ADR-0011](../adr/0011-prefix-fixed-at-creation.md), [ADR-0018](../adr/0018-ticket-series-per-issuing-location.md). |
+| INV-6 | `series` and `weight` are fixed when the entry is created: the series by the location's rules ([02 §8.2](02-queue-algorithm.md)), the weight by the visit's category. Marking urgent later sets `visit.urgent` and re-orders without renumbering; removing an unproven category changes future weights only (EC-23); a late arrival takes the standard weight, decided at creation or, at `arrival_required` stations, at the counter scan (REQ-51); the one weight that follows the clock is a fasting patient's lab entry, `WEIGHT_PRIORITY` until `FASTING_PRIORITY_UNTIL` ([02 §12](02-queue-algorithm.md), REQ-61). | Entry creation; [02 §3](02-queue-algorithm.md); [ADR-0011](../adr/0011-prefix-fixed-at-creation.md), [ADR-0018](../adr/0018-ticket-series-per-issuing-location.md). |
 | INV-7 | Every PatientToken expires at `TOKEN_EXPIRY` of its `service_date` in the facility timezone; a terminal Visit revokes its tokens. | Token issuance; sweep. |
 | INV-8 | The QMS never writes to HIS tables; HIS receives only SIU^S14 messages. | [ADR-0010](../adr/0010-queue-numbers-in-qms-his-holds-visit-id.md). |
 | INV-9 | Payloads for TV, door and `GET /public/tickets` contain ticket number, station and service point only; never a name, MRN or IC. | Display projections ([08](08-security-pdpa.md)). |
@@ -198,6 +220,8 @@ Pharmacy entries additionally carry `pharmacy_stage`: SCREENING → PREPARATION 
 | Total time in hospital | `Visit.opened_at` → `closed_at` | REQ-10 |
 | No-show rate | Appointments NO_SHOW ÷ appointments due, per clinic per day | REQ-31 |
 | Occupancy | PHYSICAL entries in WAITING or CALLED at a station ÷ `waiting_capacity` | [02 §4](02-queue-algorithm.md) |
+| Prediction error | \|`QueueEntry.predicted_wait_min` − (`joined_at` → first `CALL`)\| at the first call, pharmacy excluded | `qms_prediction_abs_error_minutes` ([02 §7.1](02-queue-algorithm.md), [09 §4](09-nfr-operations.md)) |
+| Lab collection | `LabOrder.collected_at` − `QueueEntry.joined_at` at the LAB station; lab TAT = `collected_at` → `result_ready_at` | REQ-61 (TAT not yet on the dashboard) |
 
 ## 6. Identifiers shown to people
 
@@ -226,4 +250,4 @@ All documents, fixtures and future prototypes use this dataset so that examples 
 Displays at 09:41: CLN-ORT TV "Now calling A1031 · Room 3"; recent A0998 Room 1, A1012 Room 5, P0021 Room 2, A1005 Room 4. Room 3 door: current A1031; next P0024, A1033 (no: A1033 is at the lab), so **next P0024, A1024, A1040**.
 
 ---
-*Requirements covered: REQ-01, REQ-16 (entity side), REQ-18 (series and weight fixing), REQ-38 (series entities), REQ-19 (uniqueness), REQ-20 (states), REQ-37 (INV-9).*
+*Requirements covered: REQ-50, REQ-51 (queue rule fields), REQ-52 (StationAlert), REQ-58 (StationWaitProfile, `predicted_wait_min`), REQ-61 (LabOrder, LabOrderTest, fasting weight in INV-6), REQ-01, REQ-16 (entity side), REQ-18 (series and weight fixing), REQ-38 (series entities), REQ-19 (uniqueness), REQ-20 (states), REQ-37 (INV-9), REQ-44 (service point break), REQ-56 (Facility geofence, LocationCheck), REQ-57 (companion tokens).*

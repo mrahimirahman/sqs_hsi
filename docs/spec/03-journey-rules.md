@@ -7,7 +7,7 @@
 | Input | Source | Used for |
 |---|---|---|
 | Today's appointments for the patient | HIS SIU ([05](05-his-integration.md)) | One candidate step per distinct station |
-| Lab orders | HIS ORM | LAB step |
+| Lab orders | HIS ORM (MSG-04, with `pre_clinic`, `wait_for_result`, `fasting`, tests; MSG-09 result ready) | LAB step and its placement (§3.1); the clinic's wait for the result (§4) |
 | Prescriptions | HIS RDE | PHARMACY step (created when the RDE arrives, not at check-in) |
 | Charges | HIS charge feed (OQ-06) | BILLING step |
 | Walk-in first station | Counter staff (REQ-04) | First step when there is no appointment |
@@ -31,10 +31,21 @@ Each SequencingRule has `type`, `config` (JSON), `priority` (lower runs first), 
 ### 3.1 DEPENDENCY: "lab before clinic"
 
 ```json
-{ "before": "LAB", "after": "CLINIC", "reason_en": "Results must be ready before the doctor", "override_roles": ["COUNTER", "CLINIC"] }
+{ "before": "LAB", "after": "CLINIC", "reason_en": "Results must be ready before the doctor", "override_roles": ["COUNTER", "CLINIC"], "during_consultation": "AFTER" }
 ```
 
-If the journey contains a `before`-type step and one or more `after`-type steps, every `after` step gets `depends_on` the `before` step. Staff with an `override_roles` role may skip the dependency (EC-03): the LAB step is marked SKIPPED with a reason and the clinic step becomes READY; the override is audited.
+If the journey contains a `before`-type step and one or more `after`-type steps, every `after` step gets `depends_on` the `before` step. Staff with an `override_roles` role may skip the dependency (EC-03): the LAB step is marked SKIPPED with a reason and the clinic step becomes READY; the override is audited (not built yet).
+
+**Placement of a LAB step from a lab order (REQ-61, built 11 Dec 2026, migration V16).** A lab order (MSG-04) carries `pre_clinic`; the engine decides once per order where its LAB step goes and records it on the order (`LabOrder.placement`, [01 §2.2](01-domain-model.md)):
+
+| Order says | A clinic step is ACTIVE or DONE | Placement |
+|---|---|---|
+| `pre_clinic` true (a "pre-clinic blood test" ordered in advance) | any | BEFORE_CLINIC: the rule above applies, the clinic steps depend on the lab |
+| `pre_clinic` false | any | AFTER_CLINIC: the lab depends on every open CLINIC step, and no clinic depends on it |
+| not stated | yes (ordered during or after the consultation) | the rule setting `during_consultation`: AFTER (default, seeded by V16) or BEFORE |
+| not stated | no (ordered in advance) | BEFORE_CLINIC, as the rule says |
+
+`during_consultation` is edited through API-A03 only; there is no field for it in the settings screen yet. An after-clinic lab waits for all open clinic steps of the day (EC-52); a pre-clinic order that arrives while the patient already queues at the clinic does not pull the patient out (EC-51).
 
 ### 3.2 LAST: "pharmacy is always last"
 
@@ -88,6 +99,9 @@ Default priorities: FIRST 5, DEPENDENCY 10, CONDITIONAL 20, LAST 30, LOAD_BALANC
 | QueueEntry → SKIPPED/NO_SHOW | Step stays ACTIVE; nothing advances. |
 | RDE arrives | Create or merge the PHARMACY step (§3.2). Tracker shows "Pharmacy added". |
 | Charge arrives | Insert BILLING step (§3.3). |
+| Lab order arrives (MSG-04) | Add or update the LAB step with `origin` HIS_ORDER and place it (§3.1); if nothing is ACTIVE and the step is READY, activate it. A second order for the same station merges into the same step (one step per station and visit, INV-2); an order that arrives after the LAB step is DONE does not reopen it (EC-50). Tracker shows the lab step and the fasting note. |
+| Lab entry DONE with `wait_for_result` | The LAB step is DONE, but a CLINIC step that depends on it stays PLANNED while any of the patient's active lab orders has `wait_for_result` and no `result_ready_at`; the tracker says "Sampel diambil — tunggu keputusan" (EC-53). Other steps advance as usual. |
+| Lab result ready (MSG-09) | `result_ready_at` set on the order; the READY set is recomputed and the clinic step becomes ACTIVE with an entry under the **same ticket number**; tracker "Keputusan sedia — sila ke {klinik}"; EV-19 to the lab console. |
 | New appointment for today (SIU^S12) after check-in | Add a step; apply rules; if nothing is ACTIVE, activate it. |
 | Appointment cancelled (SIU^S15) | If its step is PLANNED/READY → CANCELLED; if ACTIVE → staff decide (EC-07 pattern). |
 | Staff *add station* (API-S13) | Add step with `origin` STAFF, placed after the current step unless staff set otherwise. |
@@ -101,7 +115,7 @@ Default priorities: FIRST 5, DEPENDENCY 10, CONDITIONAL 20, LAST 30, LOAD_BALANC
 - Kiosk and self check-in **before** the window are refused with the opening time ("Check-in opens 10:30"), EC-14. The Visit stays PLANNED.
 - Counter staff may **allow early entry** (API-S14): the Visit is created CHECKED_IN with `allow_early_by` set and the first step activated at once. The counter grid shows such rows as *Not yet active* only while the step is PLANNED, i.e. when staff chose to register but not activate.
 - Walk-ins have no window.
-- Self check-in by poster QR additionally requires the QR to belong to the station of an appointment today and, where the device allows it, a location within the facility geofence ([08](08-security-pdpa.md)).
+- Self check-in by poster QR additionally requires the QR to belong to the station of an appointment today and, where the device allows it, a location within the facility geofence ([08 §4](08-security-pdpa.md)): checking in by location (REQ-56, API-P18) enforces it; checking in without location is accepted as `location_unverified`.
 
 ## 6. Worked examples (canonical dataset)
 
@@ -114,4 +128,4 @@ Default priorities: FIRST 5, DEPENDENCY 10, CONDITIONAL 20, LAST 30, LOAD_BALANC
 **Two READY steps**: a patient with CLN-MED 09:00 and CLN-EYE 09:30 and no lab. No dependency; LOAD_BALANCE picks the lower estimated wait at 08:50, but `respect_appointment_time` keeps CLN-EYE unchosen until 08:30 + window.
 
 ---
-*Requirements covered: REQ-15, REQ-16, REQ-17, REQ-05 (window), REQ-04 (walk-in, early entry), REQ-28 (configuration surface).*
+*Requirements covered: REQ-15, REQ-16, REQ-17, REQ-61 (lab placement and wait for the result), REQ-05 (window), REQ-04 (walk-in, early entry), REQ-28 (configuration surface).*

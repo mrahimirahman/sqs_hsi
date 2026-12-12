@@ -28,7 +28,8 @@ public record ArrivalCode(Kind kind, String value) {
         if (cut >= 0) {
             s = s.substring(0, cut);
         }
-        if (s.startsWith("pt_") || s.startsWith("pa_")) {
+        // pc_ (a companion link) is recognised so the counter is told why it does not admit anyone
+        if (s.startsWith("pt_") || s.startsWith("pa_") || s.startsWith("pc_")) {
             return new ArrivalCode(Kind.TOKEN, s);
         }
         String ticket = s.toUpperCase(Locale.ROOT);

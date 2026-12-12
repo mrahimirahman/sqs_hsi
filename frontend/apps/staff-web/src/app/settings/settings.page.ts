@@ -5,13 +5,15 @@ import { CategoriesTabComponent } from './categories-tab.component';
 import { CountersTabComponent } from './counters-tab.component';
 import { LocationsTabComponent } from './locations-tab.component';
 import { PreviewTabComponent } from './preview-tab.component';
+import { QueueRulesTabComponent } from './queue-rules-tab.component';
+import { CapacityAlertsTabComponent } from './capacity-alerts-tab.component';
 import { SeriesRulesTabComponent } from './series-rules-tab.component';
 import { SeriesTabComponent } from './series-tab.component';
 import { SettingsStore } from './settings.store';
 
-type Tab = 'series' | 'rules' | 'counters' | 'categories' | 'locations' | 'preview';
+type Tab = 'series' | 'rules' | 'counters' | 'queue_rules' | 'capacity' | 'categories' | 'locations' | 'preview';
 
-const TABS: readonly Tab[] = ['series', 'rules', 'counters', 'categories', 'locations', 'preview'];
+const TABS: readonly Tab[] = ['series', 'rules', 'counters', 'queue_rules', 'capacity', 'categories', 'locations', 'preview'];
 
 /**
  * `/settings` (REQ-38, ADR-0018): ticket series, series rules, counters, priority categories,
@@ -28,6 +30,8 @@ const TABS: readonly Tab[] = ['series', 'rules', 'counters', 'categories', 'loca
     CategoriesTabComponent,
     LocationsTabComponent,
     PreviewTabComponent,
+    QueueRulesTabComponent,
+    CapacityAlertsTabComponent,
   ],
   providers: [SettingsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,7 +48,10 @@ const TABS: readonly Tab[] = ['series', 'rules', 'counters', 'categories', 'loca
           <span class="hqs-chip hqs-chip--amber" data-testid="read-only">{{ t('staff.settings.read_only') }}</span>
         }
         <div class="his-actions">
-          <button type="button" class="his-btn" [disabled]="store.loading()" (click)="store.load()">{{ t('staff.shell.refresh') }}</button>
+          <button type="button" class="hqs-btn hqs-btn--ghost" [disabled]="store.loading()" (click)="store.load()">
+            <span class="hqs-icon" aria-hidden="true">refresh</span>
+            <span>{{ t('staff.shell.refresh') }}</span>
+          </button>
         </div>
       </div>
 
@@ -71,11 +78,17 @@ const TABS: readonly Tab[] = ['series', 'rules', 'counters', 'categories', 'loca
           @case ('counters') {
             <app-counters-tab />
           }
+          @case ('queue_rules') {
+            <app-queue-rules-tab />
+          }
           @case ('categories') {
             <app-categories-tab />
           }
           @case ('locations') {
             <app-locations-tab />
+          }
+          @case ('capacity') {
+            <app-capacity-alerts-tab />
           }
           @case ('preview') {
             <app-preview-tab />

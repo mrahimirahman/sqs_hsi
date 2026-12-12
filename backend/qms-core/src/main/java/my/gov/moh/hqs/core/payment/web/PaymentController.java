@@ -6,6 +6,7 @@ import my.gov.moh.hqs.core.payment.PaymentService;
 import my.gov.moh.hqs.core.payment.PaymentViews;
 import my.gov.moh.hqs.core.shared.security.Actor;
 import my.gov.moh.hqs.core.shared.web.ApiException;
+import my.gov.moh.hqs.core.visit.TokenService;
 import my.gov.moh.hqs.core.visit.Visit;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -32,13 +33,16 @@ public class PaymentController {
 
     private final PaymentService payments;
     private final NumberingService numbering;
+    private final TokenService tokens;
 
-    public PaymentController(PaymentService payments, NumberingService numbering) {
+    public PaymentController(PaymentService payments, NumberingService numbering, TokenService tokens) {
         this.payments = payments;
         this.numbering = numbering;
+        this.tokens = tokens;
     }
 
-    public record SelfCheckInRequest(String identifyRef, String language, List<String> declaredCategories) {
+    /** {@code groupToken}: the first family member's tracker token; the new visit joins their group (REQ-62). */
+    public record SelfCheckInRequest(String identifyRef, String language, List<String> declaredCategories, String groupToken) {
     }
 
     /** API-D10: 201 with the number when the fee is zero (or already paid), 202 with the iPayment page while pending. */
@@ -55,7 +59,8 @@ public class PaymentController {
         if (location == null) {
             throw ApiException.conflict("SELF_PAYMENT_OFF", "This kiosk has no issuing location");
         }
-        PaymentIntent intent = payments.start(patientId, location, req.language() == null ? "ms" : req.language(), declared, Visit.Channel.KIOSK, device);
+        PaymentIntent intent = payments.start(patientId, location, req.language() == null ? "ms" : req.language(), declared, Visit.Channel.KIOSK, device,
+                tokens.groupAnchor(req.groupToken()));
         PaymentViews.SelfCheckInResponse body = payments.view(intent);
         return ResponseEntity.status(body.ticket() != null ? HttpStatus.CREATED : HttpStatus.ACCEPTED).body(body);
     }

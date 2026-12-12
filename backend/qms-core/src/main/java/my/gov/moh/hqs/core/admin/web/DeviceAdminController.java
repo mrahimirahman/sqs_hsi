@@ -37,7 +37,7 @@ import java.util.Map;
 @RequestMapping("/api/v1/admin")
 public class DeviceAdminController {
 
-    public static final Duration ONLINE_WINDOW = Duration.ofSeconds(90);
+    public static final Duration ONLINE_WINDOW = Device.ONLINE_WINDOW;
 
     private final AdminRepositories.Devices devices;
     private final AuditService audit;
@@ -164,8 +164,7 @@ public class DeviceAdminController {
     }
 
     static DeviceView view(Device d, Instant now) {
-        Instant last = d.getHeartbeatAt() != null && (d.getLastSeenAt() == null || d.getHeartbeatAt().isAfter(d.getLastSeenAt())) ? d.getHeartbeatAt() : d.getLastSeenAt();
-        boolean online = d.isActive() && last != null && Duration.between(last, now).compareTo(ONLINE_WINDOW) <= 0;
+        boolean online = d.isOnline(now);
         return new DeviceView(d.getId(), d.getKind().name(), d.getLabel(), d.stationIdList(), d.getServicePointId(), d.getLocationCode(), d.getAllowedIp(),
                 d.getStatus(), online, d.getLastSeenAt(), d.getHeartbeatAt(), d.getOnlineSince(), d.getVersion(), d.getLastErrors());
     }

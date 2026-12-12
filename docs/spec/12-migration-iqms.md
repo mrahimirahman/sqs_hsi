@@ -18,7 +18,7 @@ Hospital Sultan Ismail runs iQMS today: per-station tickets, TV displays, ticket
 | MG-04 | **Redirect old entry points (optional).** If iQMS QR codes or URLs are printed on posters still in use, redirect them to the QMS *Find my ticket* page during the transition; otherwise replace the posters. | Posters replaced or HTTP 301 in place | Default | Go-live |
 | MG-05 | *Withdrawn 6 Dec 2026.* Parallel run with reconciliation. | — | Withdrawn | — |
 | MG-06 | **Clinic-by-clinic go-live with a safety net.** Each clinic is switched on a Monday after a go/no-go review; iQMS stays installed for that clinic for four weeks and can be re-enabled within one working day if the triggers in §3 occur. | Rollback rehearsed once before the first go-live | Settled | Weeks 19–20 |
-| MG-07 | **Staff and patient transition.** Staff trained on the Vaadin screens before go-live; floor assistants in the waiting area for the first week; signage in four languages explaining the single number. | Attendance list; signage installed | Default | Weeks 17–21 |
+| MG-07 | **Staff and patient transition.** Staff trained on the Vaadin screens before go-live; floor assistants in the waiting area for the first week; signage in BM and EN explaining the single number. | Attendance list; signage installed | Default | Weeks 17–21 |
 | MG-08 | **Switch off iQMS.** After every pilot clinic has been stable for four weeks, iQMS is stopped for those clinics; HSI IT decides on archiving and licences. | HOD IT sign-off | Settled | After week 24 |
 
 ## 3. Go-live and rollback (MG-06)

@@ -73,6 +73,15 @@ public class QueueEntry {
     private Instant servedEnd;
     @Column(name = "transferred_to")
     private UUID transferredTo;
+    /** Times the automatic no-show rule put the entry back at the end of the waiting list (V10, docs/spec/02 §6). */
+    @Column(name = "requeue_count", nullable = false)
+    private int requeueCount;
+    /** Minutes after the appointment at check-in (or required arrival) when beyond the station's LATE_ARRIVAL_MIN; null = on time. */
+    @Column(name = "late_min")
+    private Integer lateMin;
+    /** Wait predicted when the entry joined (V15, docs/spec/02 §7.1); compared with the actual wait at the first call. */
+    @Column(name = "predicted_wait_min")
+    private Integer predictedWaitMin;
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -143,6 +152,40 @@ public class QueueEntry {
     /** EC-08 "keep position": the transferred entry carries the original joining time. */
     public void keepPosition(Instant originalJoinedAt, Instant now) { if (originalJoinedAt != null) joinedAt = originalJoinedAt; updatedAt = now; }
 
+    /**
+     * Automatic no-show rule, first strike: back to WAITING at the end of the order with the same number. The call
+     * count starts again so the rule needs the configured number of calls once more before it releases the entry.
+     */
+    public void requeue(Instant now) {
+        status = Status.WAITING;
+        held = false;
+        heldSince = null;
+        callCount = 0;
+        joinedAt = now;
+        servicePointId = null;
+        onMyWayAt = null;
+        requeueCount++;
+        updatedAt = now;
+    }
+
+    /**
+     * Late arrival rule: the priority weight is dropped to standard and the joining time is not earlier than the
+     * check-in (or arrival) time, so an early appointment does not buy a place ahead of patients who came on time.
+     * The category stays for display; urgency (INV-6) is not affected.
+     */
+    public void markLate(int minutesLate, BigDecimal standardWeight, Instant joinNotBefore, Instant now) {
+        this.lateMin = Math.max(1, minutesLate);
+        this.weight = standardWeight;
+        if (joinNotBefore != null && joinNotBefore.isAfter(joinedAt)) {
+            joinedAt = joinNotBefore;
+        }
+        updatedAt = now;
+    }
+
+    public boolean isLate() {
+        return lateMin != null;
+    }
+
     /** Records the arrival once; a later scan keeps the first time. The patient is in person from now on. */
     public boolean arrive(Instant now) {
         if (arrivedAt != null) {
@@ -181,4 +224,8 @@ public class QueueEntry {
     public Instant getArrivedAt() { return arrivedAt; }
     public Instant getServedEnd() { return servedEnd; }
     public UUID getTransferredTo() { return transferredTo; }
+    public int getRequeueCount() { return requeueCount; }
+    public Integer getLateMin() { return lateMin; }
+    public Integer getPredictedWaitMin() { return predictedWaitMin; }
+    public void setPredictedWaitMin(Integer predictedWaitMin) { this.predictedWaitMin = predictedWaitMin; }
 }

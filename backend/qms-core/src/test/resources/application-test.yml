@@ -1,4 +1,10 @@
 hqs:
+  queue:
+    # the automatic no-show sweep is driven by the tests (QueueRulesIT), not by the scheduler
+    auto-no-show-sweep-sec: 3600
+  notifications:
+    # the reminder job is driven by the tests (ReminderIT, API-A23), not by the scheduler
+    reminder-tick-sec: 86400
   payment:
     mode: fake
     ipayment-secret: test-ipayment-secret

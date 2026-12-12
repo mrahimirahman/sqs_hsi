@@ -50,6 +50,9 @@ public class MockHisController {
         add("HSI10281", "970808015555", "MOHD HAFIZ BIN ISMAIL", "1997-08-08", "M", "0151234567", List.of());
         add("HSI10301", "540101015566", "HASNAH BINTI ALI", "1954-01-01", "F", "0191234567", List.of());
         add("HSI10312", "A12345678", "DAVID MORGAN", "1960-03-03", "M", "0181234567", List.of(), "GBR"); // 60+ but not a citizen
+        // REQ-62 family group: a mother brings two children to the same clinic (the mother is not a patient)
+        add("HSI10401", "190505011234", "AISYAH BINTI KAMAL", "2019-05-05", "F", "0171234567", List.of());
+        add("HSI10402", "210707011235", "ADAM BIN KAMAL", "2021-07-07", "M", "0171234567", List.of());
     }
 
     private static void add(String mrn, String ic, String name, String dob, String sex, String phone, List<String> flags) {
@@ -110,6 +113,80 @@ public class MockHisController {
         return publisher.publish("his.lab.ordered", "ORM_O01", "ORM-" + orderId, p);
     }
 
+    /** A test of a lab order: code and display name only (no results ever travel to the QMS). */
+    public record LabTest(String code, String name) {
+    }
+
+    /**
+     * {@code POST /mock/emit/lab-order}: MSG-04 with the lab fields (V16). {@code preClinic} true is a "pre-clinic blood
+     * test" ordered in advance (lab before the clinic, the clinic waits for the result); false or absent while the patient
+     * is with the doctor puts the lab after the clinic. {@code serviceDate} (yyyy-MM-dd) orders for another day.
+     */
+    public record LabOrderEmit(String mrn, String orderId, String apptId, List<Object> tests, Boolean fasting, Boolean preClinic,
+                               Boolean waitForResult, String priority, String station, String serviceDate) {
+    }
+
+    /** Fixture tests when the caller names none: a fasting blood sugar and lipid panel, the usual pre-clinic pair. */
+    static final List<LabTest> DEFAULT_TESTS = List.of(new LabTest("FBS", "Fasting blood sugar"), new LabTest("LIPID", "Lipid profile"));
+
+    @PostMapping("/emit/lab-order")
+    public Map<String, Object> labOrder(@RequestBody LabOrderEmit req) {
+        String orderId = req.orderId() != null ? req.orderId() : "LAB-" + UUID.randomUUID().toString().substring(0, 8);
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("his_order_id", orderId);
+        p.put("mrn", req.mrn());
+        p.put("station_his_code", req.station() == null ? "LAB-OPD" : req.station());
+        p.put("ordered_at", OffsetDateTime.now(clock).toString());
+        p.put("tests", tests(req.tests()));
+        p.put("fasting", Boolean.TRUE.equals(req.fasting()));
+        if (req.preClinic() != null) {
+            p.put("pre_clinic", req.preClinic());
+        }
+        if (req.waitForResult() != null) {
+            p.put("wait_for_result", req.waitForResult());
+        }
+        p.put("priority", req.priority() == null ? "ROUTINE" : req.priority().toUpperCase());
+        if (req.apptId() != null) {
+            p.put("his_appt_id", req.apptId());
+        }
+        if (req.serviceDate() != null) {
+            p.put("service_date", req.serviceDate());
+        }
+        return publisher.publish("his.lab.ordered", "ORM_O01", "ORM-" + orderId, p);
+    }
+
+    public record LabResultEmit(String orderId) {
+    }
+
+    /** {@code POST /mock/emit/lab-result}: MSG-09 his.lab.result_ready (no values, only that the result is available). */
+    @PostMapping("/emit/lab-result")
+    public Map<String, Object> labResult(@RequestBody LabResultEmit req) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("his_order_id", req.orderId());
+        p.put("result_ready_at", OffsetDateTime.now(clock).toString());
+        return publisher.publish("his.lab.result_ready", "ORU_R01", "ORU-" + req.orderId(), p);
+    }
+
+    /** Tests as given ({code, name} objects or plain codes), else the fixture pair. */
+    static List<Map<String, Object>> tests(List<Object> given) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (given == null || given.isEmpty()) {
+            DEFAULT_TESTS.forEach(t -> out.add(Map.of("code", t.code(), "name", t.name())));
+            return out;
+        }
+        for (Object t : given) {
+            if (t instanceof Map<?, ?> m) {
+                Object code = m.get("code");
+                Object name = m.get("name");
+                String c = String.valueOf(code != null ? code : name);
+                out.add(Map.of("code", c, "name", String.valueOf(name != null ? name : c)));
+            } else if (t != null) {
+                out.add(Map.of("code", t.toString(), "name", t.toString()));
+            }
+        }
+        return out;
+    }
+
     @PostMapping("/emit/rde")
     public Map<String, Object> rde(@RequestBody Emit req) {
         String orderId = req.orderId() != null ? req.orderId() : "RX-" + UUID.randomUUID().toString().substring(0, 8);
@@ -166,6 +243,8 @@ public class MockHisController {
     }
 
     private OffsetDateTime at(String hhmm) {
+        // "HH:mm" is today; a full local date-time ("2026-12-12T09:30") books another day, e.g. for the reminder run
+        if (hhmm != null && hhmm.contains("T")) return java.time.LocalDateTime.parse(hhmm).atZone(clock.getZone()).toOffsetDateTime();
         LocalTime t = hhmm == null ? LocalTime.of(10, 0) : LocalTime.parse(hhmm.length() == 4 ? "0" + hhmm : hhmm);
         return ZonedDateTime.of(LocalDate.now(clock), t, clock.getZone()).toOffsetDateTime();
     }

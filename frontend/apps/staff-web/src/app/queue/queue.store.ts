@@ -5,6 +5,8 @@ import {
   QueueEntryStatus,
   QueueEntryView,
   QueueUpdatedEvent,
+  ServicePointPauseEvent,
+  ServicePointState,
   StationQueueView,
 } from '@hqs/api';
 import { SseEvent } from '@hqs/sse';
@@ -23,6 +25,8 @@ export const STAFF_EVENTS = [
   'entry.arrived',
   'station.status',
   'pharmacy.stage_changed',
+  'service_point.paused',
+  'service_point.resumed',
   'heartbeat',
 ] as const;
 
@@ -60,6 +64,10 @@ export class StationQueueStore {
   readonly lastHeartbeat = signal<string | null>(null);
   /** Entries completed while this screen was open (the live view drops them). */
   readonly recentDone = signal<QueueEntryView[]>([]);
+  /** Rooms/counters by id with their break state (API-S23..S25, EV-15/EV-16). */
+  readonly servicePoints = signal<Record<string, ServicePointState>>({});
+  /** Bumped on every API-S01 view from the server, so dependants (the next preview) reload with it. */
+  readonly viewVersion = signal(0);
 
   readonly station = computed(() => this.view()?.station ?? null);
   readonly stationId = computed(() => this.station()?.id ?? null);
@@ -93,11 +101,18 @@ export class StationQueueStore {
     this.error.set(null);
     this.lastHeartbeat.set(null);
     this.recentDone.set([]);
+    this.servicePoints.set({});
   }
 
   setView(view: StationQueueView): void {
     this.error.set(null);
     this.view.set(view);
+    this.viewVersion.update((n) => n + 1);
+  }
+
+  /** Record a room's state from API-S23..S25. */
+  setServicePoint(state: ServicePointState): void {
+    this.servicePoints.update((all) => ({ ...all, [state.id]: state }));
   }
 
   setError(error: ApiError): void {
@@ -186,6 +201,26 @@ export class StationQueueStore {
             virtual_hold: data.virtual_hold ?? view.station.virtual_hold,
           },
         });
+        return undefined;
+      }
+      case 'service_point.paused':
+      case 'service_point.resumed': {
+        const data = event.data as ServicePointPauseEvent;
+        const id = data?.service_point?.id;
+        if (!id) return undefined;
+        const paused = event.type === 'service_point.paused';
+        this.servicePoints.update((all) => ({
+          ...all,
+          [id]: {
+            ...all[id],
+            id,
+            label: data.service_point?.label ?? all[id]?.label,
+            paused,
+            paused_at: paused ? (data.paused_at ?? data.at ?? null) : null,
+            pause_reason: paused ? (data.reason ?? null) : null,
+            paused_by: paused ? all[id]?.paused_by : null,
+          },
+        }));
         return undefined;
       }
       case 'heartbeat':

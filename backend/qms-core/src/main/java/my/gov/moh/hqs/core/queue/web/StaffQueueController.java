@@ -1,6 +1,7 @@
 package my.gov.moh.hqs.core.queue.web;
 
 import jakarta.validation.constraints.NotNull;
+import my.gov.moh.hqs.core.admin.ServicePoint;
 import my.gov.moh.hqs.core.admin.Station;
 import my.gov.moh.hqs.core.admin.StationService;
 import my.gov.moh.hqs.core.queue.QueueEntry;
@@ -27,7 +28,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-/** API-S01, API-S03..S08, API-S17 (docs/spec/04 §5.2). */
+/** API-S01, API-S03..S08, API-S17, API-S23..S25 (docs/spec/04 §5.2). */
 @RestController
 @RequestMapping("/api/v1/staff")
 public class StaffQueueController {
@@ -59,6 +60,41 @@ public class StaffQueueController {
             Optional<QueueEntry> e = queue.callNext(servicePointId, actor);
             return e.map(entry -> Map.of("entry", view(entry))).orElse(null);
         });
+    }
+
+    public record PauseRequest(String reason) {
+    }
+
+    /** API-S23: the room goes on break ("Rehat"); call-next answers 409 SERVICE_POINT_PAUSED until API-S24. */
+    @PostMapping("/service-points/{servicePointId}/pause")
+    public ResponseEntity<String> pause(@PathVariable String servicePointId, @RequestBody(required = false) PauseRequest req, Actor actor,
+                                        @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        String reason = req == null ? null : req.reason();
+        return respond(key, "pause:" + servicePointId, () -> Map.of("service_point", state(queue.pause(servicePointId, reason, actor))));
+    }
+
+    /** API-S24: the break ends. */
+    @PostMapping("/service-points/{servicePointId}/resume")
+    public ResponseEntity<String> resume(@PathVariable String servicePointId, Actor actor,
+                                         @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return respond(key, "resume:" + servicePointId, () -> Map.of("service_point", state(queue.resume(servicePointId, actor))));
+    }
+
+    /** API-S25: the entry call-next would pick now (same selector, no side effects), and whether the point is on break. */
+    @GetMapping("/service-points/{servicePointId}/next-preview")
+    public QueueViews.NextPreview nextPreview(@PathVariable String servicePointId, Actor actor,
+                                              @RequestHeader(value = "Accept-Language", required = false) String language) {
+        ServicePoint sp = stations.servicePoint(servicePointId);
+        if (!actor.mayOperate(sp.getStationId())) {
+            throw my.gov.moh.hqs.core.shared.web.ApiException.forbidden("Not allowed to operate station " + sp.getStationId());
+        }
+        QueueViews.EntryView next = queries.nextView(servicePointId, lang(language)).orElse(null);
+        return new QueueViews.NextPreview(state(sp), next, Instant.now(clock));
+    }
+
+    private static QueueViews.ServicePointState state(ServicePoint sp) {
+        return new QueueViews.ServicePointState(sp.getId(), sp.getLabel(), sp.getStationId(), sp.getStatus().name(), sp.isPaused(),
+                sp.getPausedAt(), sp.getPausedBy(), sp.getPauseReason());
     }
 
     public record CategoryRequest(String category, String reason) {

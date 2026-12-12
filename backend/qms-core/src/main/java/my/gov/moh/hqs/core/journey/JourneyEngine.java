@@ -14,6 +14,8 @@ import my.gov.moh.hqs.core.shared.outbox.OutboxPublisher;
 import my.gov.moh.hqs.core.visit.Appointment;
 import my.gov.moh.hqs.core.visit.HisOrder;
 import my.gov.moh.hqs.core.visit.JourneyStep;
+import my.gov.moh.hqs.core.visit.LabOrder;
+import my.gov.moh.hqs.core.visit.LabOrders;
 import my.gov.moh.hqs.core.visit.Visit;
 import my.gov.moh.hqs.core.visit.VisitEvents;
 import my.gov.moh.hqs.core.visit.VisitRepositories;
@@ -37,6 +39,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -62,10 +66,12 @@ public class JourneyEngine {
     private final QueueService queue;
     private final AuditService audit;
     private final HqsProperties props;
+    private final LabOrders labOrders;
 
     public JourneyEngine(VisitRepositories.JourneySteps steps, VisitRepositories.Visits visits, VisitRepositories.Appointments appointments,
                          VisitRepositories.HisOrders orders, VisitService visitService, StationService stations, QueueQueries queueQueries,
-                         ApplicationEventPublisher events, Clock clock, QueueService queue, AuditService audit, HqsProperties props) {
+                         ApplicationEventPublisher events, Clock clock, QueueService queue, AuditService audit, HqsProperties props,
+                         LabOrders labOrders) {
         this.steps = steps;
         this.visits = visits;
         this.appointments = appointments;
@@ -78,6 +84,7 @@ public class JourneyEngine {
         this.queue = queue;
         this.audit = audit;
         this.props = props;
+        this.labOrders = labOrders;
     }
 
     // ---- build at check-in (docs/spec/03 §2) --------------------------------------------------------------
@@ -102,6 +109,8 @@ public class JourneyEngine {
         }
         // 1b. FIRST rule: a registration counter before anything else, for the configured check-in channels
         applyFirst(existing, v, stationById);
+        // 1c. lab orders: before or after the clinic (V16)
+        placeLabSteps(existing, stationById);
         // 2. rules, 3. seq, 4. activate
         applyRules(existing, stationById);
         renumber(existing, stationById);
@@ -125,7 +134,16 @@ public class JourneyEngine {
         Visit v = open.get();
         List<JourneyStep> existing = new ArrayList<>(steps.findByVisitIdOrderBySeqAsc(v.getId()));
         Map<String, Station> stationById = stations.stations().stream().collect(Collectors.toMap(Station::getId, Function.identity()));
+        if (o.getKind() == HisOrder.Kind.LAB && existing.stream().anyMatch(s -> s.getStationId().equals(o.getStationId()) && s.isFinished())) {
+            // one step per station and visit (journey_step unique key): a second lab order after the sample was taken
+            // does not reopen the lab; staff add or transfer as for any other station
+            log.info("lab order {} arrived after the lab step of visit {} was finished; no new step", o.getHisOrderId(), v.getId());
+            return;
+        }
         JourneyStep step = ensureStep(existing, v, o.getStationId(), JourneyStep.Origin.HIS_ORDER, null, o.getId());
+        if (o.getKind() == HisOrder.Kind.LAB) {
+            placeLabSteps(existing, stationById);
+        }
         applyRules(existing, stationById);
         renumber(existing, stationById);
         steps.saveAll(existing);
@@ -156,6 +174,20 @@ public class JourneyEngine {
             renumber(existing, stationById);
             steps.saveAll(existing);
             advance(v, existing, stationById);
+        }));
+    }
+
+    /** MSG-09 (V16): a lab result arrived; a clinic step that waited for it after the sample was taken may now start. */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onLabResultReady(VisitEvents.LabResultReady e) {
+        orders.findById(e.orderId()).ifPresent(o -> visits.findOpen(e.patientId(), props(o), o.getServiceDate()).ifPresent(v -> {
+            if (v.getStatus() == Visit.Status.PLANNED) {
+                return;
+            }
+            List<JourneyStep> journey = new ArrayList<>(steps.findByVisitIdOrderBySeqAsc(v.getId()));
+            Map<String, Station> stationById = stations.stations().stream().collect(Collectors.toMap(Station::getId, Function.identity()));
+            advance(v, journey, stationById);
         }));
     }
 
@@ -323,7 +355,8 @@ public class JourneyEngine {
                 case DEPENDENCY -> {
                     Station.Type before = Station.Type.valueOf(rule.string("before"));
                     Station.Type after = Station.Type.valueOf(rule.string("after"));
-                    List<JourneyStep> befores = ofType(journey, stationById, before);
+                    Set<UUID> afterClinic = before == Station.Type.LAB ? afterClinicLabSteps(journey) : Set.of();
+                    List<JourneyStep> befores = ofType(journey, stationById, before).stream().filter(b -> !afterClinic.contains(b.getId())).toList();
                     for (JourneyStep a : ofType(journey, stationById, after)) {
                         befores.forEach(a::dependOn);
                     }
@@ -404,9 +437,13 @@ public class JourneyEngine {
         boolean anyLive = journey.stream().anyMatch(s -> s.getStatus() == JourneyStep.Status.ACTIVE
                 && stationById.get(s.getStationId()).getType() != Station.Type.PHARMACY);
         List<JourneyStep> ready = new ArrayList<>();
+        boolean awaitingLabResult = awaitingLabResult(v, journey, stationById);
         for (JourneyStep s : journey) {
             if (s.getStatus() == JourneyStep.Status.PLANNED || s.getStatus() == JourneyStep.Status.READY) {
-                boolean depsDone = s.getDependsOn().stream().allMatch(d -> !byId.containsKey(d) || byId.get(d).isFinished());
+                Station own = stationById.get(s.getStationId());
+                // a clinic step behind a lab step waits for the result when the order says so (MSG-09)
+                boolean depsDone = s.getDependsOn().stream().allMatch(d -> !byId.containsKey(d) || (byId.get(d).isFinished()
+                        && !(awaitingLabResult && own != null && own.getType() == Station.Type.CLINIC && isLab(byId.get(d), stationById))));
                 Station st = stationById.get(s.getStationId());
                 if (depsDone && st != null && st.isOpen()) {
                     s.ready();
@@ -432,6 +469,75 @@ public class JourneyEngine {
         if (allFinished && !journey.isEmpty() && v.getStatus() != Visit.Status.PLANNED) {
             visitService.complete(v.getId());
         }
+    }
+
+    // ---- lab (V16) -----------------------------------------------------------------------------------------
+
+    /**
+     * Places every open LAB step that came from a lab order, once per order: BEFORE_CLINIC when the HIS marks it a
+     * pre-clinic blood test (the "lab before clinic" DEPENDENCY rule then applies); AFTER_CLINIC when the HIS says so,
+     * or when it is ordered during or after the consultation (a clinic step is ACTIVE or DONE) and the rule's
+     * {@code during_consultation} is AFTER (the default). Ordered in advance without a flag: before, as the rule says.
+     * An AFTER_CLINIC lab waits for the open clinic steps and none of them waits for it.
+     */
+    void placeLabSteps(List<JourneyStep> journey, Map<String, Station> stationById) {
+        Instant now = Instant.now(clock);
+        for (JourneyStep lab : journey) {
+            if (!isLab(lab, stationById) || lab.isFinished() || lab.getHisOrderId() == null) {
+                continue;
+            }
+            LabOrder order = labOrders.findById(lab.getHisOrderId()).orElse(null);
+            if (order == null) {
+                continue;
+            }
+            if (order.getPlacement() == null) {
+                order.place(decidePlacement(order, journey, stationById), now);
+                labOrders.save(order);
+            }
+            if (order.getPlacement() == LabOrder.Placement.AFTER_CLINIC) {
+                for (JourneyStep clinic : ofType(journey, stationById, Station.Type.CLINIC)) {
+                    clinic.getDependsOn().remove(lab.getId());
+                    lab.dependOn(clinic);
+                }
+            }
+        }
+    }
+
+    private LabOrder.Placement decidePlacement(LabOrder order, List<JourneyStep> journey, Map<String, Station> stationById) {
+        if (order.getPreClinic() != null) {
+            return order.getPreClinic() ? LabOrder.Placement.BEFORE_CLINIC : LabOrder.Placement.AFTER_CLINIC;
+        }
+        boolean consulting = journey.stream().anyMatch(s -> (s.getStatus() == JourneyStep.Status.ACTIVE || s.getStatus() == JourneyStep.Status.DONE)
+                && stationById.get(s.getStationId()) != null && stationById.get(s.getStationId()).getType() == Station.Type.CLINIC);
+        if (!consulting) {
+            return LabOrder.Placement.BEFORE_CLINIC;
+        }
+        String during = stations.activeRules().stream()
+                .filter(r -> r.getType() == SequencingRule.Type.DEPENDENCY && "LAB".equals(r.string("before")))
+                .map(r -> r.string("during_consultation")).filter(java.util.Objects::nonNull).findFirst().orElse("AFTER");
+        return "BEFORE".equalsIgnoreCase(during) ? LabOrder.Placement.BEFORE_CLINIC : LabOrder.Placement.AFTER_CLINIC;
+    }
+
+    /** LAB steps placed after the clinic: the DEPENDENCY rule must not make the clinic wait for them. */
+    private Set<UUID> afterClinicLabSteps(List<JourneyStep> journey) {
+        Set<UUID> ids = new HashSet<>();
+        for (JourneyStep s : journey) {
+            if (s.getHisOrderId() != null) {
+                labOrders.findById(s.getHisOrderId()).filter(l -> l.getPlacement() == LabOrder.Placement.AFTER_CLINIC).ifPresent(l -> ids.add(s.getId()));
+            }
+        }
+        return ids;
+    }
+
+    /** A sample was taken (LAB step DONE) but a result the clinic waits for has not arrived (MSG-09). */
+    private boolean awaitingLabResult(Visit v, List<JourneyStep> journey, Map<String, Station> stationById) {
+        boolean labDone = journey.stream().anyMatch(s -> s.getStatus() == JourneyStep.Status.DONE && isLab(s, stationById));
+        return labDone && labOrders.activeFor(v.getPatientId(), v.getServiceDate()).stream().anyMatch(LabOrder::isAwaitingResult);
+    }
+
+    private static boolean isLab(JourneyStep s, Map<String, Station> stationById) {
+        Station st = stationById.get(s.getStationId());
+        return st != null && st.getType() == Station.Type.LAB;
     }
 
     private String props(HisOrder o) {

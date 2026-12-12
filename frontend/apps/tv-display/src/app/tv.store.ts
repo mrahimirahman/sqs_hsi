@@ -9,6 +9,7 @@ import {
   StationRef,
 } from '@hqs/api';
 import { SseEvent } from '@hqs/sse';
+import { isSeriesStation, learnSeries, SeriesColumn, seriesCodeOf, seriesColumns, SeriesInfo } from './series';
 
 /**
  * SSE event names the TV folds. API-D04 sends EV-02, EV-03, EV-04, EV-07, EV-08, EV-12 and
@@ -42,6 +43,8 @@ export interface TvCall {
   service_point_id?: string;
   service_point_label: string;
   priority?: boolean;
+  /** Series code (A, B, C …) when the server sends it; the ticket letter is the fallback. */
+  series?: string | null;
   /** Series name and counters text in BM and EN, when the server sends them (REQ-38). */
   series_name?: Record<string, string> | null;
   counters?: Record<string, string> | null;
@@ -86,10 +89,31 @@ interface QueueSnapshotEvent {
   updated_at?: string;
 }
 
+/** What the TV shows side by side: a station column, or (registration hall) one column per series. */
+export type TvPanel =
+  | { kind: 'station'; key: string; column: StationColumn }
+  | { kind: 'series'; key: string; column: SeriesColumn<TvCall> };
+
+/** Series fields of `display.announce` beyond the typed payload (REQ-38). */
+type AnnounceSeries = DisplayAnnounceEvent & {
+  series?: string | null;
+  series_name?: Record<string, string> | null;
+  counters?: Record<string, string> | null;
+};
+
+type SeriesDetails = Pick<TvCall, 'series' | 'series_name' | 'counters'>;
+
+/** How many tickets' series details the store remembers between announce and call events. */
+const TICKET_SERIES_MAX = 500;
+
 export interface Announcement extends DisplayAnnounceEvent {
   /** Monotonic number so the footer can tell two announcements of the same ticket apart. */
   seq: number;
   receivedAt: number;
+  /** True when the call event just before it was `entry.recalled` (the announcer repeats it). */
+  recall?: boolean;
+  /** Server time of that call event, when known (the announcer skips stale calls). */
+  at?: string;
 }
 
 /**
@@ -109,7 +133,13 @@ export class TvStore {
   readonly flashSeq = signal<Record<string, number>>({});
   readonly lastHeartbeat = signal<string | null>(null);
   readonly updatedAt = signal<string | null>(null);
+  /** Series names and counters seen per station, so a series keeps its column once its calls age out. */
+  readonly seriesCatalog = signal<Record<string, Record<string, SeriesInfo>>>({});
   private announceCounter = 0;
+  /** Series details per ticket from `display.announce`, which may arrive before `entry.called`. */
+  private readonly ticketSeries = new Map<string, SeriesDetails>();
+  /** Last call event per ticket: `display.announce` follows `entry.called` / `entry.recalled`. */
+  private readonly lastCall = new Map<string, { recall: boolean; at?: string }>();
 
   /** True once a snapshot has been applied. */
   readonly loaded = computed(() => this.updatedAt() !== null);
@@ -131,7 +161,7 @@ export class TvStore {
     const waiting = this.waiting();
     return stations.map((station) => ({
       station,
-      names: { ms: station.name, ...names[station.id] },
+      names: { ms: station.name, ...(station.name_en ? { en: station.name_en } : {}), ...names[station.id] },
       status: status[station.id],
       waiting: waiting[station.id],
       nowCalling: byTime(this.nowCalling().filter((c) => c.station_id === station.id)),
@@ -142,6 +172,30 @@ export class TvStore {
     }));
   });
 
+  /**
+   * The columns on screen: one per station, except a registration station, which gets one
+   * column per series (A / B / C) once a series is known (REQ-38, SQS HSI T1).
+   */
+  readonly panels = computed<TvPanel[]>(() => {
+    const nowCalling = this.nowCalling();
+    const recent = this.recent();
+    const catalog = this.seriesCatalog();
+    const calls = [...nowCalling, ...recent];
+    const panels: TvPanel[] = [];
+    for (const column of this.columns()) {
+      const station = column.station;
+      const series = isSeriesStation(station, calls)
+        ? seriesColumns(station, nowCalling, recent, catalog[station.id], RECENT_MAX)
+        : [];
+      if (series.length) {
+        for (const s of series) panels.push({ kind: 'series', key: s.key, column: s });
+      } else {
+        panels.push({ kind: 'station', key: station.id, column });
+      }
+    }
+    return panels;
+  });
+
   flashOf(ticket: string): number {
     return this.flashSeq()[ticket] ?? 0;
   }
@@ -149,13 +203,14 @@ export class TvStore {
   /** Replace the state with a snapshot (API-D05); flash counters are kept so nothing re-flashes. */
   setSnapshot(snapshot: DisplaySnapshot): void {
     this.stations.set(
-      (snapshot.stations ?? []).map((s) => ({ id: s.id, name: s.name, type: s.type })),
+      (snapshot.stations ?? []).map((s) => ({ id: s.id, name: s.name, type: s.type, name_en: s.name_en })),
     );
     const nowCalling = (snapshot.now_calling ?? []).map((c) => fromDisplayCall(c, 'CALLED'));
     const recent = (snapshot.recent ?? []).map((c) => fromDisplayCall(c));
     this.nowCalling.set(nowCalling);
     this.recent.set(trim(recent));
     this.rememberNames([...nowCalling, ...recent]);
+    this.seriesCatalog.update((catalog) => learnSeries(catalog, [...nowCalling, ...recent]));
     this.updatedAt.set(snapshot.updated_at ?? new Date().toISOString());
   }
 
@@ -174,7 +229,7 @@ export class TvStore {
       }
       case 'entry.called':
       case 'entry.recalled':
-        this.applyCalled(event.data as EntryEvent);
+        this.applyCalled(event.data as EntryEvent, event.type === 'entry.recalled');
         break;
       case 'entry.serving':
         this.applyServing(event.data as EntryEvent);
@@ -191,6 +246,7 @@ export class TvStore {
       case 'display.announce': {
         const data = event.data as DisplayAnnounceEvent;
         if (!data?.ticket) break;
+        const lastCall = this.lastCall.get(data.ticket);
         this.announcement.set({
           ticket: data.ticket,
           service_point_label: data.service_point_label ?? '',
@@ -200,6 +256,8 @@ export class TvStore {
           clip_ids: data.clip_ids,
           seq: ++this.announceCounter,
           receivedAt: Date.now(),
+          recall: lastCall?.recall ?? false,
+          at: lastCall?.at,
         });
         if (typeof data.priority === 'boolean') {
           const priority = data.priority;
@@ -207,13 +265,24 @@ export class TvStore {
             list.map((c) => (c.ticket === data.ticket ? { ...c, priority } : c)),
           );
         }
-        const extra = data as DisplayAnnounceEvent & { series_name?: Record<string, string>; counters?: Record<string, string> };
-        if (extra.series_name) {
-          const series_name = extra.series_name;
-          const counters = extra.counters ?? null;
+        const extra = data as AnnounceSeries;
+        if (extra.series || extra.series_name) {
+          const details: SeriesDetails = {};
+          if (extra.series) details.series = extra.series;
+          if (extra.series_name) {
+            details.series_name = extra.series_name;
+            details.counters = extra.counters ?? null;
+          }
+          this.rememberTicketSeries(data.ticket, details);
           this.nowCalling.update((list) =>
-            list.map((c) => (c.ticket === data.ticket ? { ...c, series_name, counters } : c)),
+            list.map((c) => (c.ticket === data.ticket ? { ...c, ...details } : c)),
           );
+          if (data.station_id) {
+            const station_id = data.station_id;
+            this.seriesCatalog.update((catalog) =>
+              learnSeries(catalog, [{ ticket: data.ticket, station_id, ...details }]),
+            );
+          }
         }
         if (data.station_id && data.station_name) {
           this.stationNames.update((names) => ({
@@ -244,11 +313,21 @@ export class TvStore {
     if (this.announcement()?.seq === seq) this.announcement.set(null);
   }
 
-  private applyCalled(data: EntryEvent): void {
+  private applyCalled(data: EntryEvent, recall = false): void {
     if (!data?.ticket || !data.station_id) return;
+    this.lastCall.delete(data.ticket);
+    this.lastCall.set(data.ticket, { recall, at: data.at });
+    if (this.lastCall.size > TICKET_SERIES_MAX) {
+      const oldest = this.lastCall.keys().next().value;
+      if (oldest !== undefined) this.lastCall.delete(oldest);
+    }
     const fresh = fromEntryEvent(data, 'CALLED');
     const known = [...this.nowCalling(), ...this.recent()].find((c) => c.ticket === fresh.ticket);
-    const call: TvCall = { ...fresh, priority: fresh.priority ?? known?.priority };
+    const call: TvCall = {
+      ...fresh,
+      ...this.seriesDetails(fresh, known),
+      priority: fresh.priority ?? known?.priority,
+    };
     // The room was free before this call (the backend refuses call-next on a busy service
     // point), so whatever the TV still shows there has finished: move it to the recent list.
     const displaced = this.nowCalling().filter(
@@ -276,7 +355,8 @@ export class TvStore {
         list.map((c) => (c.ticket === data.ticket ? { ...c, status: 'SERVING' } : c)),
       );
     } else if (data.station_id) {
-      this.nowCalling.update((list) => [fromEntryEvent(data, 'SERVING'), ...list]);
+      const fresh = fromEntryEvent(data, 'SERVING');
+      this.nowCalling.update((list) => [{ ...fresh, ...this.seriesDetails(fresh) }, ...list]);
     }
   }
 
@@ -321,6 +401,28 @@ export class TvStore {
     this.waiting.update((all) => ({ ...all, [stationId]: waiting }));
   }
 
+  /** Series fields for a call built from an entry event: its own, then the earlier call, then the announce. */
+  private seriesDetails(fresh: TvCall, known?: TvCall): SeriesDetails {
+    const learned = this.ticketSeries.get(fresh.ticket);
+    const out: SeriesDetails = {};
+    const series = fresh.series ?? known?.series ?? learned?.series;
+    const series_name = known?.series_name ?? learned?.series_name;
+    const counters = known?.counters ?? learned?.counters;
+    if (series) out.series = series;
+    if (series_name) out.series_name = series_name;
+    if (counters) out.counters = counters;
+    return out;
+  }
+
+  private rememberTicketSeries(ticket: string, details: SeriesDetails): void {
+    this.ticketSeries.delete(ticket);
+    this.ticketSeries.set(ticket, details);
+    if (this.ticketSeries.size > TICKET_SERIES_MAX) {
+      const oldest = this.ticketSeries.keys().next().value;
+      if (oldest !== undefined) this.ticketSeries.delete(oldest);
+    }
+  }
+
   private rememberNames(calls: TvCall[]): void {
     const learned: Record<string, Record<string, string>> = {};
     for (const call of calls) {
@@ -345,6 +447,7 @@ function fromDisplayCall(call: DisplayCall, status?: string): TvCall {
     station_name: call.station_name,
     service_point_label: call.service_point_label ?? '',
     priority: call.priority,
+    series: call.series ?? null,
     series_name: call.series_name ?? null,
     counters: call.counters ?? null,
     status,
@@ -353,7 +456,7 @@ function fromDisplayCall(call: DisplayCall, status?: string): TvCall {
 }
 
 function fromEntryEvent(data: EntryEvent, status: string): TvCall {
-  return {
+  const call: TvCall = {
     ticket: data.ticket,
     station_id: data.station_id,
     service_point_id: data.service_point?.id,
@@ -362,6 +465,9 @@ function fromEntryEvent(data: EntryEvent, status: string): TvCall {
     status,
     at: data.at,
   };
+  const series = (data as EntryEvent & { series?: unknown }).series;
+  if (typeof series === 'string' && series) call.series = series;
+  return call;
 }
 
 /**
@@ -391,12 +497,16 @@ function byTime(list: TvCall[]): TvCall[] {
   return [...list].sort((a, b) => time(b) - time(a));
 }
 
-/** Keep at most `RECENT_MAX` recent calls per station. */
+/**
+ * Keep at most `RECENT_MAX` recent calls per station and series, so each series column of a
+ * registration TV has its own three; a station column shows the newest three of these.
+ */
 function trim(list: TvCall[]): TvCall[] {
   const counts = new Map<string, number>();
   return byTime(list).filter((call) => {
-    const n = (counts.get(call.station_id) ?? 0) + 1;
-    counts.set(call.station_id, n);
+    const key = `${call.station_id}|${seriesCodeOf(call)}`;
+    const n = (counts.get(key) ?? 0) + 1;
+    counts.set(key, n);
     return n <= RECENT_MAX;
   });
 }

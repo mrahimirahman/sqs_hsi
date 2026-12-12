@@ -57,6 +57,9 @@ public class Visit {
     private boolean selfPaid;
     @Column(name = "his_encounter_id")
     private String hisEncounterId;
+    /** Family group (REQ-62, V17): visits registered together by one guardian; adjacent in the queue, shown together on the tracker. */
+    @Column(name = "group_id")
+    private UUID groupId;
     @Column(name = "companion_phone_enc")
     private String companionPhoneEnc;
     @Column(name = "opened_at")
@@ -116,6 +119,14 @@ public class Visit {
         this.selfPaid = true;
         this.hisEncounterId = hisEncounterId;
         this.updatedAt = now;
+    }
+
+    /** REQ-62: join a family group; fixed once set. */
+    public void joinGroup(UUID groupId, Instant now) {
+        if (this.groupId == null) {
+            this.groupId = groupId;
+            this.updatedAt = now;
+        }
     }
 
     public void assignTicketIfAbsent(String ticket, Instant now) {
@@ -186,6 +197,7 @@ public class Visit {
     public String getTicketNo() { return ticketNo; }
     public String getSeriesCode() { return seriesCode; }
     public String getIssuingLocation() { return issuingLocation; }
+    public UUID getGroupId() { return groupId; }
     public boolean isSelfPaid() { return selfPaid; }
     public String getHisEncounterId() { return hisEncounterId; }
     public Instant getOpenedAt() { return openedAt; }

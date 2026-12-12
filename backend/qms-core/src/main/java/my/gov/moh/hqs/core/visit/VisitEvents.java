@@ -23,6 +23,10 @@ public final class VisitEvents {
     public record HisOrderCancelled(UUID orderId, UUID patientId, HisOrder.Kind kind) {
     }
 
+    /** MSG-09: the HIS reports a lab result ready; a clinic step waiting for it may now be released (V16). */
+    public record LabResultReady(UUID orderId, UUID patientId) {
+    }
+
     /** A new appointment for today arrived after check-in. */
     public record AppointmentAddedToday(UUID appointmentId, UUID patientId) {
     }

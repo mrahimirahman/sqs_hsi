@@ -109,11 +109,12 @@ public class SseHub {
         return switch (audience) {
             case STAFF -> Set.of(EventTypes.QUEUE_SNAPSHOT, EventTypes.QUEUE_UPDATED, EventTypes.ENTRY_CALLED, EventTypes.ENTRY_RECALLED, EventTypes.ENTRY_ARRIVED,
                     EventTypes.ENTRY_SERVING, EventTypes.ENTRY_DONE, EventTypes.ENTRY_NO_SHOW, EventTypes.ENTRY_SKIPPED,
-                    EventTypes.STATION_STATUS, EventTypes.PHARMACY_STAGE).contains(type);
+                    EventTypes.STATION_STATUS, EventTypes.PHARMACY_STAGE, EventTypes.SERVICE_POINT_PAUSED, EventTypes.SERVICE_POINT_RESUMED,
+                    EventTypes.STATION_ALERT_RAISED, EventTypes.STATION_ALERT_CLEARED, EventTypes.LAB_STAGE).contains(type);
             case TV -> Set.of(EventTypes.QUEUE_UPDATED, EventTypes.ENTRY_CALLED, EventTypes.ENTRY_RECALLED, EventTypes.ENTRY_NO_SHOW,
                     EventTypes.DISPLAY_ANNOUNCE, EventTypes.STATION_STATUS).contains(type);
             case DOOR -> Set.of(EventTypes.ENTRY_CALLED, EventTypes.ENTRY_RECALLED, EventTypes.ENTRY_SERVING, EventTypes.ENTRY_DONE,
-                    EventTypes.DISPLAY_ANNOUNCE).contains(type);
+                    EventTypes.DISPLAY_ANNOUNCE, EventTypes.SERVICE_POINT_PAUSED, EventTypes.SERVICE_POINT_RESUMED).contains(type);
             case PATIENT -> Set.of(EventTypes.TRACKER_POSITION, EventTypes.TRACKER_CALLED, EventTypes.TRACKER_DONE).contains(type);
         };
     }

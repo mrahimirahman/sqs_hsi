@@ -48,6 +48,10 @@ public final class QueueRepositories {
 
         @Query("select e from QueueEntry e where e.servicePointId = :servicePointId and e.status in ('CALLED','SERVING') order by e.lastCalledAt desc limit 1")
         Optional<QueueEntry> currentAtServicePoint(@Param("servicePointId") String servicePointId);
+
+        /** The entry this point finished most recently (REQ-62 "the room that saw one child takes the next"). */
+        @Query("select e from QueueEntry e where e.servicePointId = :servicePointId and e.status = 'DONE' and e.servedEnd > :since order by e.servedEnd desc limit 1")
+        Optional<QueueEntry> lastDoneAt(@Param("servicePointId") String servicePointId, @Param("since") Instant since);
     }
 
     public interface CallEvents extends JpaRepository<CallEvent, Long> {

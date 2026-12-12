@@ -23,8 +23,9 @@ const KINDS: readonly SeriesRuleKind[] = ['CATEGORY', 'DEPARTMENT', 'REDIRECT', 
         <h2>
           {{ store.locationName(g.code) }}
           <span class="hqs-chip hqs-chip--neutral">{{ g.code }}</span>
-          <button type="button" class="his-btn" data-action="add-rule" [disabled]="store.readOnly()" (click)="add(g.code)">
-            {{ t('staff.settings.rules.add') }}
+          <button type="button" class="hqs-btn hqs-btn--ghost" data-action="add-rule" [disabled]="store.readOnly()" (click)="add(g.code)">
+            <span class="hqs-icon" aria-hidden="true">add</span>
+            <span>{{ t('staff.settings.rules.add') }}</span>
           </button>
         </h2>
         <div class="his-grid-wrap">
@@ -85,15 +86,15 @@ const KINDS: readonly SeriesRuleKind[] = ['CATEGORY', 'DEPARTMENT', 'REDIRECT', 
                     <div class="set-row-actions">
                       @if (r.confirmDelete) {
                         <span class="muted">{{ t('staff.settings.rules.confirm_delete') }}</span>
-                        <button type="button" class="his-btn his-btn--red" data-action="confirm-delete" [disabled]="store.busy()" (click)="remove(r)">
+                        <button type="button" class="hqs-btn hqs-btn--danger" data-action="confirm-delete" [disabled]="store.busy()" (click)="remove(r)">
                           {{ t('staff.settings.yes') }}
                         </button>
-                        <button type="button" class="his-btn" (click)="r.confirmDelete = false">{{ t('staff.settings.cancel') }}</button>
+                        <button type="button" class="hqs-btn hqs-btn--ghost" (click)="r.confirmDelete = false">{{ t('staff.settings.cancel') }}</button>
                       } @else {
-                        <button type="button" class="his-btn his-btn--blue" data-action="save" [disabled]="store.readOnly() || store.busy()" (click)="save(r)">
+                        <button type="button" class="hqs-btn hqs-btn--secondary" data-action="save" [disabled]="store.readOnly() || store.busy()" (click)="save(r)">
                           {{ t('staff.settings.save') }}
                         </button>
-                        <button type="button" class="his-btn" data-action="delete" [disabled]="store.readOnly() || store.busy()" (click)="r.confirmDelete = true">
+                        <button type="button" class="hqs-btn his-btn--neutral" data-action="delete" [disabled]="store.readOnly() || store.busy()" (click)="r.confirmDelete = true">
                           {{ t('staff.settings.delete') }}
                         </button>
                       }

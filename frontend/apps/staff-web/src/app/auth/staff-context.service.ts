@@ -37,6 +37,14 @@ export class StaffContext {
   readonly hasPharmacy = computed(
     () => this.roles().includes('PHARMACY') || this.isAdmin() || this.roles().length === 0,
   );
+  /** The lab console (`/lab`): role LAB, a lab station in the token, ADMIN, or a session without roles. */
+  readonly hasLab = computed(
+    () =>
+      this.roles().includes('LAB') ||
+      this.stationIds().includes(environment.labStation) ||
+      this.isAdmin() ||
+      this.roles().length === 0,
+  );
 
   /** Station the call panel opens by default: first station of the token, else the seed clinic. */
   readonly defaultStation = computed(() => {

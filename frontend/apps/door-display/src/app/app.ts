@@ -44,6 +44,9 @@ const TIME_ZONE = 'Asia/Kuala_Lumpur';
     <hqs-pwa-bars [showInstall]="false" />
     <div class="door" [attr.data-status]="store.status()">
       <header class="door-header">
+        <span class="door-header__logo" aria-hidden="true">
+          <span class="hqs-icon">door_front</span>
+        </span>
         <div class="door-header__room">
           <h1 class="door-header__label">{{ roomLine() }}</h1>
           @if (roomLineSecondary()) {
@@ -58,6 +61,13 @@ const TIME_ZONE = 'Asia/Kuala_Lumpur';
           }
         </div>
         <div class="door-header__right">
+          @if (store.paused()) {
+            <span class="door-break" role="status" data-testid="door-paused-badge">
+              <span class="hqs-icon" aria-hidden="true">pause_circle</span>
+              <span>{{ labels.primary('door.paused') }}</span>
+              <span class="door-break__en">· {{ labels.secondary('door.paused') }}</span>
+            </span>
+          }
           <span class="door-chip" [attr.data-state]="chipState()" role="status">
             <span class="door-chip__dot" aria-hidden="true"></span>
             <span>{{ labels.primary('door.conn.' + chipState()) }}</span>
@@ -68,20 +78,37 @@ const TIME_ZONE = 'Asia/Kuala_Lumpur';
       </header>
 
       <main class="door-main">
-        @if (store.loaded()) {
+        @if (store.loaded() && store.paused()) {
+          <div class="door-paused" data-testid="door-paused">
+            <div class="door-status">
+              <div class="door-status__primary">{{ labels.primary('door.wait') }}</div>
+              <div class="door-status__secondary">{{ labels.secondary('door.wait') }}</div>
+            </div>
+            <div class="door-ticket door-ticket--none">
+              <hqs-ticket ticket="" [size]="ticketSize()" [onDark]="true" />
+            </div>
+            @if (store.pauseReason(); as reason) {
+              <div class="door-hint">{{ reason }}</div>
+            }
+          </div>
+        } @else if (store.loaded()) {
+          <div class="door-status">
+            <div class="door-status__primary">{{ labels.primary(statusKey()) }}</div>
+            <div class="door-status__secondary">{{ labels.secondary(statusKey()) }}</div>
+          </div>
           @for (ticket of currentList(); track ticket + '#' + store.flashSeq()) {
             <div class="door-ticket" [class.door-ticket--flash]="store.flashSeq() > 0">
               <hqs-ticket [ticket]="ticket" [size]="ticketSize()" [onDark]="true" />
             </div>
           } @empty {
             <div class="door-ticket door-ticket--none">
-              <hqs-ticket ticket="" [size]="ticketSize()" />
+              <hqs-ticket ticket="" [size]="ticketSize()" [onDark]="true" />
+            </div>
+            <div class="door-hint">
+              {{ labels.primary('door.wait') }}
+              <span class="door-hint__en">· {{ labels.secondary('door.wait') }}</span>
             </div>
           }
-          <div class="door-status">
-            <div class="door-status__primary">{{ labels.primary(statusKey()) }}</div>
-            <div class="door-status__secondary">{{ labels.secondary(statusKey()) }}</div>
-          </div>
         } @else if (error()) {
           <div class="door-message">
             {{ labels.primary('door.error') }}
@@ -99,14 +126,14 @@ const TIME_ZONE = 'Asia/Kuala_Lumpur';
             <span class="door-next__en">· {{ labels.secondary('door.next') }}</span>
           </span>
           @for (ticket of store.nextUp(); track ticket) {
-            <span class="door-next__ticket">{{ ticket }}</span>
+            <span class="door-next__ticket hqs-number">{{ ticket }}</span>
           } @empty {
             <span class="door-next__ticket door-next__ticket--none">—</span>
           }
         </div>
         @if (store.waiting() !== null) {
           <div class="door-waiting">
-            {{ labels.primary('door.waiting') }}: <strong>{{ store.waiting() }}</strong>
+            {{ labels.primary('door.waiting') }}: <strong class="hqs-number">{{ store.waiting() }}</strong>
           </div>
         }
         @if (chipState() === 'polling') {
@@ -162,6 +189,8 @@ export class App {
         return 'door.enter';
       case 'serving':
         return 'door.serving';
+      case 'paused':
+        return 'door.paused';
       default:
         return 'door.free';
     }
@@ -193,9 +222,12 @@ export class App {
     }).format(this.now()),
   );
 
-  /** Ticket size: about 30 % of the panel width, between 96 and 320 px. */
+  /**
+   * Ticket size: about 19 % of the panel width (five Sora digits fit a portrait panel), between
+   * 96 px and the design's tv-call-xl of 240 px.
+   */
   protected readonly ticketSize = computed(() =>
-    Math.max(96, Math.min(320, Math.floor(this.width() * 0.3))),
+    Math.max(96, Math.min(240, Math.floor(this.width() * 0.19))),
   );
 
   constructor() {
@@ -214,7 +246,7 @@ export class App {
 
   private stationName(lang: 'ms' | 'en'): string {
     const station = this.store.station();
-    const names = { ...(station ? { ms: station.name } : {}), ...this.store.stationNames() };
+    const names = { ...(station ? { ms: station.name, ...(station.name_en ? { en: station.name_en } : {}) } : {}), ...this.store.stationNames() };
     return this.labels.pick(names, lang, lang === 'ms' ? (station?.name ?? '') : '');
   }
 

@@ -34,11 +34,15 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
     }
     .number {
       grid-area: 1 / 1;
-      font-weight: 700;
+      font-family: var(--hqs-font-number);
+      font-weight: 800;
       letter-spacing: -0.02em;
-      font-variant-numeric: tabular-nums;
-      color: var(--hqs-navy);
-      animation: hqs-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      font-feature-settings:
+        'tnum' 1,
+        'lnum' 1;
+      font-variant-numeric: tabular-nums lining-nums;
+      color: var(--hqs-text);
+      animation: hqs-rise 200ms cubic-bezier(0.2, 0, 0, 1);
     }
     .number--on-dark {
       color: var(--hqs-on-dark);
@@ -46,7 +50,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
     @keyframes hqs-rise {
       from {
         opacity: 0;
-        transform: translateY(0.35em);
+        transform: translateY(12px);
       }
       to {
         opacity: 1;

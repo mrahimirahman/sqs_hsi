@@ -10,6 +10,7 @@ import { COMMON_TRANSLATIONS, provideTranslations } from '@hqs/i18n';
 import { environment } from '../environments/environment';
 import { appRoutes } from './app.routes';
 import { PATIENT_TRANSLATIONS } from './patient.translations';
+import { LAB_TRACKER_TRANSLATIONS } from './tracker/lab-status';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -18,6 +19,7 @@ export const appConfig: ApplicationConfig = {
     provideQmsApi({ baseUrl: environment.apiBase }),
     provideTranslations(COMMON_TRANSLATIONS),
     provideTranslations(PATIENT_TRANSLATIONS),
+    provideTranslations(LAB_TRACKER_TRANSLATIONS),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
       registrationStrategy: 'registerWhenStable:30000',

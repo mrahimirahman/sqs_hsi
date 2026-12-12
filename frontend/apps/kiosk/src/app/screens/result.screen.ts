@@ -8,116 +8,156 @@ import {
 } from '@angular/core';
 import { ApiError, CategoryRef, IdentifyResponse, ProblemCodes, RedirectRef } from '@hqs/api';
 import { I18nService } from '@hqs/i18n';
+import { seriesBadgeClass } from '../series-badge';
 
-/** After identify: masked name, today's appointments, eligibility and the check-in button. */
+/**
+ * After identify (SQS HSI K3): masked name, today's appointments, series, declarations, eligibility and the one
+ * check-in button, kept in view in the footer bar beside Back.
+ */
 @Component({
   selector: 'app-result-screen',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'kiosk-screen' },
   template: `
-    <header class="top">
-      <button type="button" class="hqs-btn hqs-btn--secondary" (click)="back.emit()">
-        ← {{ t('common.back') }}
-      </button>
-      <span class="hqs-chip hqs-chip--neutral">{{ t('kiosk.step', { n: 1 }) }}</span>
-    </header>
-
-    <section class="hqs-card panel">
-      <h1 class="title">
-        {{ t('kiosk.result.greeting', { name: result().patient.masked_name || '—' }) }}
-      </h1>
-      <div class="meta">
-        @if (result().patient.mrn) {
-          <span class="hqs-muted">{{ t('kiosk.result.mrn', { mrn: result().patient.mrn }) }}</span>
-        }
-        @for (flag of result().priority_flags ?? []; track flag) {
-          <span class="hqs-chip hqs-chip--amber">{{ flagLabel(flag) }}</span>
-        }
+    <main class="kiosk-main main">
+      <div class="intro">
+        <h1 class="kiosk-title">
+          {{ t('kiosk.result.greeting', { name: result().patient.masked_name || '—' }) }}
+        </h1>
+        <div class="meta">
+          <span class="hqs-chip hqs-chip--neutral">{{ t('kiosk.step', { n: 1 }) }}</span>
+          @if (result().patient.mrn) {
+            <span class="kiosk-muted">{{ t('kiosk.result.mrn', { mrn: result().patient.mrn }) }}</span>
+          }
+          @for (flag of result().priority_flags ?? []; track flag) {
+            <span class="hqs-chip hqs-chip--amber">{{ flagLabel(flag) }}</span>
+          }
+        </div>
       </div>
 
-      <h2 class="subtitle">{{ t('kiosk.result.appointments') }}</h2>
-      @if (result().appointments_today.length) {
-        <ul class="appts">
-          @for (appt of result().appointments_today; track appt.his_appt_id ?? $index) {
-            <li class="appt">
-              <span class="appt__time">{{ i18n.formatTime(appt.scheduled_at) || '--:--' }}</span>
-              <span class="appt__station">
-                <strong>{{ appt.station?.name ?? '—' }}</strong>
-                @if (appt.station?.type; as type) {
-                  <span class="hqs-muted">{{ t('station.type.' + type) }}</span>
-                }
-              </span>
-              @if (appt.status) {
-                <span class="hqs-chip hqs-chip--neutral">{{ appt.status }}</span>
+      <section class="hqs-card panel">
+        <div class="row">
+          <div class="row__head">
+            <span class="row__icon hqs-icon" aria-hidden="true">event_available</span>
+            <h2 class="subtitle">{{ t('kiosk.result.appointments') }}</h2>
+          </div>
+          @if (result().appointments_today.length) {
+            <ul class="appts">
+              @for (appt of result().appointments_today; track appt.his_appt_id ?? $index) {
+                <li class="appt">
+                  <span class="appt__time">{{ i18n.formatTime(appt.scheduled_at) || '--:--' }}</span>
+                  <span class="appt__station">
+                    <strong>{{ local(appt.station?.name, appt.station?.name_en) || '—' }}</strong>
+                    @if (appt.station?.type; as type) {
+                      <span class="kiosk-muted">{{ t('station.type.' + type) }}</span>
+                    }
+                  </span>
+                  @if (appt.status) {
+                    <span class="hqs-chip hqs-chip--neutral">{{ appt.status }}</span>
+                  }
+                </li>
               }
-            </li>
+            </ul>
+          } @else {
+            <p class="kiosk-muted">{{ t('kiosk.result.none') }}</p>
           }
-        </ul>
-      } @else {
-        <p class="hqs-muted">{{ t('kiosk.result.none') }}</p>
-      }
+        </div>
 
-      @if (redirectText()) {
-        <div class="hqs-note hqs-note--warning redirect" role="alert">{{ redirectText() }}</div>
-      } @else {
-        @if (result().series; as series) {
-          <div class="series">
-            {{ t('kiosk.series.from') }}
-            <strong>{{ local(series.name_ms, series.name_en) || series.code }}</strong>
-            @if (local(series.counters_ms, series.counters_en); as counters) {
-              <span> · {{ counters }}</span>
-            }
+        @if (redirectText()) {
+          <div class="hqs-note hqs-note--warning kiosk-note redirect" role="alert">
+            <span class="hqs-icon" aria-hidden="true">directions</span>
+            <span>{{ redirectText() }}</span>
           </div>
-        }
+        } @else {
+          @if (result().series; as series) {
+            <div class="row">
+              <div class="series">
+                <span [class]="seriesBadgeClass(series.code)" aria-hidden="true">{{ series.code }}</span>
+                <span>
+                  {{ t('kiosk.series.from') }}
+                  <strong>{{ local(series.name_ms, series.name_en) || series.code }}</strong>
+                  @if (local(series.counters_ms, series.counters_en); as counters) {
+                    <span> · {{ counters }}</span>
+                  }
+                </span>
+              </div>
+            </div>
+          }
 
-        @if (result().self_payment && !result().already_checked_in) {
-          <p class="hqs-muted self-pay" data-testid="self-payment-hint">{{ t('kiosk.result.self_payment_hint') }}</p>
-        }
-
-        @if (declarable().length) {
-          <div class="declare">
-            @for (cat of declarable(); track cat.code) {
-              <button
-                type="button"
-                class="hqs-btn hqs-btn--lg hqs-btn--block declare__btn"
-                [class.hqs-btn--primary]="declared().includes(cat.code)"
-                [class.hqs-btn--secondary]="!declared().includes(cat.code)"
-                [attr.aria-pressed]="declared().includes(cat.code)"
-                [attr.data-category]="cat.code"
-                (click)="toggleDeclared.emit(cat.code)"
-              >
-                {{ declared().includes(cat.code) ? '✓ ' : '' }}{{ t('kiosk.declare.label', { label: inSentence(local(cat.label_ms, cat.label_en) || cat.code) }) }}
-              </button>
-              @if (cat.requires_proof) {
-                <p class="hqs-muted declare__proof">{{ t('kiosk.declare.proof') }}</p>
+          @if (declarable().length) {
+            <div class="row declare">
+              @for (cat of declarable(); track cat.code) {
+                <button
+                  type="button"
+                  class="declare__btn kiosk-press"
+                  [class.declare__btn--on]="declared().includes(cat.code)"
+                  [attr.aria-pressed]="declared().includes(cat.code)"
+                  [attr.data-category]="cat.code"
+                  (click)="toggleDeclared.emit(cat.code)"
+                >
+                  <span class="declare__box hqs-icon" aria-hidden="true">{{
+                    declared().includes(cat.code) ? 'check_box' : 'check_box_outline_blank'
+                  }}</span>
+                  <span>{{ t('kiosk.declare.label', { label: inSentence(local(cat.label_ms, cat.label_en) || cat.code) }) }}</span>
+                </button>
+                @if (cat.requires_proof) {
+                  <p class="kiosk-muted declare__proof">{{ t('kiosk.declare.proof') }}</p>
+                }
               }
-            }
-            @if (priorityHint()) {
-              <div class="hqs-note hqs-note--info">{{ t('kiosk.declare.priority_hint') }}</div>
-            }
-          </div>
+              @if (priorityHint()) {
+                <div class="hqs-note hqs-note--info kiosk-note">
+                  <span class="hqs-icon" aria-hidden="true">info</span>
+                  <span>{{ t('kiosk.declare.priority_hint') }}</span>
+                </div>
+              }
+            </div>
+          }
+
+          @if (result().self_payment && !result().already_checked_in) {
+            <div class="row row--pay">
+              <span class="row__icon row__icon--muted hqs-icon" aria-hidden="true">payments</span>
+              <p class="kiosk-muted self-pay" data-testid="self-payment-hint">{{ t('kiosk.result.self_payment_hint') }}</p>
+            </div>
+          }
         }
-      }
+      </section>
 
       @if (result().already_checked_in) {
-        <div class="hqs-note hqs-note--info">{{ t('kiosk.result.already') }}</div>
+        <div class="hqs-note hqs-note--info kiosk-note">
+          <span class="hqs-icon" aria-hidden="true">info</span>
+          <span>{{ t('kiosk.result.already') }}</span>
+        </div>
       } @else if (!result().eligible) {
-        <div class="hqs-note hqs-note--warning">
-          @if (opensAt()) {
-            {{ t('kiosk.result.before_window', { time: i18n.formatTime(opensAt()) }) }}
-          } @else {
-            {{ t('kiosk.result.not_eligible') }}
-          }
+        <div class="hqs-note hqs-note--warning kiosk-note">
+          <span class="hqs-icon" aria-hidden="true">schedule</span>
+          <span>
+            @if (opensAt()) {
+              {{ t('kiosk.result.before_window', { time: i18n.formatTime(opensAt()) }) }}
+            } @else {
+              {{ t('kiosk.result.not_eligible') }}
+            }
+          </span>
         </div>
       }
 
       @if (errorText()) {
-        <div class="hqs-note hqs-note--danger" role="alert">{{ errorText() }}</div>
+        <div class="hqs-note hqs-note--danger kiosk-note" role="alert">
+          <span class="hqs-icon" aria-hidden="true">error</span>
+          <span>{{ errorText() }}</span>
+        </div>
       }
 
+    </main>
+
+    <footer class="kiosk-foot foot">
+      <button type="button" class="hqs-btn hqs-btn--secondary hqs-btn--lg" (click)="back.emit()">
+        <span class="hqs-icon" aria-hidden="true">arrow_back</span>
+        {{ t('common.back') }}
+      </button>
       @if (redirectText()) {
         <button
           type="button"
-          class="hqs-btn hqs-btn--primary hqs-btn--lg hqs-btn--block done"
+          class="hqs-btn hqs-btn--primary hqs-btn--lg done"
           (click)="done.emit()"
         >
           {{ t('kiosk.ticket.done') }}
@@ -125,66 +165,82 @@ import { I18nService } from '@hqs/i18n';
       } @else {
         <button
           type="button"
-          class="hqs-btn hqs-btn--primary hqs-btn--lg hqs-btn--block checkin"
+          class="hqs-btn hqs-btn--primary hqs-btn--lg checkin"
           [disabled]="!canCheckIn()"
           (click)="checkIn.emit()"
         >
+          @if (busy()) {
+            <span class="hqs-icon kiosk-spin" aria-hidden="true">progress_activity</span>
+          }
           {{ busy() ? t('common.loading') : result().self_payment ? t('kiosk.result.checkin_pay') : t('kiosk.result.checkin') }}
         </button>
       }
-    </section>
+    </footer>
   `,
   styles: `
-    :host {
+    .main {
+      max-width: 768px;
+    }
+    .intro {
       display: flex;
       flex-direction: column;
-      gap: 20px;
-      min-height: 100%;
-    }
-    .top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .panel {
-      display: grid;
-      gap: 16px;
-      padding: 24px;
-    }
-    .title {
-      font-size: 30px;
-      font-weight: 700;
-      color: var(--hqs-navy);
+      gap: var(--hqs-space-xs);
     }
     .meta {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: var(--hqs-space-sm);
       align-items: center;
-      font-size: 16px;
+    }
+    .panel {
+      display: flex;
+      flex-direction: column;
+      padding: var(--hqs-space-xs) var(--hqs-space-xl);
+    }
+    .row {
+      display: flex;
+      flex-direction: column;
+      gap: var(--hqs-space-sm);
+      padding: var(--hqs-space-md) 0;
+      border-bottom: 1px solid var(--hqs-line);
+    }
+    .row:last-child {
+      border-bottom: 0;
+    }
+    .row__head {
+      display: flex;
+      align-items: center;
+      gap: var(--hqs-space-md);
+    }
+    .row__icon {
+      flex: none;
+      font-size: 30px;
+      color: var(--hqs-teal);
+    }
+    .row__icon--muted {
+      color: var(--hqs-muted);
     }
     .subtitle {
-      font-size: 18px;
+      font-size: 24px;
+      line-height: 34px;
       font-weight: 700;
-      margin-top: 8px;
     }
     .appts {
       list-style: none;
       margin: 0;
       padding: 0;
       display: grid;
-      gap: 10px;
+      gap: var(--hqs-space-sm);
     }
     .appt {
       display: grid;
-      grid-template-columns: 80px minmax(0, 1fr) auto;
+      grid-template-columns: 96px minmax(0, 1fr) auto;
       align-items: center;
-      gap: 14px;
-      padding: 14px 16px;
+      gap: var(--hqs-space-md);
+      padding: var(--hqs-space-md);
       border: 1px solid var(--hqs-line);
       border-radius: var(--hqs-radius);
       background: var(--hqs-bg);
-      font-size: 18px;
     }
     .appt__time {
       font-weight: 700;
@@ -194,37 +250,69 @@ import { I18nService } from '@hqs/i18n';
     .appt__station {
       display: flex;
       flex-direction: column;
-      font-size: 15px;
+      min-width: 0;
     }
     .appt__station strong {
-      font-size: 18px;
+      font-weight: 700;
     }
     .series {
-      font-size: 20px;
-      padding: 14px 16px;
-      border-radius: var(--hqs-radius);
-      background: var(--hqs-bg);
-      border: 1px solid var(--hqs-line);
-      color: var(--hqs-navy);
+      display: flex;
+      align-items: center;
+      gap: var(--hqs-space-md);
+      color: var(--hqs-text);
     }
-    .series strong {
-      color: var(--hqs-teal-dark);
+    .series .hqs-series {
+      flex: none;
     }
     .redirect {
-      font-size: 24px;
+      margin: var(--hqs-space-lg) 0;
       font-weight: 600;
-      line-height: 1.35;
     }
     .declare {
-      display: grid;
-      gap: 8px;
+      gap: var(--hqs-space-xs);
     }
     .declare__btn {
-      font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: var(--hqs-space-md);
+      width: 100%;
+      min-height: var(--hqs-btn-h-lg);
+      padding: var(--hqs-space-sm) var(--hqs-space-lg);
+      border: 1px solid var(--hqs-line);
+      border-radius: var(--hqs-radius-lg);
+      background: var(--hqs-bg);
+      color: var(--hqs-text);
+      font-size: 24px;
+      line-height: 32px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .declare__btn--on {
+      border-color: var(--hqs-teal);
+      background: var(--hqs-teal-soft);
+      color: var(--hqs-on-teal-soft);
+      font-weight: 600;
+    }
+    .declare__box {
+      flex: none;
+      font-size: 34px;
+      color: var(--hqs-border-strong);
+    }
+    .declare__btn--on .declare__box {
+      color: var(--hqs-teal);
     }
     .declare__proof {
-      font-size: 14px;
-      margin: 0 0 4px;
+      margin: 0 0 var(--hqs-space-xs) var(--hqs-space-md);
+    }
+    /* The one primary action stays in view in the footer bar, beside Back. */
+    .foot .checkin,
+    .foot .done {
+      flex: 1;
+    }
+    .row--pay {
+      flex-direction: row;
+      align-items: flex-start;
+      gap: var(--hqs-space-md);
     }
   `,
 })
@@ -244,6 +332,8 @@ export class ResultScreen {
   readonly checkIn = output<void>();
   readonly done = output<void>();
   readonly toggleDeclared = output<string>();
+
+  protected readonly seriesBadgeClass = seriesBadgeClass;
 
   protected readonly redirectText = computed(() => {
     const r = this.redirect();

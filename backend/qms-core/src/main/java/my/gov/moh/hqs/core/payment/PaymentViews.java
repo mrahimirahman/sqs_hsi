@@ -23,6 +23,7 @@ public final class PaymentViews {
 
     /** The kiosk's self-check-in answer: the ticket block is filled once a number was issued ({@code payment.state}). */
     public record SelfCheckInResponse(PaymentView payment, UUID visitId, String ticket, List<QueueViews.StepView> journey, String trackerToken,
-                                      String trackerUrl, Instant issuedAt, SeriesRef series, String priorityCategory) {
+                                      String trackerUrl, Instant issuedAt, SeriesRef series, String priorityCategory,
+                                      my.gov.moh.hqs.core.visit.VisitViews.GroupView group) {
     }
 }

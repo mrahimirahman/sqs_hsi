@@ -116,6 +116,24 @@ describe('DoorStore', () => {
     expect(store.lastHeartbeat()).toBe('2026-12-06T02:25:00Z');
   });
 
+  it('goes on break on service_point.paused and back on resumed; another room is ignored', () => {
+    const pause = (type: string, id = 'ORT-R3'): SseEvent => ({
+      type,
+      data: { station_id: 'CLN-ORT', service_point: { id, label: 'Room' }, reason: 'Solat', at: '2026-12-06T02:30:00Z' },
+    });
+    store.apply(entry('entry.done', 'A0007', 'DONE', '2026-12-06T02:20:00Z'));
+    store.apply(pause('service_point.paused', 'ORT-R4'));
+    expect(store.paused()).toBe(false);
+    store.apply(pause('service_point.paused'));
+    expect(store.status()).toBe('paused');
+    expect(store.pauseReason()).toBe('Solat');
+    store.apply(pause('service_point.resumed'));
+    expect(store.status()).toBe('free');
+    expect(store.pauseReason()).toBeNull();
+    store.setSnapshot({ ...snapshot, current: null, paused: true });
+    expect(store.status()).toBe('paused');
+  });
+
   it('reads the staff name but never a patient field', () => {
     store.setSnapshot(leakySnapshot);
     expect(store.staffName()).toBe('Dr. Farah Hanim');
@@ -285,5 +303,23 @@ describe('App (door display)', () => {
     sse.connection.setState('live');
     await settle(fixture);
     expect(text()).not.toContain('Mod terhad');
+  });
+  it('shows "Rehat" with no number while the room is on break (API-S23), then resumes', async () => {
+    http.expectOne('/api/v1/device/doors/ORT-R3/snapshot').flush({ ...snapshot, current: null, paused: true, paused_at: '2026-12-06T02:30:00Z' });
+    await settle(fixture);
+    expect(status()).toBe('paused');
+    expect(host().querySelector('[data-testid="door-paused"]')).not.toBeNull();
+    expect(host().querySelector('[data-testid="door-paused-badge"]')?.textContent).toContain('Rehat');
+    expect(text()).toContain('On break');
+    expect(text()).toContain('Sila tunggu');
+    expect(text()).toContain('A0008'); // the next tickets stay in the footer
+    expect(text()).not.toContain('Kosong');
+
+    sse.connection.setState('live');
+    sse.connection.emit({ type: 'service_point.resumed', data: { station_id: 'CLN-ORT', service_point: { id: 'ORT-R3', label: 'Room 3' } } });
+    await settle(fixture);
+    expect(host().querySelector('[data-testid="door-paused"]')).toBeNull();
+    expect(status()).toBe('free');
+    expect(text()).toContain('Kosong');
   });
 });

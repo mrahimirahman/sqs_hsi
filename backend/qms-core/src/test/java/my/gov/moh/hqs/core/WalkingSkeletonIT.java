@@ -62,6 +62,8 @@ class WalkingSkeletonIT {
     @Autowired QueueService queue;
     @Autowired QueueQueries queries;
     @Autowired JdbcTemplate jdbc;
+    @Autowired my.gov.moh.hqs.core.admin.DeviceMetrics deviceMetrics;
+    @Autowired io.micrometer.core.instrument.MeterRegistry meterRegistry;
     @Autowired FakeHisApiClient fakeHis;
     @Autowired FakeIpaymentGateway fakeIpayment;
     @Autowired JourneyEngine journeyEngine;
@@ -524,12 +526,22 @@ class WalkingSkeletonIT {
         String counter = jwt(client, "kaunter2", List.of("COUNTER"), List.of());
         String clinic = jwt(client, "drsiti", List.of("CLINIC"), List.of("CLN-ORT", "CLN-EYE"));
         String admin = jwt(client, "admin1", List.of("ADMIN"), List.of());
+        // appointments must fall on today's service date in Kuala Lumpur, whatever the hour the suite runs
+        java.time.ZoneId kl = java.time.ZoneId.of("Asia/Kuala_Lumpur");
+        Instant dayStart = LocalDate.now(kl).atStartOfDay(kl).toInstant();
+        Instant dayEnd = dayStart.plus(1, ChronoUnit.DAYS).minus(2, ChronoUnit.MINUTES);
         Instant soon = Instant.now().plus(10, ChronoUnit.MINUTES);
+        if (soon.isAfter(dayEnd)) soon = Instant.now().minus(10, ChronoUnit.MINUTES);
         hisData.upsertPatient(new HisDataService.PatientData("HSI10333", "900303015511", "AINA BINTI ROSLI", LocalDate.of(1990, 3, 3), "F", "0121110001", Set.of()), "s1", Instant.now());
         hisData.upsertAppointment("APPT-T10-AINA", "HSI10333", "ORT-OPD", soon, "SCHEDULED", "s2", Instant.now());
         hisData.upsertPatient(new HisDataService.PatientData("HSI10334", "880404015522", "BALA A/L KUMAR", LocalDate.of(1988, 4, 4), "M", "0121110002", Set.of()), "s3", Instant.now());
         hisData.upsertPatient(new HisDataService.PatientData("HSI10335", "950505015533", "CHONG MEI", LocalDate.of(1995, 5, 5), "F", "0121110003", Set.of()), "s4", Instant.now());
-        hisData.upsertAppointment("APPT-T10-CHONG", "HSI10335", "ORT-OPD", Instant.now().plus(5, ChronoUnit.HOURS), "SCHEDULED", "s5", Instant.now());
+        // outside the check-in window but still today in Kuala Lumpur, so the test also passes in the evening
+        // (allow-early does not check the clock, so late in the evening an earlier slot today keeps the S14 assertion valid)
+        Instant later = Instant.now().plus(5, ChronoUnit.HOURS);
+        if (later.isAfter(dayEnd)) later = Instant.now().minus(5, ChronoUnit.HOURS);
+        if (later.isBefore(dayStart.plus(1, ChronoUnit.MINUTES))) later = dayStart.plus(1, ChronoUnit.MINUTES);
+        hisData.upsertAppointment("APPT-T10-CHONG", "HSI10335", "ORT-OPD", later, "SCHEDULED", "s5", Instant.now());
         hisData.upsertPatient(new HisDataService.PatientData("HSI10336", "920606015544", "DEVI A/P RAJ", LocalDate.of(1992, 6, 6), "F", "0121110004", Set.of()), "s6", Instant.now());
         hisData.upsertAppointment("APPT-T10-DEVI", "HSI10336", "EYE-OPD", soon, "SCHEDULED", "s7", Instant.now());
 
@@ -692,6 +704,11 @@ class WalkingSkeletonIT {
         assertThat(tv1.get("version")).isEqualTo("0.1.0-test");
         Map<?, ?> door2 = devices.stream().map(d -> (Map<?, ?>) d).filter(d -> "door-1".equals(d.get("id"))).findFirst().orElseThrow();
         assertThat(door2.get("online")).as("never heartbeated in this run").isEqualTo(false);
+        // the same state reaches Prometheus for the Grafana "Devices" row
+        deviceMetrics.refresh();
+        assertThat(meterRegistry.get("qms.device.up").tag("device", "tv-1").gauge().value()).isEqualTo(1.0);
+        assertThat(meterRegistry.get("qms.device.up").tag("device", "door-1").gauge().value()).isEqualTo(0.0);
+        assertThat(meterRegistry.get("qms.devices").tag("kind", "TV").tag("state", "online").gauge().value()).isGreaterThanOrEqualTo(1.0);
 
         ResponseEntity<String> created = postJson(client, admin, "/admin/devices", Map.of("id", "tv-9", "kind", "TV", "label", "TV, test bay", "station_ids", List.of("CLN-ORT")));
         assertThat(created.getStatusCode()).as(created.getBody()).isEqualTo(HttpStatus.CREATED);
@@ -706,6 +723,64 @@ class WalkingSkeletonIT {
         assertThat(client.post().uri("/device/heartbeat").header("X-Device-Key", rotated).contentType(MediaType.APPLICATION_JSON).body(Map.of("version", "0.1.0"))
                 .retrieve().onStatus(x -> true, (q, r) -> { }).toBodilessEntity().getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(postJson(client, counter, "/admin/devices", Map.of("id", "tv-10", "kind", "TV", "label", "x")).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @Order(12)
+    void roomOnBreakRefusesCallNextAndPreviewMatchesTheSelector() {
+        // API-S23..S25, EV-15/EV-16: Rehat → call-next 409 SERVICE_POINT_PAUSED → Sambung → call-next picks the previewed entry
+        RestClient client = RestClient.builder().baseUrl("http://localhost:" + port + "/api/v1").build();
+        String counter = jwt(client, "kaunter4", List.of("COUNTER"), List.of());
+        String doctor = jwt(client, "drmed", List.of("CLINIC"), List.of("CLN-MED"));
+        String eyeDoctor = jwt(client, "dreye", List.of("CLINIC"), List.of("CLN-EYE"));
+        hisData.upsertPatient(new HisDataService.PatientData("HSI10338", "910808015566", "GITA A/P MOHAN", LocalDate.of(1991, 8, 8), "F", "0121110006", Set.of()), "r1", Instant.now());
+        hisData.upsertAppointment("APPT-T12-GITA", "HSI10338", "MED-OPD", Instant.now().plus(10, ChronoUnit.MINUTES), "SCHEDULED", "r2", Instant.now());
+        ResponseEntity<String> checkedIn = postJson(client, counter, "/staff/visits", Map.of("mrn", "HSI10338"));
+        assertThat(checkedIn.getStatusCode()).as(checkedIn.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        // S25: the preview names someone and has no side effects
+        Map<?, ?> preview = client.get().uri("/staff/service-points/MED-R5/next-preview").header(HttpHeaders.AUTHORIZATION, "Bearer " + doctor).retrieve().body(Map.class);
+        assertThat(((Map<?, ?>) preview.get("service_point")).get("paused")).isEqualTo(false);
+        Map<?, ?> previewed = (Map<?, ?>) preview.get("next");
+        assertThat(previewed).as("someone is eligible at the medical clinic").isNotNull();
+        assertThat(previewed.get("status")).isEqualTo("WAITING");
+        assertThat(client.get().uri("/staff/service-points/MED-R5/next-preview").header(HttpHeaders.AUTHORIZATION, "Bearer " + eyeDoctor)
+                .retrieve().onStatus(x -> true, (q, r) -> { }).toBodilessEntity().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        // S23: only an operator of the station may pause; pausing twice keeps the first time
+        assertThat(postJson(client, eyeDoctor, "/staff/service-points/MED-R5/pause", Map.of()).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<String> paused = postJson(client, doctor, "/staff/service-points/MED-R5/pause", Map.of("reason", "Solat"));
+        assertThat(paused.getStatusCode()).as(paused.getBody()).isEqualTo(HttpStatus.OK);
+        Map<?, ?> pausedSp = (Map<?, ?>) json(paused.getBody()).get("service_point");
+        assertThat(pausedSp.get("paused")).isEqualTo(true);
+        assertThat(pausedSp.get("pause_reason")).isEqualTo("Solat");
+        Map<?, ?> again = (Map<?, ?>) json(postJson(client, doctor, "/staff/service-points/MED-R5/pause", Map.of()).getBody()).get("service_point");
+        assertThat(again.get("paused_at")).isEqualTo(pausedSp.get("paused_at"));
+
+        // call-next on a paused room is refused; the door snapshot shows the break; EV-15 is in the outbox for the room
+        ResponseEntity<String> refused = postJson(client, doctor, "/staff/service-points/MED-R5/call-next", Map.of());
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(json(refused.getBody()).get("code")).isEqualTo("SERVICE_POINT_PAUSED");
+        Map<?, ?> door = client.get().uri("/device/doors/MED-R5/snapshot").header("X-Device-Key", "dev-door-1").retrieve().body(Map.class);
+        assertThat(door.get("paused")).isEqualTo(true);
+        assertThat(jdbc.queryForObject("select count(*) from outbox_event where event_type = 'service_point.paused' and service_point_id = 'MED-R5'", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from audit_log where action = 'service_point.pause' and target_id = 'MED-R5'", Integer.class)).isEqualTo(1);
+
+        // S24: resume, then call-next picks exactly the previewed entry
+        ResponseEntity<String> resumed = postJson(client, doctor, "/staff/service-points/MED-R5/resume", Map.of());
+        assertThat(resumed.getStatusCode()).as(resumed.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(((Map<?, ?>) json(resumed.getBody()).get("service_point")).get("paused")).isEqualTo(false);
+        Map<?, ?> before = (Map<?, ?>) client.get().uri("/staff/service-points/MED-R5/next-preview").header(HttpHeaders.AUTHORIZATION, "Bearer " + doctor)
+                .retrieve().body(Map.class).get("next");
+        ResponseEntity<String> called = postJson(client, doctor, "/staff/service-points/MED-R5/call-next", Map.of());
+        assertThat(called.getStatusCode()).as(called.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(((Map<?, ?>) json(called.getBody()).get("entry")).get("ticket")).isEqualTo(before.get("ticket"));
+        assertThat(client.get().uri("/device/doors/MED-R5/snapshot").header("X-Device-Key", "dev-door-1").retrieve().body(Map.class).get("paused")).isEqualTo(false);
+
+        // a room with a patient at the door cannot go on break until it is finished or skipped
+        ResponseEntity<String> busy = postJson(client, doctor, "/staff/service-points/MED-R5/pause", Map.of());
+        assertThat(busy.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(json(busy.getBody()).get("code")).isEqualTo("SERVICE_POINT_BUSY");
     }
 
     private static Map<?, ?> eyeRow(RestClient client, String jwt, String ticket) {

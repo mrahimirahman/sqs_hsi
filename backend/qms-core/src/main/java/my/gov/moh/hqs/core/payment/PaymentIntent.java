@@ -64,6 +64,9 @@ public class PaymentIntent {
     private String receiptNo;
     @Column(name = "visit_id")
     private UUID visitId;
+    /** REQ-62: the family member's visit whose group this visit joins once the number is issued. */
+    @Column(name = "group_visit_id")
+    private UUID groupVisitId;
     @Column(nullable = false)
     private int attempts;
     @Column(name = "last_error")
@@ -109,6 +112,8 @@ public class PaymentIntent {
     public void recordFailed(String error, Instant now) { attempts++; lastError = error; state = State.RECORD_FAILED; updatedAt = now; }
     public void fail(State failure, Instant now) { state = failure; updatedAt = now; }
     public void attachVisit(UUID visitId, Instant now) { this.visitId = visitId; updatedAt = now; }
+    public void linkGroup(UUID groupVisitId) { this.groupVisitId = groupVisitId; }
+    public UUID getGroupVisitId() { return groupVisitId; }
 
     /** Still waiting for the patient to pay. */
     public boolean isPending() { return state == State.PENDING; }

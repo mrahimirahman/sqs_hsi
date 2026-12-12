@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -42,6 +43,13 @@ public class ServicePoint {
     private int sortOrder;
     @Column(name = "series_codes", nullable = false)
     private String seriesCodes = "";
+    /** Room on break ("Rehat", API-S23): set while paused; call-next answers 409 SERVICE_POINT_PAUSED. */
+    @Column(name = "paused_at")
+    private Instant pausedAt;
+    @Column(name = "paused_by")
+    private String pausedBy;
+    @Column(name = "pause_reason")
+    private String pauseReason;
 
     protected ServicePoint() {
     }
@@ -83,6 +91,32 @@ public class ServicePoint {
         }
     }
 
+    /** Starts a break; returns false when the point was already paused (the first pause time is kept). */
+    public boolean pause(String staffId, String reason, Instant at) {
+        if (pausedAt != null) {
+            return false;
+        }
+        this.pausedAt = at;
+        this.pausedBy = staffId;
+        this.pauseReason = reason == null || reason.isBlank() ? null : reason.trim();
+        return true;
+    }
+
+    /** Ends the break; returns false when the point was not paused. */
+    public boolean resume() {
+        if (pausedAt == null) {
+            return false;
+        }
+        this.pausedAt = null;
+        this.pausedBy = null;
+        this.pauseReason = null;
+        return true;
+    }
+
+    public boolean isPaused() {
+        return pausedAt != null;
+    }
+
     public boolean isBusy() {
         return currentEntryId != null;
     }
@@ -96,4 +130,7 @@ public class ServicePoint {
     public String getCurrentStaffId() { return currentStaffId; }
     public UUID getCurrentEntryId() { return currentEntryId; }
     public int getSortOrder() { return sortOrder; }
+    public Instant getPausedAt() { return pausedAt; }
+    public String getPausedBy() { return pausedBy; }
+    public String getPauseReason() { return pauseReason; }
 }

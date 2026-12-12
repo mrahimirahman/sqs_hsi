@@ -10,6 +10,7 @@ import {
   PublicVisitsApi,
   RedirectRef,
   SeriesRef,
+  VisitGroup,
 } from '@hqs/api';
 import { I18nService } from '@hqs/i18n';
 import { environment } from '../environments/environment';
@@ -30,6 +31,8 @@ export interface KioskTicket {
   receipt_no?: string | null;
   /** Fee zero at the HIS: no payment was needed. */
   exempt?: boolean;
+  /** REQ-62: the family group after "Daftar ahli keluarga seterusnya"; the slip lists every member's number. */
+  group?: VisitGroup | null;
 }
 
 /**
@@ -54,6 +57,8 @@ export class KioskFlow {
   private pollTimer: ReturnType<typeof setInterval> | undefined;
   /** Categories the patient declared on the result screen (e.g. BLOOD_DONOR), sent on check-in. */
   readonly declared = signal<string[]>([]);
+  /** REQ-62: the tracker token of the family member registered just before; the next check-in joins their group. */
+  readonly groupToken = signal<string | null>(null);
   /** Set by a 422 REDIRECT on check-in; the identify response's `redirect` otherwise applies. */
   private readonly checkInRedirect = signal<RedirectRef | null>(null);
 
@@ -115,6 +120,7 @@ export class KioskFlow {
         language: this.i18n.lang(),
         print: true,
         ...(this.declared().length ? { declared_categories: this.declared() } : {}),
+        ...(this.groupToken() ? { group_token: this.groupToken()! } : {}),
       });
       this.ticket.set({
         ticket: res.ticket,
@@ -124,6 +130,7 @@ export class KioskFlow {
         issued_at: res.print_payload?.issued_at,
         series: res.series ?? null,
         existing: false,
+        group: res.group ?? null,
       });
       this.step.set('ticket');
     } catch (err) {
@@ -154,6 +161,7 @@ export class KioskFlow {
         identify_ref: id.identify_ref,
         language: this.i18n.lang(),
         ...(this.declared().length ? { declared_categories: this.declared() } : {}),
+        ...(this.groupToken() ? { group_token: this.groupToken()! } : {}),
       });
       this.applySelfCheckIn(res);
     } catch (err) {
@@ -201,6 +209,7 @@ export class KioskFlow {
         existing: false,
         receipt_no: res.payment.receipt_no ?? null,
         exempt: res.payment.exempt,
+        group: res.group ?? null,
       });
       this.step.set('ticket');
       return;
@@ -241,9 +250,27 @@ export class KioskFlow {
     );
   }
 
+  /**
+   * REQ-62 "Daftar ahli keluarga seterusnya": back to the MRN screen with the ticket just issued as the family anchor,
+   * so the next visit joins its group (the slip then lists both numbers).
+   */
+  addFamilyMember(): void {
+    const current = this.ticket();
+    if (!current?.tracker_token || current.existing) return;
+    this.stopPolling();
+    this.payment.set(null);
+    this.clearSelection();
+    this.groupToken.set(current.tracker_token);
+    this.error.set(null);
+    this.identified.set(null);
+    this.ticket.set(null);
+    this.step.set('identify');
+  }
+
   reset(): void {
     this.stopPolling();
     this.payment.set(null);
+    this.groupToken.set(null);
     this.clearSelection();
     this.busy.set(false);
     this.error.set(null);

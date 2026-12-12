@@ -20,7 +20,7 @@
 | NFR-12 | Observability | Traces, metrics and structured logs for every service with request correlation; dashboards for queue health, HIS link, notifications | required | required | Review |
 | NFR-13 | Alerting | Alerts for DLQ growth, HIS silence > 10 min in opening hours, SSE fan-out lag > 5 s, station occupancy ≥ `HOLD_ON`, failed notifications > 5 % | required | required | Alert tests |
 | NFR-14 | Accessibility | Patient apps meet WCAG 2.1 AA; kiosk touch targets ≥ 44 px; contrast ≥ 4.5:1; screen-reader labels | required | required | axe audit, manual |
-| NFR-15 | Languages | BM and EN everywhere; Mandarin and Tamil on kiosk, PWA and audio | required | required | Review |
+| NFR-15 | Languages | BM and EN only, everywhere (kiosk, PWA, TV audio, notifications); Mandarin and Tamil removed from scope on 11 Dec 2026 (user decision) | required | required | Review |
 | NFR-16 | Browser support | PWA: iOS 16.4+ Safari, Android Chrome and Samsung Internet (last 2 years), desktop evergreen; kiosk and displays: Chromium kiosk mode | required | required | Device lab |
 | NFR-17 | HIS compatibility | `qms-client` compiles and runs on Java 8 with no transitive dependency on `jakarta.*`, Spring or Vaadin | required | required | CI build on JDK 8 |
 | NFR-18 | Time | All servers and devices synchronised by NTP; server time is authoritative (EC-16); facility timezone Asia/Kuala_Lumpur | required | required | Monitoring |
@@ -56,6 +56,20 @@
 - Dashboards: *Queue health* (entries by state per station, call latency, occupancy, holds), *HIS link* ([05 §10](05-his-integration.md) metrics), *Notifications* ([07 §6](07-notifications.md)), *Platform* (JVM, DB, Redis, MQ), *Devices* (heartbeats, offline minutes).
 - Logs: JSON, with `request_id`, `facility`, `station_id`, `actor` (id only); never IC, name or phone ([08 §6](08-security-pdpa.md)).
 - Business metrics are derived from CallEvent, not from logs.
+- Station capacity alerts (REQ-52, [02 §11](02-queue-algorithm.md)), built 11 Dec 2026 in `qms-core` (Prometheus names; not yet on a Grafana dashboard):
+
+| Metric | Type | Labels | Meaning |
+|---|---|---|---|
+| `qms_station_wait_alert` | gauge | `station` | 1 while a WAIT alert is active at the station, else 0 |
+| `qms_station_queue_length_alert` | gauge | `station` | 1 while a QUEUE_LENGTH alert is active, else 0 |
+| `qms_station_longest_wait_minutes` | gauge | `station` | Longest current wait among WAITING entries, updated every `ALERT_EVAL_SEC` |
+| `qms_station_alerts_raised_total` | counter | `station`, `kind` | Capacity alerts raised |
+
+- Wait-time prediction (REQ-58, [02 §7.1](02-queue-algorithm.md)), built 11 Dec 2026 in `qms-core` (not yet on a Grafana dashboard):
+
+| Metric | Type | Labels | Meaning |
+|---|---|---|---|
+| `qms_prediction_abs_error_minutes` | distribution summary (buckets 1–120 min) | `station` | \|estimate shown at join − actual wait to the first call\| in minutes, recorded at the first call; pharmacy excluded. The share under the P80 band approximates the REQ-58 target (70 % of calls inside the displayed range) |
 
 ## 5. Backup and recovery
 
@@ -76,5 +90,34 @@
 | RB-07 | End-of-day sweep did not run; visits left open |
 | RB-08 | Rollback to iQMS for one clinic ([12](12-migration-iqms.md)) |
 
+## 7. TV audio: assets and devices (11 Dec 2026)
+
+Operational notes for the voice announcements (REQ-55; behaviour in [07 §9](07-notifications.md)).
+
+| Topic | Note |
+|---|---|
+| Assets | `frontend/apps/tv-display/public/audio`: `manifest.json`, `chime.wav`, `ms/` and `en/` with 58 clips each (about 2.5 MB as WAV). Shipped with the TV app build; replacing a clip means a rebuild and redeploy of the TV app. MP3 or OGG are accepted if the paths in `manifest.json` change. |
+| Placeholder clips | The clips in the repository are synthetic and marked `placeholder` in `manifest.json`. Recording the real clips (BM and EN, one speaker per language, trimmed, normalised) is an HSI task before go-live (OQ-29); the list is in `public/audio/README.md`. |
+| Kiosk flag | TVs run Chrome or Chromium in kiosk mode with `--autoplay-policy=no-user-gesture-required`, so sound plays after a reboot without a tap. Without it the TV shows the "Hidupkan bunyi" overlay until someone taps the screen (a TV without touch needs a mouse once). |
+| Per-device settings | `?audio=on\|off` and `?voice=…` in the TV's start URL. Sound comes from each TV device: in an area with several TVs, switch audio on for one TV per audio zone (four zones in the HSI pilot) and off for the others, so calls are not heard twice out of step. |
+| Offline | The service worker caches `/audio/**` (`ngsw-config.json`), so announcements keep playing during an outage (NFR-09). The edge node does not cache audio yet. |
+| Time | Calls older than `ANNOUNCE_MAX_AGE_SEC` are skipped by comparing the event time with the TV clock, so TVs need NTP (NFR-18); a TV whose clock is fast skips calls. |
+| Browser voice | The fallback for a missing clip uses the operating system's voices; BM needs an installed Malay (`ms-*`) voice, otherwise BM is silent for that sentence. |
+
+## 8. Scheduled jobs (11 Dec 2026)
+
+Background jobs in `qms-core`, listed for the runbooks (RB-07 covers a sweep that did not run). Intervals are the constants of [02](02-queue-algorithm.md) and [07](07-notifications.md) where one exists; all run in the facility time zone (NFR-18).
+
+| Job | When | Does | Spec |
+|---|---|---|---|
+| Order projection | every `PROJECTION_TICK_SEC` | Recomputes the Redis rank projection and the tracker estimates | [02 §3](02-queue-algorithm.md) |
+| Virtual-hold release | every 60 s | Releases held entries past `MAX_HOLD_MIN` | [02 §4](02-queue-algorithm.md) |
+| Automatic no-show sweep | every `AUTO_NO_SHOW_SWEEP_SEC` | Re-queues or releases called patients at stations with the rule on | [02 §6.1](02-queue-algorithm.md) |
+| Capacity alert evaluation | every `ALERT_EVAL_SEC` | Raises and clears station alerts | [02 §11](02-queue-algorithm.md) |
+| Day-before reminder | every `REMINDER_TICK_SEC`, acts at `REMINDER_HOUR` outside `QUIET_HOURS` | Sends tomorrow's reminders; purges unused patient subscriptions | [07 §8](07-notifications.md) |
+| End-of-day sweep | every 10 min, acts at the latest closing time of the day + 1 h | Open visits → ABANDONED (EC-10) | [03 §4](03-journey-rules.md) |
+| Wait profile rebuild | nightly at 02:15 facility time (cron property `hqs.queue.prediction-rebuild-cron`); on demand through API-A26 | Replaces `station_wait_profile` from the last `PREDICTION_HISTORY_WEEKS` weeks; a failed run is logged and the previous profile stays in use | [02 §7.1](02-queue-algorithm.md) |
+| Lab fasting cut-off | every minute | Re-applies the fasting weight at LAB stations and removes it at `FASTING_PRIORITY_UNTIL`, even when the lab queue does not change | [02 §12](02-queue-algorithm.md) |
+
 ---
-*Requirements covered: REQ-27 (offline), REQ-31 (capacity of KPI queries), NFR-01..NFR-22 (definitions).*
+*Requirements covered: REQ-27 (offline), REQ-31 (capacity of KPI queries), REQ-52 (capacity alert metrics), REQ-55 (TV audio operations), REQ-58 (prediction accuracy metric, rebuild job), REQ-61 (fasting cut-off job), NFR-01..NFR-22 (definitions).*

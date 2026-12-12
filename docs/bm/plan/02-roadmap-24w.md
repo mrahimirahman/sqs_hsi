@@ -17,7 +17,7 @@
 | D · Deployment & go-live | 19–20 | Persekitaran produksi, keluaran HIS di HSI, latihan akhir, go-live klinik demi klinik (MG-06) | Semua klinik pilot menggunakan QMS; rollback diraptai |
 | E · Pilot beroperasi & hypercare | 21–24 | Sokongan di tapak, semakan KPI harian, pembaikan defek, penalaan pemberat dan ambang | Stabil empat minggu; laporan KPI; keputusan go untuk Fasa 2 (makmal) |
 
-Fasa seterusnya: Fasa 2 Makmal (≈10 minggu), Fasa 3 seluruh hospital (≈16 minggu), migrasi k3s ([ADR-0015](../../adr/0015-compose-first-k3s-later.md)).
+Fasa seterusnya: Fasa 2 Makmal (≈10 minggu), Fasa 3 seluruh hospital (≈16 minggu), migrasi k3s ([ADR-0015](../../adr/0015-compose-first-k3s-later.md)). Hirisan pertama giliran makmal (REQ-61, [plan/05](05-backlog.md) E18) dibina pada 11 Dis 2026 terhadap HIS mock, lebih awal daripada Fasa 2; fasa itu mengekalkan titik tangkap HIS (OQ-31), TAT makmal dan jurang EC-50..EC-53.
 
 ## 2. Pencapaian
 
@@ -38,7 +38,7 @@ Fasa seterusnya: Fasa 2 Makmal (≈10 minggu), Fasa 3 seluruh hospital (≈16 mi
 | Workstream | A · Discovery (1–6) | B · Binaan (7–16) | C · Integrasi & UAT (15–18) | D · Go-live (19–20) | E · Hypercare (21–24) |
 |---|---|---|---|---|---|
 | Backend (qms-core, worker) | Sahkan peraturan dan pemalar dengan operasi klinik; muktamadkan OpenAPI | Skeleton T-01..T-14; kemudian aliran kaunter, pemindahan, tanda segera (mark-urgent), API admin, laporan, KPI, notifikasi | Ujian prestasi dan chaos test; pembaikan | Konfigurasi produksi | Penalaan pemberat, ambang; defek |
-| Aplikasi pesakit (Angular) | Inventori peranti (OQ-13); semakan bahasa | Kiosk, tracker, TV, pintu; kemudian peringatan, selesai, find-my-ticket, temujanji saya, check-in kendiri; empat bahasa | Ujian makmal peranti; audit kebolehcapaian | Poster dan QR (MG-04 jika perlu) | Pembaikan daripada maklum balas lapangan |
+| Aplikasi pesakit (Angular) | Inventori peranti (OQ-13); semakan bahasa | Kiosk, tracker, TV, pintu; kemudian peringatan, selesai, find-my-ticket, temujanji saya, check-in kendiri; BM dan EN sahaja | Ujian makmal peranti; audit kebolehcapaian | Poster dan QR (MG-04 jika perlu) | Pembaikan daripada maklum balas lapangan |
 | Binaan HIS (Vaadin 7, outbox) | Tinjauan kod; spek antara muka; reka bentuk `qms-client`; instance ujian HIS | Penulisan outbox pada titik tangkapan; panel panggilan, konsol kaunter, konsol farmasi, dashboard, 4 skrin admin | Binaan HIS dalam instance ujian; UAT staf | Keluaran HIS di HSI (OQ-15) | Sokongan super-user; hotfix |
 | Integrasi (his-adapter) | Spek antara muka; reka bentuk penjejakan outbox; keputusan fallback (OQ-09) | Relay outbox; jadual rujukan aliran keluar; pemantau | Hujung ke hujung dengan instance ujian HIS; latihan DLQ | Pertukaran ke produksi | Pemantauan |
 | Platform dan keselamatan | Dev dan UAT di infrastruktur projek; atribut CAS; stor rahsia | Gate CI; sandaran | Semakan keselamatan; load test; latihan pemulihan (restore); keputusan pengehosan (OQ-14) | Pembinaan persekitaran produksi; semakan kesiapsiagaan | Giliran bertugas (on-call) |

@@ -8,16 +8,28 @@ import {
 import { PwaBarsComponent, ToastService } from '@hqs/ui';
 import { environment } from '../environments/environment';
 import { KioskFlow } from './kiosk-flow.service';
+import { KioskHeaderComponent } from './kiosk-header.component';
 import { IdentifyScreen } from './screens/identify.screen';
 import { PaymentScreen } from './screens/payment.screen';
 import { ResultScreen } from './screens/result.screen';
 import { TicketScreen } from './screens/ticket.screen';
 import { WelcomeScreen } from './screens/welcome.screen';
 
-/** Kiosk shell (768×1024 touch): switches screens from `KioskFlow.step` and resets when idle. */
+/**
+ * Kiosk shell (768×1024 portrait touch): the navy header band above the current screen, switched from
+ * `KioskFlow.step`; resets when idle. Each screen fills the rest of the height (see `.kiosk-screen` in styles.scss).
+ */
 @Component({
   selector: 'app-root',
-  imports: [WelcomeScreen, IdentifyScreen, ResultScreen, PaymentScreen, TicketScreen, PwaBarsComponent],
+  imports: [
+    KioskHeaderComponent,
+    WelcomeScreen,
+    IdentifyScreen,
+    ResultScreen,
+    PaymentScreen,
+    TicketScreen,
+    PwaBarsComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'kiosk-shell',
@@ -25,6 +37,7 @@ import { WelcomeScreen } from './screens/welcome.screen';
     '(keydown)': 'touched()',
   },
   template: `
+    <app-kiosk-header />
     @switch (flow.step()) {
       @case ('identify') {
         <app-identify-screen
@@ -59,7 +72,7 @@ import { WelcomeScreen } from './screens/welcome.screen';
         />
       }
       @case ('ticket') {
-        <app-ticket-screen [ticket]="flow.ticket()!" (done)="flow.reset()" />
+        <app-ticket-screen [ticket]="flow.ticket()!" (done)="flow.reset()" (addFamily)="flow.addFamilyMember()" />
       }
       @default {
         <app-welcome-screen (start)="flow.begin()" />
@@ -72,11 +85,11 @@ import { WelcomeScreen } from './screens/welcome.screen';
   `,
   styles: `
     :host {
-      display: block;
-      min-height: 100vh;
-      padding: 32px;
-      max-width: 1024px;
-      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      background: var(--hqs-bg);
     }
   `,
 })

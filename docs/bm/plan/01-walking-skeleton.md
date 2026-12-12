@@ -33,7 +33,7 @@ Dua pesakit (satu A, satu P) membuktikan susunan berwajaran dalam demo.
 | `qms-core` dengan modul visit, journey (DEPENDENCY, LAST), queue (susunan, call/recall/skip/no-show/serve), display (SSE), analytics (ringkasan), admin (seed sahaja) | UI admin, laporan, heatmap, amaran |
 | `his-adapter` dalam profile `mock`: fixture → event kanonik; aliran keluar dilog sebagai teks SIU^S14 | HL7 sebenar (Camel), CDC, fasad FHIR |
 | `notification-worker` menggunakan event dan melognya; Web Push jika masa mengizinkan (T-13) | Gateway SMS, peringatan, UI templat |
-| Kiosk (kemasukan MRN atau QR, skrin tiket), tracker pesakit, paparan TV, paparan pintu | Pembaca MyKad, klip audio, edge node, empat bahasa (BM dan EN sahaja) |
+| Kiosk (kemasukan MRN atau QR, skrin tiket), tracker pesakit, paparan TV, paparan pintu | Pembaca MyKad, klip audio, edge node (bahasa: BM dan EN sahaja; Mandarin dan Tamil dikeluarkan daripada skop pada 11 Dis 2026) |
 | `staff-web` sementara: panel klinik dan konsol farmasi | Skrin Vaadin 7, konsol kaunter, find-my-ticket, temujanji saya, check-in kendiri |
 | JWT dev login, kunci peranti, token pesakit dengan tempoh luput | CAS 3.6, senarai IP dibenarkan, geofence |
 | PostgreSQL, Redis, RabbitMQ, Prometheus, Grafana dalam Compose | Deployment MyGovCloud, sandaran, k3s |

@@ -1,5 +1,7 @@
 # Stitch prompts — SQS HSI reskin (week 1, kick-off 11 Dec 2026)
 
+> **Note:** Mandarin and Tamil were removed from scope on 11 Dec 2026 (user decision); the product supports BM and EN only, so ignore the 中文 and தமிழ் tiles below and in the mockups.
+
 Prompts for Google Stitch (stitch.withgoogle.com) to redesign the look and feel of the queue system screens. The flows, data and BM copy are the ones already built and tested (docs/spec/06, test report 11 Dec 2026); only the skin changes. Paste **block A** once as the project description, then one **screen prompt** per generation (Stitch does one screen at a time; keep the style paragraph at the top of every prompt so screens match). Reference screenshots of the current build are in `docs/test-reports/2026-12-11-phone-self-payment/shots/` — upload the matching one with the prompt and say "keep this layout and content, apply the new style".
 
 Stitch settings before starting: **Mobile** mode for the patient app, **Web** mode for kiosk, TV, door and staff screens. In the theme panel set primary `#0F766E`, background `#F6F8F7`, font *Plus Jakarta Sans*, roundness *large*. Turn on Experimental mode for higher fidelity.

@@ -20,7 +20,7 @@ Hospital Sultan Ismail kini menggunakan iQMS: tiket mengikut stesen, paparan TV,
 | MG-04 | **Ubah hala titik masuk lama (pilihan).** Jika kod QR atau URL iQMS dicetak pada poster yang masih digunakan, ubah hala ke halaman *Find my ticket* QMS semasa peralihan; jika tidak, gantikan poster. | Poster diganti atau HTTP 301 disediakan | Lalai | Go-live |
 | MG-05 | *Digugurkan 6 Dis 2026.* Operasi selari dengan penyelarasan. | — | Digugurkan | — |
 | MG-06 | **Go-live klinik demi klinik dengan jaring keselamatan.** Setiap klinik dihidupkan pada hari Isnin selepas semakan go/no-go; iQMS kekal terpasang bagi klinik tersebut selama empat minggu dan boleh diaktifkan semula dalam tempoh satu hari bekerja jika pencetus dalam §3 berlaku. | Rollback diraptai sekali sebelum go-live pertama | Muktamad | Mgg 19–20 |
-| MG-07 | **Peralihan staf dan pesakit.** Staf dilatih menggunakan skrin Vaadin sebelum go-live; pembantu lantai di ruang menunggu pada minggu pertama; papan tanda dalam empat bahasa menerangkan nombor tunggal. | Senarai kehadiran; papan tanda dipasang | Lalai | Mgg 17–21 |
+| MG-07 | **Peralihan staf dan pesakit.** Staf dilatih menggunakan skrin Vaadin sebelum go-live; pembantu lantai di ruang menunggu pada minggu pertama; papan tanda dalam BM dan EN menerangkan nombor tunggal. | Senarai kehadiran; papan tanda dipasang | Lalai | Mgg 17–21 |
 | MG-08 | **Matikan iQMS.** Selepas setiap klinik pilot stabil selama empat minggu, iQMS dihentikan bagi klinik-klinik tersebut; IT HSI memutuskan tentang pengarkiban dan lesen. | Pengesahan (sign-off) HOD IT | Muktamad | Selepas minggu 24 |
 
 ## 3. Go-live dan rollback (MG-06)
