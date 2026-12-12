@@ -111,6 +111,11 @@ class FamilyGroupIT {
         @SuppressWarnings("unchecked") List<Map<?, ?>> tokenised = (List<Map<?, ?>>) withTokens.get("members");
         assertThat(tokenised).allMatch(m -> String.valueOf(m.get("tracker_token")).startsWith("pt_"));
         String aisyahAgain = String.valueOf(tokenised.get(0).get("tracker_token"));
+        // refreshing the family strip returns the same tokens and stores nothing new (derived, not minted per call)
+        int tokenRows = jdbc.queryForObject("select count(*) from patient_token where issued_via = 'GROUP'", Integer.class);
+        Map<?, ?> again = client.get().uri("/public/visits/" + adam.trackerToken() + "/group").retrieve().body(Map.class);
+        assertThat(((Map<?, ?>) ((List<?>) again.get("members")).get(0)).get("tracker_token")).isEqualTo(aisyahAgain);
+        assertThat(jdbc.queryForObject("select count(*) from patient_token where issued_via = 'GROUP'", Integer.class)).isEqualTo(tokenRows);
         assertThat(client.get().uri("/public/visits/" + aisyahAgain).retrieve().body(Map.class).get("ticket")).isEqualTo(aisyah.visit().getTicketNo());
 
         // a companion link sees one ticket only and cannot open the group or register anyone (EC-48)

@@ -126,7 +126,7 @@ public class LocationCheckInController {
     @PostMapping("/{token}")
     public ResponseEntity<PaymentViews.SelfCheckInResponse> checkIn(@PathVariable String token, @RequestBody LocationCheckInRequest req,
                                                                     HttpServletRequest http) {
-        String key = THROTTLE_PREFIX + clientIp(http);
+        String key = THROTTLE_PREFIX + my.gov.moh.hqs.core.shared.web.ClientIp.of(http);
         throttle.check(key);
         Target target;
         IssuingLocation loc;
@@ -262,8 +262,4 @@ public class LocationCheckInController {
                 r.trackerUrl(), v.getOpenedAt(), series, v.getPriorityCategory(), null);
     }
 
-    private static String clientIp(HttpServletRequest http) {
-        String fwd = http.getHeader("X-Forwarded-For");
-        return fwd != null && !fwd.isBlank() ? fwd.split(",")[0].trim() : http.getRemoteAddr();
-    }
 }

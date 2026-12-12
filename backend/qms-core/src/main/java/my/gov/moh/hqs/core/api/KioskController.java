@@ -96,7 +96,7 @@ public class KioskController {
             VisitDtos.PrintPayload print = req.print() ? new VisitDtos.PrintPayload(r.visit().getTicketNo(), r.trackerUrl(), Instant.now(clock), journey) : null;
             VisitDtos.SeriesRef series = numbering.series(r.visit().getSeriesCode()).map(KioskController::seriesRef).orElse(null);
             return new VisitDtos.CheckInResponse(r.visit().getId(), r.visit().getTicketNo(), journey, r.trackerToken(), r.trackerUrl(), print,
-                    series, r.visit().getPriorityCategory(), visits.groupView(r.visit(), false, "KIOSK"));
+                    series, r.visit().getPriorityCategory(), visits.groupView(r.visit(), null, "KIOSK"));
         });
         return ResponseEntity.status(stored.status()).contentType(MediaType.APPLICATION_JSON).body(stored.body());
     }

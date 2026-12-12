@@ -2,6 +2,7 @@ package my.gov.moh.hqs.core.visit;
 
 import my.gov.moh.hqs.core.shared.config.HqsProperties;
 import my.gov.moh.hqs.core.shared.security.Hashing;
+import my.gov.moh.hqs.core.shared.security.Hmac;
 import my.gov.moh.hqs.core.shared.web.ApiException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -91,12 +92,11 @@ public class TokenService {
         return t;
     }
 
-    /** A companion link for the visit behind {@code visitToken}: its own secret, the same expiry as the visit token. */
-    @Transactional
     /**
      * REQ-62: the visit behind the first family member's tracker token, for "register the next family member". Only the
      * patient's own token qualifies: a companion link (read-only) cannot register anyone (EC-48). Null for no token.
      */
+    @Transactional(readOnly = true)
     public UUID groupAnchor(String groupToken) {
         if (groupToken == null || groupToken.isBlank()) {
             return null;
@@ -108,6 +108,7 @@ public class TokenService {
         return t.getVisitId();
     }
 
+    /** A companion link for the visit behind {@code visitToken}: its own secret, the same expiry as the visit token. */
     @Transactional
     public Issued issueCompanion(PatientToken visitToken) {
         String raw = "pc_" + newSecret();
@@ -117,6 +118,21 @@ public class TokenService {
     }
 
     public record Issued(PatientToken token, String raw) {
+    }
+
+    /**
+     * REQ-62 (API-P20): the tracker token a family member's phone uses to open a sibling's tracker. Derived with the
+     * server secret from the requesting token and the member's visit, so repeated calls return the same token and store
+     * one row per requester and member instead of a new secret on every refresh.
+     */
+    @Transactional
+    public String groupTokenFor(String requesterTokenHash, UUID memberVisitId, LocalDate serviceDate) {
+        String raw = "pt_g" + Hmac.sha256Hex(props.getSecurity().getJwtSecret(), "group|" + requesterTokenHash + "|" + memberVisitId).substring(0, 40);
+        String hash = Hashing.sha256Hex(raw);
+        if (!tokens.existsById(hash)) {
+            tokens.save(new PatientToken(hash, PatientToken.Scope.VISIT, memberVisitId, null, "GROUP", expiryFor(serviceDate), Instant.now(clock)));
+        }
+        return raw;
     }
 
     @Transactional

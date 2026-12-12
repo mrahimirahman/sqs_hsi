@@ -317,11 +317,12 @@ public class QueueQueries {
         List<QueueEntry> ordered = OrderingPolicy.sorted(live.stream().filter(OrderingPolicy.eligible(station, stepStatus, false)).toList(), now, urgent);
         List<QueueEntry> others = live.stream().filter(e -> !ordered.contains(e)).toList();
         List<QueueViews.EntryView> views = new ArrayList<>();
+        Map<UUID, Integer> groupSizes = new HashMap<>();
         for (QueueEntry e : ordered) {
-            views.add(view(e, station, true, null, urgent.getOrDefault(e.getVisitId(), false), language, now));
+            views.add(view(e, station, true, null, urgent.getOrDefault(e.getVisitId(), false), language, now, groupSizes));
         }
         for (QueueEntry e : others) {
-            views.add(view(e, station, false, reason(e, station, stepStatus), urgent.getOrDefault(e.getVisitId(), false), language, now));
+            views.add(view(e, station, false, reason(e, station, stepStatus), urgent.getOrDefault(e.getVisitId(), false), language, now, groupSizes));
         }
         int waiting = (int) live.stream().filter(e -> e.getStatus() == QueueEntry.Status.WAITING).count();
         int called = (int) live.stream().filter(e -> e.getStatus() == QueueEntry.Status.CALLED || e.getStatus() == QueueEntry.Status.SERVING).count();
@@ -329,7 +330,7 @@ public class QueueQueries {
         int priority = (int) live.stream().filter(QueueEntry::isPriority).count();
         int done = entries.recentlyServed(stationId, 1000).size();
         List<QueueViews.EntryView> nowCalling = entries.calledAtStation(stationId).stream()
-                .map(e -> view(e, station, false, null, urgent.getOrDefault(e.getVisitId(), false), language, now)).toList();
+                .map(e -> view(e, station, false, null, urgent.getOrDefault(e.getVisitId(), false), language, now, groupSizes)).toList();
         double occupancy = station.getWaitingCapacity() == 0 ? 0 : (double) entries.countPhysicalPresent(stationId) / station.getWaitingCapacity();
         Map<String, Object> st = new HashMap<>();
         st.put("id", station.getId());
@@ -371,6 +372,12 @@ public class QueueQueries {
     }
 
     public QueueViews.EntryView view(QueueEntry e, Station station, boolean eligible, String reason, boolean urgent, String language, Instant now) {
+        return view(e, station, eligible, reason, urgent, language, now, new HashMap<>());
+    }
+
+    /** {@code groupSizes} memoises the family-group sizes across the rows of one view (one count per group, REQ-62). */
+    QueueViews.EntryView view(QueueEntry e, Station station, boolean eligible, String reason, boolean urgent, String language, Instant now,
+                              Map<UUID, Integer> groupSizes) {
         Visit v = visits.findById(e.getVisitId()).orElse(null);
         PatientRef patient = v == null ? null : visitService.patientOf(v);
         String category = v == null ? "STANDARD" : v.getPriorityCategory();
@@ -381,7 +388,7 @@ public class QueueQueries {
         return new QueueViews.EntryView(e.getId(), e.getTicketNo(), e.getSeriesCode(), e.getStatus().name(), eligible, reason, category, urgent || e.isUrgentCategory(),
                 e.getCallCount(), waitingMin, e.getJoinedAt(), apptAt, e.getPharmacyStage() == null ? null : e.getPharmacyStage().name(),
                 e.getPresence().name(), patient, sp, journey, e.getLastCalledAt(), e.getVisitId(), e.getArrivedAt(), e.getOnMyWayAt(), e.isHeld(),
-                e.isLate(), e.getLateMin(), e.getRequeueCount(), v == null || v.getGroupId() == null ? null : visits.countByGroupId(v.getGroupId()));
+                e.isLate(), e.getLateMin(), e.getRequeueCount(), v == null || v.getGroupId() == null ? null : groupSizes.computeIfAbsent(v.getGroupId(), visits::countByGroupId));
     }
 
     /** The appointment time behind a journey step, if the step came from an appointment. */

@@ -66,11 +66,14 @@ public class ReminderService {
     private final HqsProperties props;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final my.gov.moh.hqs.core.shared.config.AdvisoryLocks locks;
 
     public ReminderService(VisitRepositories.Appointments appointments, VisitRepositories.Visits visits, AdminRepositories.Facilities facilities,
                            AdminRepositories.Stations stations, AdminRepositories.IssuingLocations locations, NotificationRepositories.Reminders reminders,
                            NotificationRepositories.PatientPushSubscriptions patientSubscriptions, OutboxPublisher outbox, AuditService audit,
-                           HqsProperties props, Clock clock, PlatformTransactionManager txManager) {
+                           HqsProperties props, Clock clock, PlatformTransactionManager txManager,
+                           my.gov.moh.hqs.core.shared.config.AdvisoryLocks locks) {
+        this.locks = locks;
         this.appointments = appointments;
         this.visits = visits;
         this.facilities = facilities;
@@ -178,7 +181,16 @@ public class ReminderService {
         return facilities.findById(props.getFacility()).map(Facility::isRemindersEnabled).orElse(false);
     }
 
-    private synchronized RunResult run(LocalDate date, ReminderSent.Trigger trigger) {
+    private RunResult run(LocalDate date, ReminderSent.Trigger trigger) {
+        // held until this run's transaction commits, so an overlapping run (admin "run now" during the tick, or a second
+        // instance) sees the reminder_sent rows instead of colliding on unique(patient_id, service_date, kind)
+        if (!locks.tryLock("reminders:" + props.getFacility() + ":" + date)) {
+            if (trigger == ReminderSent.Trigger.ADMIN) {
+                throw ApiException.conflict("REMINDER_RUN_BUSY", "A reminder run for " + date + " is in progress; try again in a minute");
+            }
+            log.info("appointment reminders for {} already running elsewhere; skipped", date);
+            return new RunResult(date, 0, 0, 0, 0, List.of());
+        }
         Facility facility = facilities.findById(props.getFacility()).orElseThrow(() -> ApiException.notFound("facility " + props.getFacility()));
         Map<UUID, List<Appointment>> byPatient = new LinkedHashMap<>();
         for (Appointment a : appointments.findByServiceDateAndStatusInOrderByScheduledAtAsc(date, REMINDABLE)) {

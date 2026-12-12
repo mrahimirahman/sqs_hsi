@@ -83,7 +83,7 @@ public class PublicVisitController {
      */
     @PostMapping("/appointments/lookup")
     public VisitDtos.LookupResponse lookup(@RequestBody VisitDtos.LookupRequest req, HttpServletRequest http) {
-        String ip = clientIp(http);
+        String ip = my.gov.moh.hqs.core.shared.web.ClientIp.of(http);
         throttle.check(ip);
         IssuingLocation loc = requirePoster(req.locationCode(), req.posterCode());
         String mrn = blankToNull(req.mrn());
@@ -180,7 +180,7 @@ public class PublicVisitController {
             throw new ApiException(HttpStatus.FORBIDDEN, "COMPANION_READ_ONLY", "A companion link cannot open the family's other tickets");
         }
         Visit v = visits.get(t.getVisitId());
-        my.gov.moh.hqs.core.visit.VisitViews.GroupView g = visits.groupView(v, true, "GROUP");
+        my.gov.moh.hqs.core.visit.VisitViews.GroupView g = visits.groupView(v, t.getTokenHash(), "GROUP");
         if (g == null) {
             throw ApiException.notFound("family group");
         }
@@ -254,7 +254,7 @@ public class PublicVisitController {
         return new VisitDtos.VisitView(v.getId(), v.getTicketNo(), v.getStatus().name(), position, journey, v.getPresence().name(), summary,
                 patient == null ? null : companionSafe(patient.masked(), role), role,
                 lab == null ? null : lab.trackerStatus(v.getId(), v.getLanguage()).orElse(null),
-                VisitDtos.ROLE_COMPANION.equals(role) ? null : visits.groupView(v, false, "TRACKER")); // a companion sees one ticket only
+                VisitDtos.ROLE_COMPANION.equals(role) ? null : visits.groupView(v, null, "TRACKER")); // a companion sees one ticket only
     }
 
     private my.gov.moh.hqs.core.lab.LabService lab;
@@ -286,12 +286,7 @@ public class PublicVisitController {
         PaymentViews.SeriesRef series = numbering.series(v.getSeriesCode())
                 .map(s -> new PaymentViews.SeriesRef(s.code(), s.getNameBm(), s.getNameEn(), s.getCountersBm(), s.getCountersEn())).orElse(null);
         return new PaymentViews.SelfCheckInResponse(null, v.getId(), v.getTicketNo(), queueQueries.journeyView(v.getId(), v.getLanguage()), r.trackerToken(),
-                r.trackerUrl(), v.getOpenedAt(), series, v.getPriorityCategory(), visits.groupView(v, false, "SELF_QR"));
-    }
-
-    private static String clientIp(HttpServletRequest http) {
-        String fwd = http.getHeader("X-Forwarded-For");
-        return fwd != null && !fwd.isBlank() ? fwd.split(",")[0].trim() : http.getRemoteAddr();
+                r.trackerUrl(), v.getOpenedAt(), series, v.getPriorityCategory(), visits.groupView(v, null, "SELF_QR"));
     }
 
     private static String blankToNull(String s) {

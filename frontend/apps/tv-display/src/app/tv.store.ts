@@ -114,6 +114,8 @@ export interface Announcement extends DisplayAnnounceEvent {
   recall?: boolean;
   /** Server time of that call event, when known (the announcer skips stale calls). */
   at?: string;
+  /** This TV's clock minus the server's, from the last heartbeat (0 until one arrives); corrects `at` for skew. */
+  clockOffsetMs?: number;
 }
 
 /**
@@ -132,6 +134,8 @@ export class TvStore {
   /** Per ticket: how many call/recall events arrived; drives the flash animation. */
   readonly flashSeq = signal<Record<string, number>>({});
   readonly lastHeartbeat = signal<string | null>(null);
+  /** Local clock minus server clock, measured on each heartbeat; keeps announcement staleness independent of TV clock skew. */
+  clockOffsetMs = 0;
   readonly updatedAt = signal<string | null>(null);
   /** Series names and counters seen per station, so a series keeps its column once its calls age out. */
   readonly seriesCatalog = signal<Record<string, Record<string, SeriesInfo>>>({});
@@ -258,6 +262,7 @@ export class TvStore {
           receivedAt: Date.now(),
           recall: lastCall?.recall ?? false,
           at: lastCall?.at,
+          clockOffsetMs: this.clockOffsetMs,
         });
         if (typeof data.priority === 'boolean') {
           const priority = data.priority;
@@ -299,11 +304,13 @@ export class TvStore {
         }
         break;
       }
-      case 'heartbeat':
-        this.lastHeartbeat.set(
-          (event.data as HeartbeatEvent | null)?.at ?? new Date().toISOString(),
-        );
+      case 'heartbeat': {
+        const serverAt = (event.data as HeartbeatEvent | null)?.at;
+        const parsed = serverAt ? Date.parse(serverAt) : NaN;
+        if (!Number.isNaN(parsed)) this.clockOffsetMs = Date.now() - parsed;
+        this.lastHeartbeat.set(serverAt ?? new Date().toISOString());
         break;
+      }
       default:
         break;
     }

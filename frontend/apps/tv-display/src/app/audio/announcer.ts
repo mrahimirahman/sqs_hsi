@@ -90,7 +90,9 @@ export class Announcer {
     const at = announcement.at ? Date.parse(announcement.at) : NaN;
     this.queue.enqueue({
       key: `${announcement.ticket}|${announcement.service_point_label ?? ''}`,
-      at: Number.isNaN(at) ? announcement.receivedAt : Math.min(at, Date.now()),
+      // the server's call time on this TV's clock (offset from the heartbeat), so a TV whose clock runs ahead or
+      // behind the server neither drops fresh calls as stale nor replays old ones
+      at: Number.isNaN(at) ? announcement.receivedAt : Math.min(at + (announcement.clockOffsetMs ?? 0), Date.now()),
       receivedAt: announcement.receivedAt,
       recall: !!announcement.recall,
       phrases: buildPhrases(announcement, this.langs),

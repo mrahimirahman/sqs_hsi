@@ -56,12 +56,18 @@ public class QueueService {
     private final AuditService audit;
     private final HqsProperties props;
     private final Clock clock;
+    private final org.springframework.transaction.support.TransactionTemplate sweepTx;
+    private final my.gov.moh.hqs.core.shared.config.AdvisoryLocks locks;
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(QueueService.class);
     private final TokenService tokens;
     private final ApplicationEventPublisher events;
 
     public QueueService(QueueRepositories.Entries entries, QueueRepositories.CallEvents callEvents, QueueQueries queries, TicketAllocator tickets,
                         VisitService visitService, VisitRepositories.JourneySteps steps, StationService stations, NumberingService numbering, OutboxPublisher outbox,
-                        AuditService audit, HqsProperties props, Clock clock, TokenService tokens, ApplicationEventPublisher events) {
+                        AuditService audit, HqsProperties props, Clock clock, TokenService tokens, ApplicationEventPublisher events,
+                        org.springframework.transaction.PlatformTransactionManager txManager, my.gov.moh.hqs.core.shared.config.AdvisoryLocks locks) {
+        this.sweepTx = new org.springframework.transaction.support.TransactionTemplate(txManager);
+        this.locks = locks;
         this.entries = entries;
         this.callEvents = callEvents;
         this.queries = queries;
@@ -777,12 +783,19 @@ public class QueueService {
      * MAX_CALLS), is re-queued at the end once and released as NO_SHOW the next time. Returns the entries changed.
      */
     @Scheduled(fixedDelayString = "${hqs.queue.auto-no-show-sweep-sec:30}000", initialDelayString = "${hqs.queue.auto-no-show-sweep-sec:30}000")
-    @Transactional
     public int autoNoShowSweep() {
         int n = 0;
         for (Station s : stations.stations()) {
-            if (s.isAutoNoShowEnabled()) {
-                n += autoNoShow(s);
+            if (!s.isAutoNoShowEnabled()) {
+                continue;
+            }
+            // one transaction per station: a failure at one station rolls back only that station, and the advisory lock
+            // keeps a second instance from re-queueing the same CALLED entries at the same time
+            try {
+                Integer changed = sweepTx.execute(status -> locks.tryLock("auto-no-show:" + s.getId()) ? autoNoShow(s) : 0);
+                n += changed == null ? 0 : changed;
+            } catch (RuntimeException ex) {
+                log.warn("automatic no-show sweep failed at station {}: {}", s.getId(), ex.toString());
             }
         }
         return n;

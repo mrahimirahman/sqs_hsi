@@ -288,7 +288,7 @@ public class PaymentService {
         String token = tokens.issueForVisit(v.getId(), v.getServiceDate(), intent.getChannel());
         PaymentViews.SeriesRef series = numbering.series(v.getSeriesCode()).map(PaymentService::seriesRef).orElse(null);
         return new PaymentViews.SelfCheckInResponse(payment, v.getId(), v.getTicketNo(), queries.journeyView(v.getId(), v.getLanguage()), token,
-                tokens.trackerUrl(token), v.getOpenedAt(), series, v.getPriorityCategory(), visits.groupView(v, false, intent.getChannel()));
+                tokens.trackerUrl(token), v.getOpenedAt(), series, v.getPriorityCategory(), visits.groupView(v, null, intent.getChannel()));
     }
 
     public PaymentViews.PaymentView paymentView(PaymentIntent i) {

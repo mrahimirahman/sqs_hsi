@@ -260,17 +260,18 @@ public class VisitService {
     }
 
     /**
-     * REQ-62 group view, or null without a group. Tracker tokens are minted only when {@code withTokens} (API-P20, read
-     * with the registering patient's own token); the kiosk slip and the tracker snapshot carry tickets and statuses only.
+     * REQ-62 group view, or null without a group. Tracker tokens are included only with {@code requesterTokenHash}
+     * (API-P20, read with the patient's own token) and are derived, not minted, so a refresh stores nothing new; the
+     * kiosk slip and the tracker snapshot carry tickets and statuses only.
      */
-    public VisitViews.GroupView groupView(Visit v, boolean withTokens, String via) {
+    public VisitViews.GroupView groupView(Visit v, String requesterTokenHash, String via) {
         if (v.getGroupId() == null) {
             return null;
         }
         List<Visit> members = groupMembers(v);
         return new VisitViews.GroupView(v.getGroupId(), members.size(), GROUP_MAX, members.stream()
                 .map(m -> new VisitViews.GroupMember(m.getId(), m.getTicketNo(), m.getStatus().name(),
-                        withTokens ? tokens.issueForVisit(m.getId(), m.getServiceDate(), via) : null, m.getId().equals(v.getId())))
+                        requesterTokenHash == null ? null : tokens.groupTokenFor(requesterTokenHash, m.getId(), m.getServiceDate()), m.getId().equals(v.getId())))
                 .toList());
     }
 

@@ -65,6 +65,15 @@ describe('Announcer', () => {
     }
   });
 
+  it('still announces a fresh call when the TV clock runs ahead of the server', async () => {
+    const { announcer, said } = setup();
+    // TV is 5 minutes ahead: the call happened "now" on the server, which is 5 minutes ago on this TV
+    const serverNow = new Date(Date.now() - 5 * 60_000).toISOString();
+    announcer.announce(announcement({ at: serverNow, clockOffsetMs: 5 * 60_000 }));
+    await settle();
+    expect(said[0]).toBe('chime');
+  });
+
   it('says chime, BM then EN for a call', async () => {
     const { announcer, said } = setup();
     announcer.announce(announcement());
