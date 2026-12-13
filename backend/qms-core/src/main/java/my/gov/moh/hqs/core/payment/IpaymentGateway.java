@@ -18,7 +18,11 @@ public interface IpaymentGateway {
     record Created(String gatewayRef, String payUrl, String qrPayload) {
     }
 
-    record Status(PaymentState state, Instant paidAt) {
+    /** {@code amount} and {@code currency} as the gateway reports them (null when the gateway does not say). */
+    record Status(PaymentState state, Instant paidAt, BigDecimal amount, String currency) {
+        public Status(PaymentState state, Instant paidAt) {
+            this(state, paidAt, null, null);
+        }
     }
 
     Created create(CreateRequest req);

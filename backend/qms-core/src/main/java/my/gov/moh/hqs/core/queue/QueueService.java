@@ -186,7 +186,8 @@ public class QueueService {
     @Transactional
     public Optional<QueueEntry> callNext(String servicePointId, Actor actor) {
         Instant now = Instant.now(clock);
-        ServicePoint sp = stations.servicePoint(servicePointId);
+        // lock the room first: a double click or two devices on one room wait here, then see it busy (no two CALLED)
+        ServicePoint sp = stations.lockServicePoint(servicePointId);
         Station station = stations.station(sp.getStationId());
         requireOperator(actor, station.getId());
         if (sp.getStatus() != ServicePoint.Status.OPEN) {
@@ -740,6 +741,9 @@ public class QueueService {
     @Scheduled(fixedDelayString = "PT60S", initialDelayString = "PT60S")
     @Transactional
     public void holdSweep() {
+        if (!locks.tryLock("hold-sweep")) {
+            return; // another instance is running it
+        }
         for (Station s : stations.stations()) {
             if (s.getWaitingCapacity() > 0) {
                 rebalanceHold(s);

@@ -28,4 +28,12 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
 
     @Query("select coalesce(max(e.seq), 0) from OutboxEvent e")
     long latestSeq();
+
+    /** Rows created since {@code since}, oldest first: the SSE fan-out window of OutboxRelay. */
+    @Query("select e from OutboxEvent e where e.createdAt > :since order by e.seq asc")
+    List<OutboxEvent> findCreatedSince(@Param("since") Instant since);
+
+    /** Unpublished rows claimed for this transaction; another instance skips them (no double publish). */
+    @Query(value = "select * from outbox_event where published_at is null order by seq asc limit 500 for update skip locked", nativeQuery = true)
+    List<OutboxEvent> claimUnpublished();
 }

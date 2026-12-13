@@ -83,11 +83,21 @@ public class WaitProfileService {
 
     // ---- build ------------------------------------------------------------------------------------------------
 
+    private my.gov.moh.hqs.core.shared.config.AdvisoryLocks locks;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setLocks(my.gov.moh.hqs.core.shared.config.AdvisoryLocks locks) {
+        this.locks = locks;
+    }
+
     /** Nightly rebuild (property {@code hqs.queue.prediction-rebuild-cron}, facility time). */
     @Scheduled(cron = "${hqs.queue.prediction-rebuild-cron:0 15 2 * * *}", zone = "${hqs.timezone:Asia/Kuala_Lumpur}")
     public void nightly() {
         try {
-            Summary s = tx.execute(status -> rebuild(LocalDate.now(clock.withZone(props.zone()))));
+            Summary s = tx.execute(status -> locks == null || locks.tryLock("wait-profile-rebuild") ? rebuild(LocalDate.now(clock.withZone(props.zone()))) : null);
+            if (s == null) {
+                return; // another instance rebuilt it
+            }
             log.info("wait profile rebuilt: {} rows for {} stations, {}..{}", s.rows(), s.stations(), s.windowFrom(), s.windowTo());
         } catch (RuntimeException e) {
             log.warn("wait profile rebuild failed: {}", e.getMessage());

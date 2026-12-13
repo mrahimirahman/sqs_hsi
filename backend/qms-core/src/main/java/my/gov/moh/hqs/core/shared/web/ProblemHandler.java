@@ -32,6 +32,19 @@ public class ProblemHandler {
         return problem;
     }
 
+    /** Two requests changed the same row at once (@Version), or a uniqueness rule fired: 409, retry with fresh data. */
+    @ExceptionHandler({org.springframework.orm.ObjectOptimisticLockingFailureException.class,
+            org.springframework.dao.DataIntegrityViolationException.class,
+            org.springframework.dao.PessimisticLockingFailureException.class})
+    public ProblemDetail conflict(RuntimeException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "The record was changed by another request; please retry");
+        problem.setTitle("Conflict");
+        problem.setProperty("code", "CONCURRENT_UPDATE");
+        problem.setInstance(URI.create(request.getRequestURI()));
+        log.warn("{} {}: {}", request.getMethod(), request.getRequestURI(), ex.getClass().getSimpleName());
+        return problem;
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ProblemDetail invalid(MethodArgumentNotValidException ex, HttpServletRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request body is invalid");

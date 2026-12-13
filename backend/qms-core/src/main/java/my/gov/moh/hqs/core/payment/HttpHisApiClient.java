@@ -18,7 +18,7 @@ public class HttpHisApiClient implements HisApiClient {
     private final RestClient client;
 
     public HttpHisApiClient(HqsProperties props) {
-        this.client = RestClient.builder().baseUrl(props.getPayment().getHisApiBaseUrl()).build();
+        this.client = RestClient.builder().baseUrl(props.getPayment().getHisApiBaseUrl()).requestFactory(HttpTimeouts.factory()).build();
     }
 
     @Override

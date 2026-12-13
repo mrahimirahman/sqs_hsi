@@ -27,7 +27,7 @@ public class HttpIpaymentGateway implements IpaymentGateway {
     private final String secret;
 
     public HttpIpaymentGateway(HqsProperties props) {
-        this.client = RestClient.builder().baseUrl(props.getPayment().getIpaymentBaseUrl()).build();
+        this.client = RestClient.builder().baseUrl(props.getPayment().getIpaymentBaseUrl()).requestFactory(HttpTimeouts.factory()).build();
         this.secret = props.getPayment().getIpaymentSecret();
     }
 
@@ -55,7 +55,9 @@ public class HttpIpaymentGateway implements IpaymentGateway {
         }
         PaymentState state = PaymentState.valueOf(String.valueOf(r.get("status")));
         Instant paidAt = r.get("paid_at") == null ? null : Instant.parse(String.valueOf(r.get("paid_at")));
-        return new Status(state, paidAt);
+        java.math.BigDecimal amount = r.get("amount") == null ? null : new java.math.BigDecimal(String.valueOf(r.get("amount")));
+        String currency = r.get("currency") == null ? null : String.valueOf(r.get("currency"));
+        return new Status(state, paidAt, amount, currency);
     }
 
     @Override

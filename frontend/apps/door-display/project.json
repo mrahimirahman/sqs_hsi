@@ -51,7 +51,15 @@
               "with": "apps/door-display/src/environments/environment.prod.ts"
             }
           ],
-          "serviceWorker": "apps/door-display/ngsw-config.json"
+          "serviceWorker": "apps/door-display/ngsw-config.json",
+          "optimization": {
+            "scripts": true,
+            "styles": {
+              "minify": true,
+              "inlineCritical": false
+            },
+            "fonts": true
+          }
         },
         "development": {
           "optimization": false,

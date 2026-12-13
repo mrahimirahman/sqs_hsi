@@ -23,7 +23,9 @@
           {
             "glob": "**/*",
             "input": "apps/tv-display/public",
-            "ignore": ["audio/README.md"]
+            "ignore": [
+              "audio/README.md"
+            ]
           }
         ],
         "styles": [
@@ -52,7 +54,15 @@
               "with": "apps/tv-display/src/environments/environment.prod.ts"
             }
           ],
-          "serviceWorker": "apps/tv-display/ngsw-config.json"
+          "serviceWorker": "apps/tv-display/ngsw-config.json",
+          "optimization": {
+            "scripts": true,
+            "styles": {
+              "minify": true,
+              "inlineCritical": false
+            },
+            "fonts": true
+          }
         },
         "development": {
           "optimization": false,

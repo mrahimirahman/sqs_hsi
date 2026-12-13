@@ -51,7 +51,7 @@ class QueueRulesIT {
 
     private static final ZoneId KL = ZoneId.of("Asia/Kuala_Lumpur");
     private static final String STATION = "CLN-OG";
-    private static final Actor COUNTER = new Actor(Actor.Type.STAFF, "svc", "clerk9", "REG-C2", List.of("COUNTER"), List.of(), "t");
+    private static final Actor COUNTER = new Actor(Actor.Type.STAFF, "svc", "clerk9", "REG-C2", List.of("COUNTER"), List.of("REG-01", "CLN-OG"), "t");
     private static final Actor DOCTOR = new Actor(Actor.Type.STAFF, "svc", "drog", "OG-R1", List.of("CLINIC"), List.of(STATION), "t");
 
     @Autowired HisDataService hisData;

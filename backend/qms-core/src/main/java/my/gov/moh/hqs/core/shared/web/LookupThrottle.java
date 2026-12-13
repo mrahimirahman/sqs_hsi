@@ -51,8 +51,12 @@ public class LookupThrottle {
         }
     }
 
+    /**
+     * A successful lookup does not clear earlier failures: otherwise one valid lookup every few attempts would give an
+     * unlimited number of guesses. Failures simply age out of the window.
+     */
     public void succeeded(String key) {
-        failures.remove(key);
+        // intentionally nothing
     }
 
     private void prune(Deque<Instant> d) {

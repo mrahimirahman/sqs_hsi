@@ -48,6 +48,16 @@ public class HqsProperties {
         private boolean devLoginEnabled = false;
         private Map<String, String> deviceKeys = new LinkedHashMap<>();
         private String integrationKey;
+        /** Secret for derived values (poster codes, family-group links); separate from the JWT key so each can rotate. */
+        private String derivationKey;
+        /** AES key material for name_enc / phone_enc (docs/spec/08 §5); separate from the JWT key. */
+        private String fieldKey;
+        /** Web origins allowed to call the API from a browser; empty means same-origin only. */
+        private java.util.List<String> corsAllowedOrigins = new java.util.ArrayList<>();
+        /** Hosts a Web Push subscription endpoint may point at (the browsers' push services); '*' only in dev/test. */
+        private java.util.List<String> pushEndpointHosts = new java.util.ArrayList<>(java.util.List.of(
+                "fcm.googleapis.com", "updates.push.services.mozilla.com", "push.services.mozilla.com", "web.push.apple.com",
+                "notify.windows.com", "wns2-par02p.notify.windows.com"));
 
         public String getJwtSecret() { return jwtSecret; }
         public void setJwtSecret(String jwtSecret) { this.jwtSecret = jwtSecret; }
@@ -59,6 +69,20 @@ public class HqsProperties {
         public void setDeviceKeys(Map<String, String> deviceKeys) { this.deviceKeys = deviceKeys; }
         public String getIntegrationKey() { return integrationKey; }
         public void setIntegrationKey(String integrationKey) { this.integrationKey = integrationKey; }
+        public String getDerivationKey() { return derivationKey; }
+        public void setDerivationKey(String v) { this.derivationKey = v; }
+        public String getFieldKey() { return fieldKey; }
+        public void setFieldKey(String v) { this.fieldKey = v; }
+        public java.util.List<String> getCorsAllowedOrigins() { return corsAllowedOrigins; }
+        public void setCorsAllowedOrigins(java.util.List<String> v) { this.corsAllowedOrigins = v == null ? new java.util.ArrayList<>() : v; }
+        public java.util.List<String> getPushEndpointHosts() { return pushEndpointHosts; }
+        public void setPushEndpointHosts(java.util.List<String> v) { this.pushEndpointHosts = v == null ? new java.util.ArrayList<>() : v; }
+
+        /** The derivation secret; development falls back to the JWT secret (ProductionGuard forbids that elsewhere). */
+        public String derivationSecret() { return derivationKey != null && !derivationKey.isBlank() ? derivationKey : jwtSecret; }
+
+        /** The field-encryption secret; development falls back to the JWT secret (ProductionGuard forbids that elsewhere). */
+        public String fieldSecret() { return fieldKey != null && !fieldKey.isBlank() ? fieldKey : jwtSecret; }
     }
 
     /** Queue constants; names follow docs/spec/02 §1. */

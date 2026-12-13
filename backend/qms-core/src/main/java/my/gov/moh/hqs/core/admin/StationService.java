@@ -54,6 +54,11 @@ public class StationService {
         return servicePoints.findById(id).orElseThrow(() -> ApiException.notFound("service point " + id));
     }
 
+    /** The service point locked for the current transaction; concurrent call-next on one room queue behind it. */
+    public ServicePoint lockServicePoint(String id) {
+        return servicePoints.lockById(id).orElseThrow(() -> ApiException.notFound("service point " + id));
+    }
+
     public List<ServicePoint> servicePoints(String stationId) {
         return servicePoints.findByStationIdOrderBySortOrderAsc(stationId);
     }

@@ -14,7 +14,7 @@ import java.util.Base64;
 
 /**
  * AES-GCM encryption for the few confidential columns ({@code name_enc}, {@code phone_enc}; docs/spec/08 §5).
- * The skeleton derives the key from the JWT secret; the pilot uses a dedicated key from the secret store.
+ * The key comes from QMS_FIELD_KEY (dedicated, from the secret store); development falls back to the JWT secret.
  */
 @Component
 public class FieldCrypto {
@@ -24,7 +24,7 @@ public class FieldCrypto {
 
     public FieldCrypto(HqsProperties props) {
         try {
-            byte[] k = MessageDigest.getInstance("SHA-256").digest(("field:" + props.getSecurity().getJwtSecret()).getBytes(StandardCharsets.UTF_8));
+            byte[] k = MessageDigest.getInstance("SHA-256").digest(("field:" + props.getSecurity().fieldSecret()).getBytes(StandardCharsets.UTF_8));
             this.key = new SecretKeySpec(k, "AES");
         } catch (Exception e) {
             throw new IllegalStateException(e);

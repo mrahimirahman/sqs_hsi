@@ -50,6 +50,9 @@ public class StaffQueueController {
     @GetMapping("/stations/{stationId}/queue")
     public QueueViews.StationQueue stationQueue(@PathVariable String stationId, Actor actor,
                                                 @RequestHeader(value = "Accept-Language", required = false) String language) {
+        if (!actor.mayView(stationId)) {
+            throw my.gov.moh.hqs.core.shared.web.ApiException.forbidden("Not assigned to station " + stationId);
+        }
         return queries.stationQueue(stationId, lang(language));
     }
 

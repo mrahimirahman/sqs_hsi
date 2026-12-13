@@ -155,8 +155,7 @@ public class LocationCheckInController {
         if (id.alreadyCheckedIn()) {
             Visit open = visitRepo.findOpen(target.patient().getId(), props.getFacility(), LocalDate.now(clock)).orElseThrow();
             throw ApiException.conflict("ALREADY_CHECKED_IN", "A visit already exists today; ticket " + open.getTicketNo())
-                    .with("tracker_token", tokens.issueForVisit(open.getId(), open.getServiceDate(), Visit.Channel.SELF_QR.name()))
-                    .with("ticket", open.getTicketNo());
+                    .with("ticket", open.getTicketNo()); // no tracker token to a phone (docs/spec/08 §4)
         }
         if (id.appointmentsToday().isEmpty()) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "No appointment today; please go to the counter");
@@ -248,7 +247,7 @@ public class LocationCheckInController {
     private IssuingLocation requirePoster(String locationCode, String posterCode) {
         String code = locationCode.trim().toUpperCase();
         IssuingLocation loc = numbering.location(code).orElseThrow(() -> ApiException.notFound("issuing location " + code));
-        if (!PosterCodes.matches(props.getSecurity().getJwtSecret(), props.getFacility(), loc.code(), posterCode)) {
+        if (!PosterCodes.matches(props.getSecurity().derivationSecret(), props.getFacility(), loc.code(), posterCode)) {
             throw ApiException.forbidden("This poster code is not valid; scan the poster again");
         }
         return loc;

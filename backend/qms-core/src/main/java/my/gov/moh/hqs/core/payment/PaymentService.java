@@ -191,11 +191,23 @@ public class PaymentService {
     /** Re-queries the gateway and completes or fails a PENDING intent. */
     @Transactional
     public PaymentIntent settle(PaymentIntent intent, Actor actor) {
+        // lock the row and re-read it: a concurrent callback, kiosk poll or sweep waits here and then sees it settled
+        intent = intents.lockById(intent.getId()).orElse(intent);
         if (!intent.isPending()) {
             return intent;
         }
         Instant now = Instant.now(clock);
         IpaymentGateway.Status st = gateway.query(intent.getGatewayRef());
+        if (st.state() == IpaymentGateway.PaymentState.PAID && !amountMatches(intent, st)) {
+            // the gateway reports a different amount or currency than the HIS bill: never issue a number on it
+            audit.record(actor, "payment.amount_mismatch", "payment_intent", intent.getId().toString(), null,
+                    Map.of("expected", intent.getAmount().toPlainString() + " " + intent.getCurrency(),
+                            "reported", String.valueOf(st.amount()) + " " + String.valueOf(st.currency())));
+            log.warn("payment {} amount mismatch: expected {} {}, gateway {} {}", intent.getId(), intent.getAmount(), intent.getCurrency(),
+                    st.amount(), st.currency());
+            intent.fail(PaymentIntent.State.FAILED, now);
+            return intents.save(intent);
+        }
         switch (st.state()) {
             case PAID -> {
                 intent.paid(st.paidAt() != null ? st.paidAt() : now, now);
@@ -213,6 +225,13 @@ public class PaymentService {
             }
         }
         return intents.save(intent);
+    }
+
+    /** A PAID status counts only for the billed amount and currency (when the gateway reports them). */
+    static boolean amountMatches(PaymentIntent intent, IpaymentGateway.Status st) {
+        boolean amountOk = st.amount() == null || st.amount().compareTo(intent.getAmount()) == 0;
+        boolean currencyOk = st.currency() == null || st.currency().equalsIgnoreCase(intent.getCurrency());
+        return amountOk && currencyOk;
     }
 
     /** HIS-02: the payment and its official receipt. A failure leaves RECORD_FAILED for the retry sweep. */
@@ -285,7 +304,8 @@ public class PaymentService {
             return new PaymentViews.SelfCheckInResponse(payment, null, null, null, null, null, null, null, null, null);
         }
         Visit v = visits.get(intent.getVisitId());
-        String token = tokens.issueForVisit(v.getId(), v.getServiceDate(), intent.getChannel());
+        // derived per intent: the kiosk polls every 2 s, and each poll must not store a new tracker secret
+        String token = tokens.derivedVisitToken("payment|" + intent.getId(), v.getId(), v.getServiceDate(), intent.getChannel());
         PaymentViews.SeriesRef series = numbering.series(v.getSeriesCode()).map(PaymentService::seriesRef).orElse(null);
         return new PaymentViews.SelfCheckInResponse(payment, v.getId(), v.getTicketNo(), queries.journeyView(v.getId(), v.getLanguage()), token,
                 tokens.trackerUrl(token), v.getOpenedAt(), series, v.getPriorityCategory(), visits.groupView(v, null, intent.getChannel()));
@@ -305,7 +325,7 @@ public class PaymentService {
         }
         if (intent.getVisitId() != null) {
             Visit v = visits.get(intent.getVisitId());
-            return tokens.trackerUrl(tokens.issueForVisit(v.getId(), v.getServiceDate(), intent.getChannel()));
+            return tokens.trackerUrl(tokens.derivedVisitToken("payment|" + intent.getId(), v.getId(), v.getServiceDate(), intent.getChannel()));
         }
         return props.getPublicBaseUrl().replaceAll("/+$", "") + "/?payment=" + intent.getState().name().toLowerCase();
     }

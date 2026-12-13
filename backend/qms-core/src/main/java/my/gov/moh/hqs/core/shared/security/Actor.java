@@ -32,7 +32,13 @@ public record Actor(Type type, String id, String actingUser, String actingLocati
         return actingUser != null && !actingUser.isBlank() ? actingUser : id;
     }
 
+    /** Operate a station: ADMIN, or the station is in the token's list. An empty list grants nothing. */
     public boolean mayOperate(String stationId) {
-        return hasRole("ADMIN") || stationIds == null || stationIds.isEmpty() || stationIds.contains(stationId);
+        return hasRole("ADMIN") || (stationIds != null && stationIds.contains(stationId));
+    }
+
+    /** View a station's queue: whoever may operate it, plus MANAGEMENT (read-only dashboards). */
+    public boolean mayView(String stationId) {
+        return mayOperate(stationId) || (roles != null && roles.contains("MANAGEMENT"));
     }
 }

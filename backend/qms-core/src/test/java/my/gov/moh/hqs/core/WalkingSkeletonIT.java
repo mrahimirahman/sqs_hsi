@@ -23,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -505,12 +506,17 @@ class WalkingSkeletonIT {
             // a second lookup now hands the tracker token
             Map<?, ?> again = json(lookup(client, kod, Map.of("mrn", "HSI10262")).getBody());
             assertThat(again.get("already_checked_in")).isEqualTo(true);
-            assertThat(String.valueOf(again.get("tracker_token"))).startsWith("pt_");
+            assertThat(again.get("tracker_token")).isNull();
 
-            // five failed lookups from one address, then 429 (docs/spec/08 §3)
+            // failed lookups from one address (wrong poster codes earlier in this test count too) end in 429 within five
+            // more attempts, and a valid lookup does not reset the count (docs/spec/08 §3, security review 13 Dec 2026)
+            int notFound = 0;
             for (int i = 0; i < 5; i++) {
-                assertThat(lookup(client, kod, Map.of("mrn", "NOPE" + i)).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+                HttpStatusCode code = lookup(client, kod, Map.of("mrn", "NOPE" + i)).getStatusCode();
+                assertThat(code).isIn(HttpStatus.NOT_FOUND, HttpStatus.TOO_MANY_REQUESTS);
+                notFound += code.equals(HttpStatus.NOT_FOUND) ? 1 : 0;
             }
+            assertThat(notFound).isLessThan(5);
             assertThat(lookup(client, kod, Map.of("mrn", "HSI10262")).getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
         } finally {
             regMain.put("self_payment_enabled", false);
@@ -523,7 +529,7 @@ class WalkingSkeletonIT {
     void staffOperationsTransferUrgentPresenceAndEndOfDay() {
         // API-S11..S14, S09, S10, P05, P06, P11, A15 and the EC-10 sweep (docs/spec/02 §4, §6; spec/10)
         RestClient client = RestClient.builder().baseUrl("http://localhost:" + port + "/api/v1").build();
-        String counter = jwt(client, "kaunter2", List.of("COUNTER"), List.of());
+        String counter = jwt(client, "kaunter2", List.of("COUNTER"), List.of("REG-01", "CLN-ORT", "CLN-MED", "CLN-EYE", "CLN-OG", "PHM-OP"));
         String clinic = jwt(client, "drsiti", List.of("CLINIC"), List.of("CLN-ORT", "CLN-EYE"));
         String admin = jwt(client, "admin1", List.of("ADMIN"), List.of());
         // appointments must fall on today's service date in Kuala Lumpur, whatever the hour the suite runs
@@ -651,7 +657,8 @@ class WalkingSkeletonIT {
         // API-P07, API-I02/I03, API-A05 log, API-D09, API-A06 (docs/spec/07, spec/08 §2)
         RestClient client = RestClient.builder().baseUrl("http://localhost:" + port + "/api/v1").build();
         String admin = jwt(client, "admin1", List.of("ADMIN"), List.of());
-        String counter = jwt(client, "kaunter3", List.of("COUNTER"), List.of());
+        // a counter clerk is scoped to the stations they work with; an empty list grants nothing
+        String counter = jwt(client, "kaunter3", List.of("COUNTER"), List.of("REG-01", "CLN-ORT", "CLN-MED", "CLN-EYE", "CLN-OG", "PHM-OP"));
         hisData.upsertPatient(new HisDataService.PatientData("HSI10337", "930707015555", "FARAH BINTI ZAIN", LocalDate.of(1993, 7, 7), "F", "0121110005", Set.of()), "p1", Instant.now());
         hisData.upsertAppointment("APPT-T11-FARAH", "HSI10337", "MED-OPD", Instant.now().plus(10, ChronoUnit.MINUTES), "SCHEDULED", "p2", Instant.now());
         Map<?, ?> farah = json(postJson(client, counter, "/staff/visits", Map.of("mrn", "HSI10337")).getBody());
@@ -730,7 +737,7 @@ class WalkingSkeletonIT {
     void roomOnBreakRefusesCallNextAndPreviewMatchesTheSelector() {
         // API-S23..S25, EV-15/EV-16: Rehat → call-next 409 SERVICE_POINT_PAUSED → Sambung → call-next picks the previewed entry
         RestClient client = RestClient.builder().baseUrl("http://localhost:" + port + "/api/v1").build();
-        String counter = jwt(client, "kaunter4", List.of("COUNTER"), List.of());
+        String counter = jwt(client, "kaunter4", List.of("COUNTER"), List.of("REG-01", "CLN-ORT", "CLN-MED", "CLN-EYE", "CLN-OG", "PHM-OP"));
         String doctor = jwt(client, "drmed", List.of("CLINIC"), List.of("CLN-MED"));
         String eyeDoctor = jwt(client, "dreye", List.of("CLINIC"), List.of("CLN-EYE"));
         hisData.upsertPatient(new HisDataService.PatientData("HSI10338", "910808015566", "GITA A/P MOHAN", LocalDate.of(1991, 8, 8), "F", "0121110006", Set.of()), "r1", Instant.now());

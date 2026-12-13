@@ -12,6 +12,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.net.URI;
 
 /**
  * Owns the Web Push subscriptions and the delivery log (docs/spec/07). Delivery itself happens in the
@@ -55,9 +56,7 @@ public class NotificationService {
     @Transactional
     public Subscribed subscribe(UUID visitId, String endpoint, String p256dh, String auth, String language, String trackerUrl, String userAgent,
                                 UUID companionTokenId) {
-        if (endpoint == null || !endpoint.startsWith("https://")) {
-            throw ApiException.validation("endpoint must be an https URL");
-        }
+        checkEndpoint(endpoint);
         if (p256dh == null || p256dh.isBlank() || auth == null || auth.isBlank()) {
             throw ApiException.validation("keys.p256dh and keys.auth are required");
         }
@@ -123,9 +122,7 @@ public class NotificationService {
      */
     @Transactional
     public ReminderSubscribed subscribeReminders(UUID patientId, String endpoint, String p256dh, String auth, String language, String userAgent) {
-        if (endpoint == null || !endpoint.startsWith("https://")) {
-            throw ApiException.validation("endpoint must be an https URL");
-        }
+        checkEndpoint(endpoint);
         if (p256dh == null || p256dh.isBlank() || auth == null || auth.isBlank()) {
             throw ApiException.validation("keys.p256dh and keys.auth are required");
         }
@@ -221,5 +218,34 @@ public class NotificationService {
         int n = Math.max(1, Math.min(limit, 500));
         return visitId != null ? logs.findByVisitIdOrderByCreatedAtDesc(visitId, PageRequest.of(0, n))
                 : logs.findByCreatedAtGreaterThanEqualOrderByCreatedAtDesc(Instant.now(clock).minus(1, ChronoUnit.DAYS), PageRequest.of(0, n));
+    }
+
+    private my.gov.moh.hqs.core.shared.config.HqsProperties props;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setProps(my.gov.moh.hqs.core.shared.config.HqsProperties props) {
+        this.props = props;
+    }
+
+    /**
+     * A subscription endpoint must be https at one of the browsers' push services (hqs.security.push-endpoint-hosts),
+     * so the notification-worker can never be made to POST to an internal address (SSRF). '*' only in dev and test.
+     */
+    void checkEndpoint(String endpoint) {
+        URI uri;
+        try {
+            uri = endpoint == null ? null : URI.create(endpoint);
+        } catch (IllegalArgumentException e) {
+            uri = null;
+        }
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
+            throw ApiException.validation("endpoint must be an https URL");
+        }
+        java.util.List<String> hosts = props == null ? java.util.List.of("*") : props.getSecurity().getPushEndpointHosts();
+        String host = uri.getHost().toLowerCase();
+        boolean ok = hosts.contains("*") || hosts.stream().anyMatch(h -> host.equals(h) || host.endsWith("." + h));
+        if (!ok) {
+            throw ApiException.validation("endpoint is not a known Web Push service");
+        }
     }
 }

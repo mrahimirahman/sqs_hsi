@@ -21,7 +21,8 @@ public class CoreClient {
     private final RestClient client;
 
     public CoreClient(@Value("${hqs.core.base-url}") String baseUrl, @Value("${hqs.core.integration-key}") String key) {
-        this.client = RestClient.builder().baseUrl(baseUrl.replaceAll("/+$", "") + "/api/v1").defaultHeader("X-Integration-Key", key).build();
+        this.client = RestClient.builder().baseUrl(baseUrl.replaceAll("/+$", "") + "/api/v1").defaultHeader("X-Integration-Key", key)
+                .requestFactory(timeouts()).build();
     }
 
     @SuppressWarnings("unchecked")
@@ -64,5 +65,13 @@ public class CoreClient {
 
     private static String s(Object o) {
         return o == null ? null : String.valueOf(o);
+    }
+
+    /** Bounded calls to qms-core so a slow core never stalls the consumer thread (architecture review, 13 Dec 2026). */
+    private static org.springframework.http.client.SimpleClientHttpRequestFactory timeouts() {
+        org.springframework.http.client.SimpleClientHttpRequestFactory f = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        f.setConnectTimeout(java.time.Duration.ofSeconds(3));
+        f.setReadTimeout(java.time.Duration.ofSeconds(10));
+        return f;
     }
 }

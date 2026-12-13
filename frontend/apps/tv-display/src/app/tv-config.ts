@@ -1,3 +1,4 @@
+import { rememberDeviceKey } from '@hqs/api';
 import { InjectionToken } from '@angular/core';
 import { Lang } from '@hqs/i18n';
 import { environment } from '../environments/environment';
@@ -35,7 +36,7 @@ export function resolveTvConfig(search = currentSearch()): TvConfig {
   return {
     apiBase: environment.apiBase,
     deviceId: query.get('device') || environment.deviceId,
-    deviceKey: query.get('key') || environment.deviceKey,
+    deviceKey: rememberDeviceKey(query.get('key'), environment.deviceKey),
     pollIntervalMs:
       Number.isFinite(poll) && poll > 0
         ? Math.round(poll * 1000)

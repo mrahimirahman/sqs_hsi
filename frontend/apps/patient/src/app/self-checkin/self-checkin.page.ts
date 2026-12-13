@@ -176,14 +176,18 @@ type Mode = 'mrn' | 'ic';
 
             <div class="actions">
               @if (result()!.already_checked_in) {
-                <button
-                  type="button"
-                  class="hqs-btn hqs-btn--primary hqs-btn--block"
-                  data-testid="tracker-link"
-                  (click)="openTracker(result()!.tracker_token)"
-                >
-                  {{ t('selfcheckin.view_tracker') }}
-                </button>
+                @if (result()!.tracker_token) {
+                  <button
+                    type="button"
+                    class="hqs-btn hqs-btn--primary hqs-btn--block"
+                    data-testid="tracker-link"
+                    (click)="openTracker(result()!.tracker_token)"
+                  >
+                    {{ t('selfcheckin.view_tracker') }}
+                  </button>
+                } @else {
+                  <p class="hqs-muted" data-testid="already-hint">{{ t('selfcheckin.already_hint') }}</p>
+                }
               } @else if (!result()!.redirect) {
                 <button
                   type="button"
@@ -583,6 +587,7 @@ export class SelfCheckinPage {
 
   private describe(err: ApiError): string {
     if (err.is(ProblemCodes.NotFound)) return this.t('selfcheckin.error.not_found');
+    if (err.is(ProblemCodes.AlreadyCheckedIn)) return this.t('selfcheckin.already') + ' ' + this.t('selfcheckin.already_hint');
     if (err.is('TOO_MANY_ATTEMPTS')) return this.t('selfcheckin.error.too_many');
     if (err.status === 403) return this.t('selfcheckin.error.bad_poster');
     if (err.is('COUNTER_REQUIRED')) return this.t('selfcheckin.error.counter_required');

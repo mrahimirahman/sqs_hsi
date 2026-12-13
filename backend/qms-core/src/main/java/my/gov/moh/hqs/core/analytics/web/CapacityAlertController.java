@@ -65,7 +65,7 @@ public class CapacityAlertController {
     /** API-S26: the station's active capacity alerts (call panel banner; live updates come as EV-17 / EV-18). */
     @GetMapping("/staff/stations/{stationId}/capacity-alerts")
     public List<CapacityAlertService.AlertView> stationAlerts(@PathVariable String stationId, Actor actor) {
-        if (!actor.mayOperate(stationId)) {
+        if (!actor.mayView(stationId)) {
             throw ApiException.forbidden("Not allowed to view station " + stationId);
         }
         return alerts.activeAt(stationId);

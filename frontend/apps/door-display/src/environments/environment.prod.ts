@@ -5,7 +5,7 @@
 export const environment = {
   production: true,
   apiBase: '/api/v1',
-  deviceKey: 'dev-door-1',
+  deviceKey: '', // provisioned per device with ?key=... (API-A06), kept on the device
   deviceId: 'door-1',
   servicePointId: 'ORT-R3',
   pollIntervalMs: 5000,

@@ -1,3 +1,4 @@
+import { rememberDeviceKey } from '@hqs/api';
 import { InjectionToken } from '@angular/core';
 import { Lang } from '@hqs/i18n';
 import { environment } from '../environments/environment';
@@ -28,7 +29,7 @@ export function resolveDoorConfig(search = currentSearch()): DoorConfig {
   return {
     apiBase: environment.apiBase,
     deviceId: query.get('device') || environment.deviceId,
-    deviceKey: query.get('key') || environment.deviceKey,
+    deviceKey: rememberDeviceKey(query.get('key'), environment.deviceKey),
     servicePointId: query.get('sp') || environment.servicePointId,
     pollIntervalMs:
       Number.isFinite(poll) && poll > 0

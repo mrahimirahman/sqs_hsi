@@ -46,22 +46,29 @@ public class AuthFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain) throws ServletException, IOException {
-        String requestId = Optional.ofNullable(req.getHeader("X-Request-Id")).orElse(UUID.randomUUID().toString());
+        // accept a caller's request id only in a safe shape (no log forging); otherwise mint one
+        String requestId = Optional.ofNullable(req.getHeader("X-Request-Id")).filter(v -> v.matches("[A-Za-z0-9-]{1,64}"))
+                .orElse(UUID.randomUUID().toString());
         res.setHeader("X-Request-Id", requestId);
+        org.slf4j.MDC.put("request_id", requestId);
         Actor actor = null;
         String auth = req.getHeader("Authorization");
         if (auth != null && auth.startsWith("Bearer ")) {
             actor = jwt.parse(auth.substring(7)).map(a -> new Actor(a.type(), a.id(),
-                    blankToNull(req.getHeader("X-Acting-User")), blankToNull(req.getHeader("X-Acting-Location")),
+                    actingUser(a, blankToNull(req.getHeader("X-Acting-User"))), blankToNull(req.getHeader("X-Acting-Location")),
                     a.roles(), a.stationIds(), requestId)).orElse(null);
         }
         String deviceKey = req.getHeader("X-Device-Key");
         if (actor == null && deviceKey != null && !deviceKey.isBlank()) {
-            Optional<Device> device = devices.findByApiKeyHash(Hashing.sha256Hex(deviceKey)).filter(Device::isActive);
+            Optional<Device> device = devices.findByApiKeyHash(Hashing.sha256Hex(deviceKey)).filter(Device::isActive)
+                    .filter(d -> allowedFrom(d, req)); // a device bound to an address answers only from there (docs/spec/08 §2)
             if (device.isPresent()) {
                 Device d = device.get();
-                d.seen(Instant.now(clock));
-                devices.save(d);
+                Instant now = Instant.now(clock);
+                if (d.getLastSeenAt() == null || d.getLastSeenAt().isBefore(now.minusSeconds(60))) {
+                    d.seen(now); // at most one write a minute per device, not one per request
+                    devices.save(d);
+                }
                 List<String> stations = new ArrayList<>(d.stationIdList());
                 actor = new Actor(Actor.Type.DEVICE, d.getId(), null, d.getServicePointId(), List.of("DEVICE", d.getKind().name()), stations, requestId);
             }
@@ -80,7 +87,25 @@ public class AuthFilter extends OncePerRequestFilter {
             chain.doFilter(req, res);
         } finally {
             SecurityContextHolder.clearContext();
+            org.slf4j.MDC.remove("request_id");
         }
+    }
+
+    /**
+     * The HIS service account acts for its signed-in user (X-Acting-User, docs/spec/08 §2). An ordinary staff token may
+     * only name itself, so nobody can attribute an action to a colleague in the audit trail.
+     */
+    static String actingUser(Actor tokenActor, String header) {
+        if (header == null) {
+            return null;
+        }
+        boolean service = tokenActor.roles() != null && tokenActor.roles().contains("HIS_SERVICE");
+        return service || header.equals(tokenActor.id()) ? header : null;
+    }
+
+    private static boolean allowedFrom(Device d, HttpServletRequest req) {
+        String allowed = d.getAllowedIp();
+        return allowed == null || allowed.isBlank() || allowed.trim().equals(my.gov.moh.hqs.core.shared.web.ClientIp.of(req));
     }
 
     private static String blankToNull(String s) {

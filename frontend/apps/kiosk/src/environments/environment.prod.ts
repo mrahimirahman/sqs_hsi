@@ -1,12 +1,12 @@
 /**
- * Production build served by nginx under /kiosk/. The device key is the dev key until the device
- * registry (API-A06) provisions real keys; nginx proxies /api/ to qms-core on the same origin, so
- * tracker links use the current origin.
+ * Production build served by nginx under /kiosk/. It carries no device key: IT provisions each kiosk once
+ * by opening /kiosk/?key=<key from the device registry, API-A06>; the key is kept on the device (see
+ * rememberDeviceKey). nginx proxies /api/ to qms-core on the same origin, so tracker links use the current origin.
  */
 export const environment = {
   production: true,
   apiBase: '/api/v1',
-  deviceKey: 'dev-kiosk-1',
+  deviceKey: '',
   deviceId: 'kiosk-1',
   trackerBaseUrl: '',
   ticketReturnSeconds: 20,

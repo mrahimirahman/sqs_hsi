@@ -9,4 +9,5 @@ export * from './lib/staff.api';
 export * from './lib/lab.api';
 export * from './lib/admin.api';
 export * from './lib/device-heartbeat';
+export * from './lib/device-key';
 export * from './lib/location-checkin.api';

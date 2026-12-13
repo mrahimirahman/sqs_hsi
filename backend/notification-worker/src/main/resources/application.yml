@@ -8,6 +8,14 @@ spring:
     port: ${QMS_RABBIT_PORT:5672}
     username: ${QMS_RABBIT_USER:qms}
     password: ${QMS_RABBIT_PASSWORD:qms}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 2s
+          multiplier: 3
   threads:
     virtual:
       enabled: true
@@ -36,12 +44,14 @@ hqs:
     reminder-hour: "09:00"
   core:
     base-url: ${QMS_CORE_URL:http://localhost:8080}
-    integration-key: ${QMS_INTEGRATION_KEY:dev-integration-key}
+    integration-key: ${QMS_INTEGRATION_KEY:}
   push:
-    enabled: ${QMS_PUSH_ENABLED:true}
+    # off unless the deployment provides the VAPID pair (QMS_PUSH_ENABLED=true and the three keys below)
+    enabled: ${QMS_PUSH_ENABLED:false}
     ttl-sec: 900
     vapid:
-      # Development pair, matching qms-core's public key; production sets all three from the secret store
-      public-key: ${QMS_VAPID_PUBLIC_KEY:BAzLmOHjnRbKTz7AoQuHHwrhBTLxp6uDkn61OQyHbTW4EiOAfxl5Idr1M3RzWSggAsXcb35lgC0dgEtyeUOxanE}
-      private-key: ${QMS_VAPID_PRIVATE_KEY:ywFZ-jP5RLqrl_Zzfi0IagUOwanuypx8SMM3v_QXFzo}
+      # No defaults: the pair comes from the secret store (infra/.env locally). The pair committed before 13 Dec 2026 is
+      # compromised and must never be used.
+      public-key: ${QMS_VAPID_PUBLIC_KEY:}
+      private-key: ${QMS_VAPID_PRIVATE_KEY:}
       subject: ${QMS_VAPID_SUBJECT:mailto:qms@hsi.moh.gov.my}

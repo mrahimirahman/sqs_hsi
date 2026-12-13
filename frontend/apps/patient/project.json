@@ -51,7 +51,15 @@
               "replace": "apps/patient/src/environments/environment.ts",
               "with": "apps/patient/src/environments/environment.prod.ts"
             }
-          ]
+          ],
+          "optimization": {
+            "scripts": true,
+            "styles": {
+              "minify": true,
+              "inlineCritical": false
+            },
+            "fonts": true
+          }
         },
         "development": {
           "optimization": false,

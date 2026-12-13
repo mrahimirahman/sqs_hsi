@@ -184,7 +184,7 @@ public class AdminConfigController {
     public PosterView poster(@PathVariable String code) {
         String c = code.trim().toUpperCase();
         IssuingLocation l = locations.findById(new IssuingLocation.Key(props.getFacility(), c)).orElseThrow(() -> ApiException.notFound("issuing location " + c));
-        String posterCode = PosterCodes.code(props.getSecurity().getJwtSecret(), props.getFacility(), l.code());
+        String posterCode = PosterCodes.code(props.getSecurity().derivationSecret(), props.getFacility(), l.code());
         String url = props.getPublicBaseUrl().replaceAll("/+$", "") + "/daftar?lokasi=" + l.code() + "&kod=" + posterCode;
         return new PosterView(l.code(), posterCode, url, url);
     }

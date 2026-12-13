@@ -243,7 +243,7 @@ public class ReminderService {
         if (code != null && !code.isBlank()) {
             Optional<IssuingLocation> loc = locations.findById(new IssuingLocation.Key(props.getFacility(), code));
             if (loc.isPresent() && loc.get().isActive()) {
-                String poster = PosterCodes.code(props.getSecurity().getJwtSecret(), props.getFacility(), loc.get().code());
+                String poster = PosterCodes.code(props.getSecurity().derivationSecret(), props.getFacility(), loc.get().code());
                 return new Link(base + "/daftar?lokasi=" + loc.get().code() + "&kod=" + poster, ReminderSent.LinkKind.DAFTAR, loc.get().code());
             }
         }

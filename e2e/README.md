@@ -69,3 +69,10 @@ The phone-only path follows (docs/spec/13 phone path, SCR-10): the REG-MAIN post
 `/daftar` on her phone, looks herself up by IC, presses "Daftar masuk & bayar", pays on the mock iPayment page on the
 same phone and lands on the tracker with a series-C number (steps poster-qr … phone-paid-tracker).
 `MOCK_PUBLIC_BASE_URL` is where the phone reaches the mock iPayment page; `QMS_PUBLIC_BASE_URL` is where the page sends it back. Kept copies: docs/test-reports/2026-12-11-week1-pwa-staffops/ (70 steps, latest: PWA frontend, service workers blocked, backend with migration V7), 2026-12-11-phone-self-payment/, 2026-12-10-self-payment/, 2026-12-10-clinic-arrival/, 2026-12-09-walking-skeleton-ticket-series/.
+
+## Security settings (13 Dec 2026)
+
+- The stack needs `infra/.env` (copy `infra/.env.example`; `QMS_PROFILE=dev`, `HIS_ADAPTER_PROFILE=mock`, random values for every secret). Compose refuses to start without it.
+- Production bundles carry no device keys. The test provisions the kiosk once with `/kiosk/?key=dev-kiosk-1` (stored on the device and removed from the address bar); TV and door pages pass `?key=` the same way.
+- The Grafana admin password comes from `GRAFANA_PASSWORD` in `infra/.env`; pass it to the test as `QMS_GRAFANA_PASSWORD`.
+- Kept run: docs/test-reports/2026-12-13-security-hardening/ (98 steps, all passed, on the hardened stack).

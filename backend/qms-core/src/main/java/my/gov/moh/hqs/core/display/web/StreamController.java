@@ -44,7 +44,7 @@ public class StreamController {
 
     @GetMapping(value = "/staff/stations/{stationId}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter staff(@PathVariable String stationId, Actor actor, @RequestHeader(value = "Last-Event-ID", required = false) String lastEventId) {
-        if (!actor.mayOperate(stationId)) {
+        if (!actor.mayView(stationId)) {
             throw ApiException.forbidden("Not allowed to view station " + stationId);
         }
         return hub.forStation(stationId, SseHub.Audience.STAFF, parse(lastEventId));

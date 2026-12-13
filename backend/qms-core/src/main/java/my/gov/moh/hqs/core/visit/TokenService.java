@@ -127,10 +127,19 @@ public class TokenService {
      */
     @Transactional
     public String groupTokenFor(String requesterTokenHash, UUID memberVisitId, LocalDate serviceDate) {
-        String raw = "pt_g" + Hmac.sha256Hex(props.getSecurity().getJwtSecret(), "group|" + requesterTokenHash + "|" + memberVisitId).substring(0, 40);
+        return derivedVisitToken("group|" + requesterTokenHash, memberVisitId, serviceDate, "GROUP");
+    }
+
+    /**
+     * A visit token derived with the server's derivation key from {@code purpose} and the visit: the same inputs give the
+     * same token, stored once, so a view that is polled or refreshed never piles up new secrets (code review, 13 Dec 2026).
+     */
+    @Transactional
+    public String derivedVisitToken(String purpose, UUID visitId, LocalDate serviceDate, String via) {
+        String raw = "pt_d" + Hmac.sha256Hex(props.getSecurity().derivationSecret(), purpose + "|" + visitId).substring(0, 40);
         String hash = Hashing.sha256Hex(raw);
         if (!tokens.existsById(hash)) {
-            tokens.save(new PatientToken(hash, PatientToken.Scope.VISIT, memberVisitId, null, "GROUP", expiryFor(serviceDate), Instant.now(clock)));
+            tokens.save(new PatientToken(hash, PatientToken.Scope.VISIT, visitId, null, via, expiryFor(serviceDate), Instant.now(clock)));
         }
         return raw;
     }

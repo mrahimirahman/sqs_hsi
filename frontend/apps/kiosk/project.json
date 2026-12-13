@@ -54,7 +54,15 @@
               "with": "apps/kiosk/src/environments/environment.prod.ts"
             }
           ],
-          "serviceWorker": "apps/kiosk/ngsw-config.json"
+          "serviceWorker": "apps/kiosk/ngsw-config.json",
+          "optimization": {
+            "scripts": true,
+            "styles": {
+              "minify": true,
+              "inlineCritical": false
+            },
+            "fonts": true
+          }
         },
         "development": {
           "optimization": false,

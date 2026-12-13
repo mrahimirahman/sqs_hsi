@@ -141,7 +141,7 @@ class LocationCheckInIT {
         // pressing again: already checked in, with the tracker
         ResponseEntity<String> again = post(token, fix(NEAR_LAT, NEAR_LNG, 18.4), ip);
         assertThat(again.getStatusCode().value()).isEqualTo(409);
-        assertThat(again.getBody()).contains("ALREADY_CHECKED_IN", "pt_");
+        assertThat(again.getBody()).contains("ALREADY_CHECKED_IN").as("no tracker token to a phone (docs/spec/08 §4)").doesNotContain("pt_");
 
         // what was kept: outcome, distance band, accuracy (rounded up to 10 m); never the position
         List<Map<String, Object>> rows = jdbc.queryForList(

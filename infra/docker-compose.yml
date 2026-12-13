@@ -1,4 +1,7 @@
 # Local development and pilot infrastructure for the QMS (see docs/plan/04-environments-cicd.md).
+# Secrets and profiles come from infra/.env (copy infra/.env.example; never commit .env). Every published port binds to
+# BIND_ADDR (127.0.0.1 by default), so Postgres, Redis, RabbitMQ and the services are not reachable from the network;
+# UAT and production publish only the frontend (nginx) behind TLS.
 # Infrastructure services run by default. Application services are in the "apps" profile:
 #   docker compose up -d                 -> PostgreSQL, Redis, RabbitMQ, Prometheus, Grafana
 #   docker compose --profile apps up -d  -> also qms-core, his-adapter (mock), notification-worker, frontends
@@ -11,10 +14,10 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-qms}
       POSTGRES_USER: ${POSTGRES_USER:-qms}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in infra/.env}
       TZ: Asia/Kuala_Lumpur
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${BIND_ADDR:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -28,7 +31,7 @@ services:
     container_name: hqs-redis
     command: ["redis-server", "--appendonly", "no", "--save", ""]
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "${BIND_ADDR:-127.0.0.1}:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -40,10 +43,10 @@ services:
     container_name: hqs-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-qms}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-qms}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in infra/.env}
     ports:
-      - "${RABBITMQ_PORT:-5672}:5672"
-      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+      - "${BIND_ADDR:-127.0.0.1}:${RABBITMQ_PORT:-5672}:5672"
+      - "${BIND_ADDR:-127.0.0.1}:${RABBITMQ_MGMT_PORT:-15672}:15672"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -57,7 +60,7 @@ services:
     container_name: hqs-prometheus
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
     ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
+      - "${BIND_ADDR:-127.0.0.1}:${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -69,10 +72,10 @@ services:
     container_name: hqs-grafana
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?set GRAFANA_PASSWORD in infra/.env}
       GF_USERS_ALLOW_SIGN_UP: "false"
     ports:
-      - "${GRAFANA_PORT:-3000}:3000"
+      - "${BIND_ADDR:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -88,28 +91,34 @@ services:
       dockerfile: qms-core/Dockerfile
     image: hqs/qms-core:${TAG:-dev}
     container_name: hqs-qms-core
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     environment:
-      SPRING_PROFILES_ACTIVE: ${QMS_PROFILE:-dev}
+      # dev only for local runs; UAT/production leave dev out, and qms-core then refuses development secrets
+      SPRING_PROFILES_ACTIVE: ${QMS_PROFILE:?set QMS_PROFILE in infra/.env (dev for local runs)}
       QMS_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-qms}
       QMS_DB_USER: ${POSTGRES_USER:-qms}
-      QMS_DB_PASSWORD: ${POSTGRES_PASSWORD:-qms}
+      QMS_DB_PASSWORD: ${POSTGRES_PASSWORD}
       QMS_REDIS_HOST: redis
       QMS_RABBIT_HOST: rabbitmq
       QMS_RABBIT_USER: ${RABBITMQ_USER:-qms}
-      QMS_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD:-qms}
-      QMS_JWT_SECRET: ${QMS_JWT_SECRET:-dev-only-change-me-dev-only-change-me-dev-only}
+      QMS_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD}
+      QMS_JWT_SECRET: ${QMS_JWT_SECRET:-}
+      QMS_DERIVATION_KEY: ${QMS_DERIVATION_KEY:-}
+      QMS_FIELD_KEY: ${QMS_FIELD_KEY:-}
+      QMS_CORS_ORIGINS: ${QMS_CORS_ORIGINS:-}
       # tracker links (kiosk QR, SMS) point at the nginx frontend of this stack unless overridden
       QMS_PUBLIC_BASE_URL: ${QMS_PUBLIC_BASE_URL:-http://localhost:${FRONTEND_PORT:-4200}}
       # self-check-in with payment (docs/spec/13): HIS service and iPayment are the his-adapter mocks in this stack
       QMS_HIS_API_BASE_URL: http://his-adapter:8081/mock/his-api
       QMS_IPAYMENT_BASE_URL: http://his-adapter:8081/mock/ipayment
       QMS_IPAYMENT_CALLBACK_BASE_URL: http://qms-core:8080
-      QMS_IPAYMENT_SECRET: ${IPAYMENT_SECRET:-dev-ipayment-secret}
-      QMS_INTEGRATION_KEY: ${QMS_INTEGRATION_KEY:-dev-integration-key}
-      QMS_VAPID_PUBLIC_KEY: ${QMS_VAPID_PUBLIC_KEY:-BAzLmOHjnRbKTz7AoQuHHwrhBTLxp6uDkn61OQyHbTW4EiOAfxl5Idr1M3RzWSggAsXcb35lgC0dgEtyeUOxanE}
+      QMS_IPAYMENT_SECRET: ${IPAYMENT_SECRET:-}
+      QMS_INTEGRATION_KEY: ${QMS_INTEGRATION_KEY:-}
+      QMS_VAPID_PUBLIC_KEY: ${QMS_VAPID_PUBLIC_KEY:-}
       TZ: Asia/Kuala_Lumpur
     ports:
-      - "${QMS_CORE_PORT:-8080}:8080"
+      - "${BIND_ADDR:-127.0.0.1}:${QMS_CORE_PORT:-8080}:8080"
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -122,17 +131,19 @@ services:
       dockerfile: his-adapter/Dockerfile
     image: hqs/his-adapter:${TAG:-dev}
     container_name: hqs-his-adapter
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     environment:
-      SPRING_PROFILES_ACTIVE: ${HIS_ADAPTER_PROFILE:-mock}
+      SPRING_PROFILES_ACTIVE: ${HIS_ADAPTER_PROFILE:?set HIS_ADAPTER_PROFILE in infra/.env (mock for local runs)}
       # the mock iPayment page must be reachable from the patient's phone (host browser)
       MOCK_PUBLIC_BASE_URL: ${MOCK_PUBLIC_BASE_URL:-http://localhost:${HIS_ADAPTER_PORT:-8081}}
-      MOCK_IPAYMENT_SECRET: ${IPAYMENT_SECRET:-dev-ipayment-secret}
+      MOCK_IPAYMENT_SECRET: ${IPAYMENT_SECRET:-}
       QMS_RABBIT_HOST: rabbitmq
       QMS_RABBIT_USER: ${RABBITMQ_USER:-qms}
-      QMS_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD:-qms}
+      QMS_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD}
       TZ: Asia/Kuala_Lumpur
     ports:
-      - "${HIS_ADAPTER_PORT:-8081}:8081"
+      - "${BIND_ADDR:-127.0.0.1}:${HIS_ADAPTER_PORT:-8081}:8081"
     depends_on:
       rabbitmq: { condition: service_healthy }
 
@@ -143,20 +154,22 @@ services:
       dockerfile: notification-worker/Dockerfile
     image: hqs/notification-worker:${TAG:-dev}
     container_name: hqs-notification-worker
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     environment:
       SPRING_PROFILES_ACTIVE: ${NOTIFICATION_PROFILE:-log}
       QMS_RABBIT_HOST: rabbitmq
       QMS_RABBIT_USER: ${RABBITMQ_USER:-qms}
-      QMS_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD:-qms}
+      QMS_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD}
       QMS_CORE_URL: http://qms-core:8080
-      QMS_INTEGRATION_KEY: ${QMS_INTEGRATION_KEY:-dev-integration-key}
-      QMS_PUSH_ENABLED: "true"
-      QMS_VAPID_PUBLIC_KEY: ${QMS_VAPID_PUBLIC_KEY:-BAzLmOHjnRbKTz7AoQuHHwrhBTLxp6uDkn61OQyHbTW4EiOAfxl5Idr1M3RzWSggAsXcb35lgC0dgEtyeUOxanE}
-      QMS_VAPID_PRIVATE_KEY: ${QMS_VAPID_PRIVATE_KEY:-ywFZ-jP5RLqrl_Zzfi0IagUOwanuypx8SMM3v_QXFzo}
+      QMS_INTEGRATION_KEY: ${QMS_INTEGRATION_KEY:-}
+      QMS_PUSH_ENABLED: ${QMS_PUSH_ENABLED:-false}
+      QMS_VAPID_PUBLIC_KEY: ${QMS_VAPID_PUBLIC_KEY:-}
+      QMS_VAPID_PRIVATE_KEY: ${QMS_VAPID_PRIVATE_KEY:-}
       QMS_VAPID_SUBJECT: ${QMS_VAPID_SUBJECT:-mailto:qms@hsi.moh.gov.my}
       TZ: Asia/Kuala_Lumpur
     ports:
-      - "${NOTIFICATION_PORT:-8082}:8082"
+      - "${BIND_ADDR:-127.0.0.1}:${NOTIFICATION_PORT:-8082}:8082"
     depends_on:
       rabbitmq: { condition: service_healthy }
 
@@ -167,10 +180,12 @@ services:
       dockerfile: Dockerfile
     image: hqs/frontend:${TAG:-dev}
     container_name: hqs-frontend
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     environment:
       QMS_API_UPSTREAM: http://qms-core:8080
     ports:
-      - "${FRONTEND_PORT:-4200}:80"
+      - "${FRONTEND_BIND_ADDR:-127.0.0.1}:${FRONTEND_PORT:-4200}:80"
     depends_on:
       - qms-core
 

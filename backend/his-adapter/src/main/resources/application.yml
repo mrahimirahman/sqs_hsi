@@ -1,8 +1,7 @@
 spring:
   application:
     name: his-adapter
-  profiles:
-    default: mock
+  # No default profile: the mock HIS endpoints (/mock/**) exist only when SPRING_PROFILES_ACTIVE includes "mock".
   rabbitmq:
     host: ${QMS_RABBIT_HOST:localhost}
     port: ${QMS_RABBIT_PORT:5672}

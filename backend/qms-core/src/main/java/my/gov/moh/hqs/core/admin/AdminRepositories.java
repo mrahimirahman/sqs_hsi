@@ -22,6 +22,11 @@ public final class AdminRepositories {
     }
 
     public interface ServicePoints extends JpaRepository<ServicePoint, String> {
+        /** The room or counter row, locked for this transaction (call-next: one patient per room at a time). */
+        @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+        @org.springframework.data.jpa.repository.Query("select sp from ServicePoint sp where sp.id = :id")
+        java.util.Optional<ServicePoint> lockById(@org.springframework.data.repository.query.Param("id") String id);
+
         List<ServicePoint> findByStationIdOrderBySortOrderAsc(String stationId);
         List<ServicePoint> findByStationIdAndStatus(String stationId, ServicePoint.Status status);
         long countByStationIdAndStatus(String stationId, ServicePoint.Status status);

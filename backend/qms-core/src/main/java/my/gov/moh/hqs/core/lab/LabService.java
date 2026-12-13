@@ -208,10 +208,20 @@ public class LabService {
 
     // ---- fasting priority -------------------------------------------------------------------------------------
 
+    private my.gov.moh.hqs.core.shared.config.AdvisoryLocks locks;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setLocks(my.gov.moh.hqs.core.shared.config.AdvisoryLocks locks) {
+        this.locks = locks;
+    }
+
     /** Every minute, so the fasting weight ends at the cut-off even when the lab queue does not change. */
     @Scheduled(fixedDelayString = "PT60S", initialDelayString = "PT60S")
     @Transactional
     public void fastingSweep() {
+        if (locks != null && !locks.tryLock("fasting-sweep")) {
+            return; // another instance is running it
+        }
         for (Station s : stations.stations()) {
             if (s.getType() == Station.Type.LAB) {
                 applyFastingWeights(s.getId());

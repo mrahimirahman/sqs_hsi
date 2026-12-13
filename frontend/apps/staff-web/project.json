@@ -51,7 +51,15 @@
               "with": "apps/staff-web/src/environments/environment.prod.ts"
             }
           ],
-          "serviceWorker": "apps/staff-web/ngsw-config.json"
+          "serviceWorker": "apps/staff-web/ngsw-config.json",
+          "optimization": {
+            "scripts": true,
+            "styles": {
+              "minify": true,
+              "inlineCritical": false
+            },
+            "fonts": true
+          }
         },
         "development": {
           "optimization": false,

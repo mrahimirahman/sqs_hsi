@@ -12,6 +12,7 @@ import { execSync } from 'node:child_process';
 const FRONT = (process.env.QMS_FRONTEND_URL ?? 'http://localhost:4300').replace(/\/$/, '');
 const CORE = (process.env.QMS_CORE_URL ?? 'http://localhost:8090').replace(/\/$/, '') + '/api/v1';
 const ADAPTER = (process.env.QMS_ADAPTER_URL ?? 'http://localhost:8091').replace(/\/$/, '');
+const GRAFANA_PASSWORD = process.env.QMS_GRAFANA_PASSWORD ?? 'admin';
 const GRAFANA = (process.env.QMS_GRAFANA_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 const KIOSK_KEY = 'dev-kiosk-1';
 
@@ -238,7 +239,9 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
 
     // 1. Kiosk: welcome screen
     await step('kiosk-welcome', { app: 'Kiosk', ms: 'Kiosk: skrin selamat datang (768×1024)', en: 'Kiosk: welcome screen (768×1024)', page: kiosk }, async (checks) => {
-      await kiosk.goto(`${FRONT}/kiosk/`);
+      // provisioning, as IT does once per kiosk: the key is stored on the device and removed from the address bar
+      await kiosk.goto(`${FRONT}/kiosk/?key=${KIOSK_KEY}`);
+      await expect(kiosk).not.toHaveURL(/key=/);
       await expect(kiosk.getByText('Welcome').first()).toBeVisible();
       await expect(kiosk.getByRole('button', { name: /Insert MyKad/ })).toBeVisible();
       await expect(kiosk.getByRole('button', { name: /Scan QR code/ })).toBeVisible();
@@ -1105,8 +1108,11 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
     });
     await step('family-room-follow', { app: 'Konsol staf', ms: `Bilik 3: selesai ${aisyah.ticket} → Panggil seterusnya memanggil adiknya ${adam.ticket} ke bilik yang sama (ikut keluarga)`, en: `Room 3: done ${aisyah.ticket} → Call next calls the sibling ${adam.ticket} into the same room (family follow)`, page: staff }, async (checks) => {
       await staff.goto(`${FRONT}/staff/login`);
+      // wait until the page shows either the login form or the signed-in card, then sign out if needed
       const logout = staff.getByRole('button', { name: /Log keluar|Log out/ }).first();
-      if (await logout.isVisible().catch(() => false)) await logout.click();
+      const username = staff.getByLabel(/Nama pengguna|Username/);
+      await expect(username.or(logout)).toBeVisible({ timeout: 10000 });
+      if (await logout.isVisible()) await logout.click();
       await expect(staff.getByLabel(/Nama pengguna|Username/)).toBeVisible();
       await staff.getByLabel(/Nama pengguna|Username/).fill('drsiti');
       for (const role of ['LAB', 'PHARMACY', 'ADMIN', 'COUNTER', 'MANAGEMENT']) {
@@ -1233,12 +1239,12 @@ test('walking skeleton end to end in the browser (HIS mock only)', async ({ brow
     });
 
     // 23. Grafana dashboard
-    const grafanaCtx = await newContext(browser, { serviceWorkers: 'block', viewport: { width: 1600, height: 900 }, httpCredentials: { username: 'admin', password: 'admin' } });
+    const grafanaCtx = await newContext(browser, { serviceWorkers: 'block', viewport: { width: 1600, height: 900 }, httpCredentials: { username: 'admin', password: GRAFANA_PASSWORD } });
     const grafana = await grafanaCtx.newPage();
     await step('grafana-dashboard', { app: 'Grafana', ms: 'Grafana: papan pemuka "QMS · Queue health" dibekalkan automatik', en: 'Grafana: provisioned "QMS · Queue health" dashboard', page: grafana, info: true }, async (checks) => {
       await grafana.goto(`${GRAFANA}/login`);
       await grafana.locator('input[name="user"]').fill('admin');
-      await grafana.locator('input[name="password"]').fill('admin');
+      await grafana.locator('input[name="password"]').fill(GRAFANA_PASSWORD);
       await grafana.locator('button[type="submit"]').click();
       const skip = grafana.getByRole('link', { name: 'Skip' }).or(grafana.getByRole('button', { name: 'Skip' }));
       if (await skip.first().waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false)) await skip.first().click();

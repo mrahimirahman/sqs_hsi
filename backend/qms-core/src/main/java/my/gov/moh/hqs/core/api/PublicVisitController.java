@@ -85,7 +85,13 @@ public class PublicVisitController {
     public VisitDtos.LookupResponse lookup(@RequestBody VisitDtos.LookupRequest req, HttpServletRequest http) {
         String ip = my.gov.moh.hqs.core.shared.web.ClientIp.of(http);
         throttle.check(ip);
-        IssuingLocation loc = requirePoster(req.locationCode(), req.posterCode());
+        IssuingLocation loc;
+        try {
+            loc = requirePoster(req.locationCode(), req.posterCode());
+        } catch (ApiException e) {
+            throttle.failed(ip); // a wrong poster code counts as a failed attempt too
+            throw e;
+        }
         String mrn = blankToNull(req.mrn());
         String ic = blankToNull(req.ic());
         if (mrn == null && ic == null) {
@@ -106,9 +112,9 @@ public class PublicVisitController {
         }
         throttle.succeeded(ip);
         LocalDate today = LocalDate.now(clock);
-        String trackerToken = id.alreadyCheckedIn()
-                ? visitRepo.findOpen(id.patientId(), props.getFacility(), today).map(v -> tokens.issueForVisit(v.getId(), today, "SELF_QR")).orElse(null)
-                : null;
+        // knowing a poster code and an IC must not open someone's tracker (docs/spec/08 §4): an existing visit is reported,
+        // and the patient uses the link or slip they already have, or the counter
+        String trackerToken = null;
         String lookupToken = id.appointmentsToday().isEmpty() ? null
                 : tokens.issueForAppointment(id.appointmentsToday().get(0).getId(), today, "SELF_QR");
         List<VisitDtos.AppointmentView> appts = id.appointmentsToday().stream()
@@ -137,6 +143,29 @@ public class PublicVisitController {
         String language = req.language() == null ? "ms" : req.language();
         Actor actor = Actor.patient(t.getTokenHash().substring(0, 12));
         UUID groupOf = tokens.groupAnchor(req.groupToken()); // REQ-62: "Tambah ahli keluarga" from the tracker
+        try {
+            return selfCheckIn(a, loc, language, declared, actor, groupOf);
+        } catch (ApiException e) {
+            throw withoutTrackerToken(e);
+        }
+    }
+
+    /** An ALREADY_CHECKED_IN answer to a phone carries the ticket only, never a tracker token (docs/spec/08 §4). */
+    static ApiException withoutTrackerToken(ApiException e) {
+        if (!"ALREADY_CHECKED_IN".equals(e.getCode()) || !e.getExtras().containsKey("tracker_token")) {
+            return e;
+        }
+        ApiException copy = ApiException.conflict(e.getCode(), e.getMessage());
+        e.getExtras().forEach((k, v) -> {
+            if (!"tracker_token".equals(k)) {
+                copy.with(k, v);
+            }
+        });
+        return copy;
+    }
+
+    private ResponseEntity<PaymentViews.SelfCheckInResponse> selfCheckIn(Appointment a, IssuingLocation loc, String language, Set<String> declared, Actor actor,
+                                                                         UUID groupOf) {
         if (loc.isSelfPaymentEnabled()) {
             PaymentIntent intent = payments.start(a.getPatientId(), loc.code(), language, declared, Visit.Channel.SELF_QR, actor, groupOf);
             PaymentViews.SelfCheckInResponse body = payments.view(intent);
@@ -275,7 +304,7 @@ public class PublicVisitController {
     private IssuingLocation requirePoster(String locationCode, String posterCode) {
         String code = locationCode == null ? "" : locationCode.trim().toUpperCase();
         IssuingLocation loc = numbering.location(code).orElseThrow(() -> ApiException.notFound("issuing location " + code));
-        if (!PosterCodes.matches(props.getSecurity().getJwtSecret(), props.getFacility(), loc.code(), posterCode)) {
+        if (!PosterCodes.matches(props.getSecurity().derivationSecret(), props.getFacility(), loc.code(), posterCode)) {
             throw ApiException.forbidden("This poster code is not valid; scan the poster again");
         }
         return loc;

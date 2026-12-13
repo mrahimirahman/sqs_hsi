@@ -3,7 +3,7 @@ import {
   provideBrowserGlobalErrorListeners,
   isDevMode,
 } from '@angular/core';
-import { provideDeviceHeartbeat, provideQmsApi } from '@hqs/api';
+import { provideDeviceHeartbeat, provideQmsApi, rememberDeviceKey } from '@hqs/api';
 import { COMMON_TRANSLATIONS, provideTranslations } from '@hqs/i18n';
 import { environment } from '../environments/environment';
 import { KIOSK_TRANSLATIONS } from './kiosk.translations';
@@ -14,7 +14,7 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideQmsApi({
       baseUrl: environment.apiBase,
-      deviceKey: environment.deviceKey,
+      deviceKey: rememberDeviceKey(new URLSearchParams(globalThis.location?.search ?? '').get('key'), environment.deviceKey),
       deviceId: environment.deviceId,
     }),
     provideTranslations(COMMON_TRANSLATIONS),

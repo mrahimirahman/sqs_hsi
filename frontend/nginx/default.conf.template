@@ -1,6 +1,10 @@
 # HQS frontend. Rendered by the nginx image's envsubst from /etc/nginx/templates.
 # ${QMS_API_UPSTREAM} e.g. http://qms-core:8080
 
+# Public patient API: per-address request rate (poster lookups, trackers). Generous for a hospital hall behind NAT.
+limit_req_zone $binary_remote_addr zone=hqs_public:10m rate=20r/s;
+limit_req_status 429;
+
 map $sent_http_content_type $hqs_cache_control {
     default                         "no-cache";
     ~text/html                      "no-cache";
@@ -14,6 +18,10 @@ server {
     listen 80;
     server_name _;
     absolute_redirect off;   # keep redirects relative so the published port survives (e.g. :4200 -> /patient/)
+    server_tokens off;
+    client_max_body_size 1m;
+    # TLS terminates in front of this container in UAT and production (MyGovCloud load balancer or an nginx 443 server);
+    # Strict-Transport-Security below only takes effect over https.
 
     root /usr/share/nginx/html;
     index index.html;
@@ -24,6 +32,13 @@ server {
 
     add_header Cache-Control $hqs_cache_control always;
     add_header X-Content-Type-Options nosniff always;
+    # Security headers (docs/spec/08 §8). Repeated in every location that sets its own add_header, because nginx does
+    # not inherit add_header into such a location. Tracker links carry a token in the path, so no Referer ever leaves.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=(), usb=(), interest-cohort=()" always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
     # A types block at server level replaces the inherited map, so re-include the standard one first;
     # without it every file is served as application/octet-stream and browsers download the apps.
@@ -38,11 +53,11 @@ server {
         return 200 "ok\n";
     }
 
-    # REST and SSE to qms-core. Streams need no buffering and a long read timeout.
-    location /api/ {
+    # SSE streams to qms-core: no buffering and a long read timeout (heartbeats every 15 s keep them alive).
+    location ~ ^/api/v1/.+/stream$ {
         proxy_pass ${QMS_API_UPSTREAM};
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;   # with the port: same-origin checks in qms-core
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -52,6 +67,33 @@ server {
         proxy_read_timeout 1h;
         proxy_send_timeout 1h;
         chunked_transfer_encoding on;
+    }
+
+    # The public patient API (lookups, tracker, check-in) is rate-limited per address.
+    location /api/v1/public/ {
+        limit_req zone=hqs_public burst=60 nodelay;
+        proxy_pass ${QMS_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;   # with the port: same-origin checks in qms-core
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_read_timeout 30s;
+        proxy_send_timeout 30s;
+    }
+
+    # Other REST calls: ordinary timeouts so a slow client cannot hold an upstream thread for an hour.
+    location /api/ {
+        proxy_pass ${QMS_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;   # with the port: same-origin checks in qms-core
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_read_timeout 30s;
+        proxy_send_timeout 30s;
     }
 
     # Tracker links printed on tickets: /t/<token> is a patient-app route.
@@ -72,6 +114,13 @@ server {
     location ~ ^/(patient|kiosk|staff|tv|door)/(ngsw.json|ngsw-worker.js|manifest.webmanifest)$ {
         add_header Cache-Control "no-store" always;
         add_header X-Content-Type-Options nosniff always;
+        # Security headers (docs/spec/08 §8). Repeated in every location that sets its own add_header, because nginx does
+        # not inherit add_header into such a location. Tracker links carry a token in the path, so no Referer ever leaves.
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=(), usb=(), interest-cohort=()" always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     }
 
     location /kiosk/ {
