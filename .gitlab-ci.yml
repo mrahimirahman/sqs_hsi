@@ -91,22 +91,53 @@ frontend:test:
     - npx nx run-many -t test --parallel=3
   needs: ["frontend:build"]
 
-security:trivy:
+# Security gates (review register H13): all blocking, versions pinned. Accepted findings live in .trivyignore with a
+# reason and a review date; never set allow_failure here.
+security:secrets:
   stage: security
   image:
-    name: aquasec/trivy:latest
+    name: zricethezav/gitleaks:v8.28.0
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: "0"          # scan the whole history, not only the last commit
+  script:
+    - gitleaks git . --no-banner --redact --exit-code 1
+  needs: []
+
+security:trivy-fs:
+  stage: security
+  image:
+    name: aquasec/trivy:0.65.0
     entrypoint: [""]
   script:
-    - trivy fs --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed .
+    - trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile .trivyignore --skip-dirs docs/test-reports .
   needs: []
-  allow_failure: true
+
+# Image scan: runs on the images package:images builds (tag pipelines), before anything reaches Harbor.
+security:trivy-image:
+  stage: package
+  image: docker:27
+  services: [docker:27-dind]
+  script:
+    - docker build -t hqs/qms-core:$CI_COMMIT_SHORT_SHA -f backend/qms-core/Dockerfile backend
+    - docker build -t hqs/notification-worker:$CI_COMMIT_SHORT_SHA -f backend/notification-worker/Dockerfile backend
+    - docker build -t hqs/frontend:$CI_COMMIT_SHORT_SHA -f frontend/Dockerfile frontend
+    - |
+      for img in qms-core notification-worker frontend; do
+        docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$CI_PROJECT_DIR/.trivyignore:/.trivyignore:ro" aquasec/trivy:0.65.0 image \
+          --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile /.trivyignore hqs/$img:$CI_COMMIT_SHORT_SHA
+      done
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == "main"
 
 package:images:
   stage: package
   image: docker:27
   services: [docker:27-dind]
+  needs: ["security:trivy-image"]
   script:
-    - echo "Build and push images to Harbor once the registry exists (OQ-14)."
+    - echo "Build, sign (cosign) and push images to Harbor once the registry exists (OQ-14); only after security:trivy-image passed."
   rules:
     - if: $CI_COMMIT_TAG
   when: manual

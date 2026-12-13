@@ -29,7 +29,7 @@ Status: **Fixed** (in the repository, covered by a test where one applies) · **
 | H10 | Payments: no timeouts on HIS/iPayment, no row lock (double settle), amount not checked | Fixed | 3 s connect / 10 s read timeouts; the intent row is locked when settling; a PAID status with a different amount or currency is refused and audited. Open (M): move the outbound calls out of the database transaction |
 | H11 | When RabbitMQ was down the displays froze; relay ran on request threads under one lock | Fixed | SSE fan-out is independent of the broker and runs from the database on every instance; the relay runs on its own thread; rows are claimed with `SKIP LOCKED` |
 | H12 | Poison HIS messages re-queued forever | Fixed | Listener retry with back-off, then the dead-letter queue (`default-requeue-rejected: false`) |
-| H13 | CI security gates exist only on paper (Trivy non-blocking, no image scan, no secret scan) | Open | Make Trivy blocking with a pinned version, add `trivy image` and gitleaks, add the SonarQube stage. Owner: DevOps, week 2 |
+| H13 | CI security gates exist only on paper (Trivy non-blocking, no image scan, no secret scan) | Fixed (13 Dec) | GitLab: blocking gitleaks (full history), Trivy fs (vuln, secret, misconfig) and Trivy image before `package:images`, versions pinned, accepted findings only in `.trivyignore`. GitHub: the same three gates in `.github/workflows/security.yml` on every push, pull request and weekly. First scans: gitleaks clean over all commits; Trivy found Bouncy Castle 1.78.1 (2 critical, 2 high), raised to 1.85 and re-scanned clean. Open: SonarQube stage once the GitLab server exists |
 
 ## 3. Medium and low (selected)
 
@@ -45,7 +45,7 @@ Status: **Fixed** (in the repository, covered by a test where one applies) · **
 | M8 | Notification worker: no timeouts, no dedupe | Fixed (timeouts on calls to qms-core). Open (M): dedupe on the envelope id |
 | M9 | Bean Validation used in only a few request records | Open (M) |
 | M10 | Module boundaries pass only because nothing is internal | Open (L): move repositories into `internal` packages behind query services |
-| M11 | No backups (WAL archiving, nightly base backup, restore drill) | Open, before pilot: pgBackRest or WAL-G and a restore drill. Owner: DevOps with HSI IT |
+| M11 | No backups (WAL archiving, nightly base backup, restore drill) | Fixed (13 Dec) / Decision | Continuous WAL archiving, nightly base backup and logical dump, 30-day retention, restore drill script; first drill passed (PITR and dump match the live database). See [plan/09](09-backup-restore-runbook.md). Decision with HSI IT: where the backup volume lives in UAT/production and the off-site copy |
 | M12 | Container hardening (read-only root, capability drop, resource limits, digests, non-root nginx) | Partly fixed (`no-new-privileges`, restart policy). Open (S) |
 | M13 | Tests missing for ordering policy, payment races, concurrency | Open (M) |
 | L1 | Geofence refusal returns the exact distance | Open (S): round to 10 m |

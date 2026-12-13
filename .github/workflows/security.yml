@@ -1,0 +1,57 @@
+# Security gates on every push and pull request to GitHub (review register H13, docs/plan/04 §2).
+# The full build/test pipeline is .gitlab-ci.yml for the MyGovCloud GitLab; until that exists these gates run here.
+# All three jobs block: a leaked secret, a fixable HIGH/CRITICAL vulnerability or a HIGH/CRITICAL misconfiguration
+# fails the run. Accepted findings go in .trivyignore with a reason and a review date.
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "30 22 * * 0"   # weekly (Mon 06:30 MYT) so new advisories against unchanged code are seen
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (full history)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.28.0 git /repo --no-banner --redact --exit-code 1
+
+  dependencies:
+    name: dependency, secret and config scan (trivy fs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: trivy fs
+        run: |
+          docker run --rm -v "$PWD:/repo" aquasec/trivy:0.65.0 fs \
+            --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --ignorefile /repo/.trivyignore \
+            --skip-dirs /repo/docs/test-reports \
+            /repo
+
+  images:
+    name: image scan (trivy image)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build images
+        run: |
+          docker build -t hqs/qms-core:ci -f backend/qms-core/Dockerfile backend
+          docker build -t hqs/notification-worker:ci -f backend/notification-worker/Dockerfile backend
+          docker build -t hqs/frontend:ci -f frontend/Dockerfile frontend
+      - name: trivy image
+        run: |
+          for img in hqs/qms-core:ci hqs/notification-worker:ci hqs/frontend:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore:/.trivyignore:ro" aquasec/trivy:0.65.0 image \
+              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile /.trivyignore "$img"
+          done

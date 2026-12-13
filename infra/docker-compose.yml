@@ -18,13 +18,47 @@ services:
       TZ: Asia/Kuala_Lumpur
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
+    # continuous WAL archiving to the backup volume (point-in-time recovery, docs/plan/04 §4); password auth over the network
+    command:
+      - postgres
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=test ! -f /backups/wal/%f && cp %p /backups/wal/%f
+      - -c
+      - archive_timeout=300
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - pg-backups:/backups
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-qms} -d ${POSTGRES_DB:-qms}"]
       interval: 5s
       timeout: 3s
       retries: 12
+
+  # nightly base backup + logical dump, 30-day retention; restore drill: bash infra/backup/restore-drill.sh
+  db-backup:
+    image: postgres:16-alpine
+    container_name: hqs-db-backup
+    entrypoint: ["sh", "/backup.sh"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-qms}
+      POSTGRES_USER: ${POSTGRES_USER:-qms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in infra/.env}
+      BACKUP_AT: ${BACKUP_AT:-01:30}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      TZ: Asia/Kuala_Lumpur
+    volumes:
+      - pg-backups:/backups
+      - ./backup/backup.sh:/backup.sh:ro
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
 
   redis:
     image: redis:7-alpine
@@ -191,6 +225,8 @@ services:
 
 volumes:
   postgres-data:
+  # in UAT/production this volume sits on separate storage (or object storage via WAL-G), not the database disk
+  pg-backups:
   rabbitmq-data:
   prometheus-data:
   grafana-data:
