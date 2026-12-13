@@ -54,6 +54,7 @@ Status: **Fixed** (in the repository, covered by a test where one applies) · **
 
 ## 4. How to run each environment
 
+- **Secrets file:** `infra/.env` is git-ignored and never on GitHub; only `infra/.env.example` is committed. Every machine, person and Claude session creates its own copy before running the stack (checklist in the [README](../../README.md#before-you-run-anything-local-secrets-checklist)). Its values are never pasted into chat, tickets or documents.
 - **Local development:** copy `infra/.env.example` to `infra/.env`, keep `QMS_PROFILE=dev`; the dev profile supplies development secrets.
 - **UAT and production:** `QMS_PROFILE` without `dev`; every secret in `.env.example` from the secret store; only the frontend published, behind TLS; provision kiosks, TVs and doors through the device registry (API-A06) and open each once with `?key=…`. qms-core lists every remaining problem and refuses to start until they are fixed.
 

@@ -33,6 +33,21 @@ hqs/
   e2e/            Playwright browser run of the slice with a BM screenshot report and PDF (kept runs in docs/test-reports/)
 ```
 
+## Before you run anything: local secrets checklist
+
+The stack reads its secrets and profiles from `infra/.env`. That file is **git-ignored and never on GitHub**; only the template `infra/.env.example` is. Each machine (and each person or Claude session working on this repository) makes its own.
+
+- [ ] Copy the template: `cp infra/.env.example infra/.env`
+- [ ] Keep `QMS_PROFILE=dev`, `HIS_ADAPTER_PROFILE=mock`, `NOTIFICATION_PROFILE=log` for local runs
+- [ ] Fill `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `GRAFANA_PASSWORD` (on an existing local database keep the password it was created with, `qms`)
+- [ ] Give every secret a random value (`QMS_JWT_SECRET`, `QMS_DERIVATION_KEY`, `QMS_FIELD_KEY`, `QMS_INTEGRATION_KEY`, `IPAYMENT_SECRET`), e.g. `node -e "console.log(require('crypto').randomBytes(36).toString('base64url'))"`
+- [ ] For Web Push, generate a VAPID pair for this machine and set `QMS_PUSH_ENABLED=true`, `QMS_VAPID_PUBLIC_KEY`, `QMS_VAPID_PRIVATE_KEY` (or leave push off)
+- [ ] Never commit `infra/.env`, never paste its values into chat, tickets or documents
+- [ ] Never use the VAPID pair that was in git before 13 Dec 2026: it is compromised
+- [ ] Kiosk, TV and door pages: open each once with `?key=<device key>` (local: `dev-kiosk-1`, `dev-tv-1`, `dev-door-1`); the key is stored on the device
+
+Without `infra/.env`, `docker compose` stops with "set … in infra/.env". UAT and production use the same file names with values from the secret store and `QMS_PROFILE` without `dev`; qms-core refuses to start with development secrets there (see [docs/plan/08-security-architecture-review.md](docs/plan/08-security-architecture-review.md) §4).
+
 ## Quick start (walking skeleton)
 
 Requires Docker, Java 21+, Maven 3.9, Node 24.
@@ -40,14 +55,14 @@ Requires Docker, Java 21+, Maven 3.9, Node 24.
 ```bash
 docker compose -f infra/docker-compose.yml up -d           # PostgreSQL, Redis, RabbitMQ, Prometheus, Grafana
 cd backend && mvn -q -DskipTests package
-mvn -pl qms-core spring-boot:run                          # :8080, profile dev (migrates and seeds HSI)
-mvn -pl his-adapter spring-boot:run                       # :8081, profile mock (HIS tiruan)
-mvn -pl notification-worker spring-boot:run               # :8082, profile log
+mvn -pl qms-core spring-boot:run -Dspring-boot.run.profiles=dev             # :8080 (migrates and seeds HSI); no profile = production rules
+mvn -pl his-adapter spring-boot:run -Dspring-boot.run.profiles=mock          # :8081 (HIS tiruan)
+mvn -pl notification-worker spring-boot:run -Dspring-boot.run.profiles=log   # :8082
 python ../scripts/demo.py                                 # check-in, weighted call, pharmacy, KPI
 cd ../frontend && npm ci && npx nx serve kiosk            # :4201; patient :4200, tv :4202, door :4203, staff :4204
 ```
 
-Grafana: http://localhost:3000 (admin / admin), dashboard "QMS · Queue health". RabbitMQ: http://localhost:15672 (qms / qms). Tests: `cd backend && mvn verify` (Testcontainers) and `cd frontend && npx nx run-many -t lint,test,build`.
+Grafana: http://localhost:3000 (user admin, password `GRAFANA_PASSWORD` from `infra/.env`), dashboard "QMS · Queue health". RabbitMQ: http://localhost:15672 (user qms, password `RABBITMQ_PASSWORD`). All published ports listen on 127.0.0.1 only. Tests: `cd backend && mvn verify` (Testcontainers) and `cd frontend && npx nx run-many -t lint,test,build`.
 
 If ports 8080–8082 are taken, start the services with `--server.port=…` and set `QMS_CORE_URL` / `QMS_ADAPTER_URL` for the demo script (see [backend/README.md](backend/README.md)); the frontend dev servers read `QMS_API_TARGET` for their `/api` proxy.
 
